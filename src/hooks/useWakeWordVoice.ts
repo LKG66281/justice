@@ -57,7 +57,15 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
   const onEmptyTimeoutRef = useRef<(() => void) | null>(null);
   const permissionDeniedRef = useRef(false);
   const playbackSuspendedRef = useRef(false);
+  const armedWaitersRef = useRef<Array<() => void>>([]);
   const isUnmountedRef = useRef(false);
+
+  const flushArmedWaiters = useCallback(() => {
+    if (armedWaitersRef.current.length === 0) return;
+    const waiters = armedWaitersRef.current;
+    armedWaitersRef.current = [];
+    waiters.forEach((fn) => fn());
+  }, []);
 
   const onWakeRef = useRef(onWakeDetected);
   const onCommandRef = useRef(onCommandReady);
@@ -228,6 +236,9 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
         if (modeRef.current === 'off' && initialMode === 'armed') {
           setSyncedMode('armed');
         }
+        if (initialMode === 'armed') {
+          flushArmedWaiters();
+        }
       };
 
       rec.onresult = (event) => {
@@ -306,6 +317,7 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
           clearTimers();
           setSyncedMode('off');
           setVoiceError('Microphone access was blocked. Allow microphone permission to use Justice voice wake words.');
+          flushArmedWaiters();
           return;
         }
         if (code === 'no-speech' || code === 'aborted') {
@@ -373,7 +385,7 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
         }, 400);
       }
     },
-    [clearRestartTimer, clearTimers, scheduleSilenceSubmit, setSyncedMode, stopRecognitionInstance]
+    [clearRestartTimer, clearTimers, flushArmedWaiters, scheduleSilenceSubmit, setSyncedMode, stopRecognitionInstance]
   );
 
   // Sync recognition lifecycle when wakeWordEnabled changes
@@ -585,6 +597,30 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
     }
   }, [setSyncedMode, startRecognitionLoop]);
 
+  const ensureArmedForPlayback = useCallback(async (): Promise<void> => {
+    playbackSuspendedRef.current = false;
+    if (!supported || !wakeEnabledRef.current || permissionDeniedRef.current || isUnmountedRef.current) {
+      return;
+    }
+    if (modeRef.current === 'armed' && recognitionRef.current) {
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(safetyTimer);
+        // Brief settle so mobile OS finishes locking in the mic audio session before video/audio starts
+        window.setTimeout(resolve, 120);
+      };
+      const safetyTimer = window.setTimeout(done, 750);
+      armedWaitersRef.current.push(done);
+      setSyncedMode('armed');
+      startRecognitionLoop('armed');
+    });
+  }, [setSyncedMode, startRecognitionLoop, supported]);
+
   return {
     supported,
     wakeWordEnabled,
@@ -610,6 +646,7 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
     },
     setSpeakingState,
     notifyProcessingDone,
+    ensureArmedForPlayback,
     suspendForPlayback,
     resumeFromPlayback,
   };

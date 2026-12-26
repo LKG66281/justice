@@ -47,6 +47,7 @@ export interface AssistantExecutorDeps {
   onRequestPlaylistChoice?: (candidates: AssistantPlaylistRef[], promptText: string) => void;
   onRequestDeleteMergedSources?: (sources: AssistantPlaylistRef[], mergedTitle: string, promptText: string) => void;
   onProgress?: (statusText: string) => void;
+  onBeforeStartPlayback?: () => Promise<void> | void;
   groups: ChatGroupSummary[];
   activeGroupId: string | null;
   setActiveGroupId: (id: string | null) => void;
@@ -442,6 +443,7 @@ export async function playSavedPlaylist(
     };
   }
 
+  await deps.onBeforeStartPlayback?.();
   deps.playTrack(playableTracks[0], playableTracks);
   return {
     played: true,
@@ -614,6 +616,7 @@ export async function executeAssistantActions(
             deps.tasteSummary
           );
           const orderedQueue = [chosen, ...tracks.filter((t) => t.id !== chosen.id)];
+          await deps.onBeforeStartPlayback?.();
           deps.playTrack(chosen, orderedQueue);
           results.push({
             id,
