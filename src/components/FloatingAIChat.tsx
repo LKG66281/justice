@@ -77,7 +77,7 @@ export function FloatingAIChat({
 
   const [expanded, setExpanded] = useState(false);
   const [walkingEnabled, setWalkingEnabled] = useState(true);
-  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
+  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(false);
   const [sensorsNote, setSensorsNote] = useState<string | null>(null);
   const [messages, setMessages] = useState<FloatingChatMsg[]>([]);
   const [input, setInput] = useState('');
@@ -326,7 +326,8 @@ export function FloatingAIChat({
         });
       };
 
-      if (voiceReplyRef.current && isSpeechSynthesisSupported()) {
+      // Required interactive question — always speak aloud even when routine speaker replies are off
+      if (isSpeechSynthesisSupported()) {
         setSpeakingStateRef.current(true);
         let started = false;
         const startOnce = () => {
@@ -430,7 +431,8 @@ export function FloatingAIChat({
         });
       };
 
-      if (voiceReplyRef.current && isSpeechSynthesisSupported()) {
+      // Required confirmation question — always speak aloud even when routine speaker replies are off
+      if (isSpeechSynthesisSupported()) {
         setSpeakingStateRef.current(true);
         let started = false;
         const startOnce = () => {

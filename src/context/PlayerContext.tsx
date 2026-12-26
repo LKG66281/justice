@@ -191,8 +191,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const engineRef = useRef<SonaAudioEngine | null>(null);
   const ytRef = useRef<YouTubePlayerController | null>(null);
-  const stateRef = useRef({ currentTrack, queue, shuffle, repeat, positionSec, uid });
-  stateRef.current = { currentTrack, queue, shuffle, repeat, positionSec, uid };
+  const stateRef = useRef({ currentTrack, queue, shuffle, repeat, positionSec, uid, playlists, trackCache });
+  stateRef.current = { currentTrack, queue, shuffle, repeat, positionSec, uid, playlists, trackCache };
 
   // Load persisted EQ preset from Firestore preferences when signed in
   useEffect(() => {
@@ -516,10 +516,29 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const startNext = (next: Track) => {
+    const collectPlaylistLoopIds = () => {
+      const seen = new Set<string>();
+      const ordered: string[] = [];
+      for (const pl of stateRef.current.playlists) {
+        for (const id of pl.trackIds) {
+          if (id && !seen.has(id)) {
+            seen.add(id);
+            ordered.push(id);
+          }
+        }
+      }
+      return ordered;
+    };
+
+    const startNext = (next: Track, nextQueue?: Track[]) => {
+      if (nextQueue) {
+        setQueue(nextQueue);
+      }
       setCurrentTrack(next);
       setPositionSec(0);
       setDurationSec(next.durationSec);
+      setBufferedPercent(next.isDemoSynth ? 100 : 0);
+      setIsBuffering(!next.isDemoSynth);
       if (next.availability === 'embed_only') {
         engineRef.current?.pause();
       } else {
@@ -541,13 +560,77 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    // Queue ended: automatically continue by looping through all saved playlist(s) with zero prompt!
+    const loopIds = collectPlaylistLoopIds();
+    if (loopIds.length > 0) {
+      const cache = stateRef.current.trackCache;
+      const cachedLoop = loopIds.map((id) => cache[id]).filter((t): t is Track => Boolean(t));
+
+      if (cachedLoop.length > 0) {
+        const posInLoop = cachedLoop.findIndex((t) => t.id === track.id);
+        const nextIdx = posInLoop >= 0 ? (posInLoop + 1) % cachedLoop.length : 0;
+        startNext(cachedLoop[nextIdx], cachedLoop);
+
+        // Lazily hydrate any uncached playlist IDs in the background for upcoming loop cycles
+        const missingIds = loopIds.filter((id) => !cache[id]).slice(0, 12);
+        if (missingIds.length > 0) {
+          Promise.allSettled(
+            missingIds
+              .map((fullId) => {
+                const match = fullId.match(/^(youtube|yt|audius|jamendo|archive|radio|itunes)_(.+)$/);
+                if (!match) return null;
+                return fetchTrackById(match[1] === 'yt' ? 'youtube' : match[1], match[2]);
+              })
+              .filter((p): p is Promise<Track | null> => Boolean(p))
+          ).then((settled) => {
+            settled.forEach((res) => {
+              if (res.status === 'fulfilled' && res.value) rememberTrack(res.value);
+            });
+          });
+        }
+        return;
+      }
+
+      // Cold cache: fetch first batch of saved playlist tracks and start looping immediately
+      const toFetch = loopIds
+        .map((fullId) => {
+          const match = fullId.match(/^(youtube|yt|audius|jamendo|archive|radio|itunes)_(.+)$/);
+          if (!match) return null;
+          return {
+            providerId: match[1] === 'yt' ? 'youtube' : match[1],
+            providerTrackId: match[2],
+          };
+        })
+        .filter((x): x is { providerId: string; providerTrackId: string } => Boolean(x))
+        .slice(0, 12);
+
+      if (toFetch.length > 0) {
+        Promise.allSettled(
+          toFetch.map((item) => fetchTrackById(item.providerId, item.providerTrackId))
+        )
+          .then((settled) => {
+            const loaded = settled
+              .map((res) => (res.status === 'fulfilled' ? res.value : null))
+              .filter((t): t is Track => Boolean(t));
+            if (loaded.length === 0) {
+              setIsPlaying(false);
+              return;
+            }
+            loaded.forEach(rememberTrack);
+            startNext(loaded[0], loaded);
+          })
+          .catch(() => setIsPlaying(false));
+        return;
+      }
+    }
+
     if (rep === 'all') {
       startNext(q[0]);
       return;
     }
 
     setIsPlaying(false);
-  }, [recordEvent]);
+  }, [recordEvent, rememberTrack]);
 
   useEffect(() => {
     const engine = new SonaAudioEngine({
@@ -737,6 +820,30 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }
 
     const idx = q.findIndex((t) => t.id === track.id);
+    if (idx >= 0 && idx < q.length - 1) {
+      playTrack(q[idx + 1]);
+      return;
+    }
+
+    // If at the end of a single-song queue, jump straight into the user's saved playlist(s) loop!
+    const { playlists: pls, trackCache: cache } = stateRef.current;
+    const seen = new Set<string>();
+    const loopTracks: Track[] = [];
+    for (const pl of pls) {
+      for (const id of pl.trackIds) {
+        if (id && !seen.has(id) && cache[id]) {
+          seen.add(id);
+          loopTracks.push(cache[id]);
+        }
+      }
+    }
+    if (loopTracks.length > 0) {
+      const posInLoop = loopTracks.findIndex((t) => t.id === track.id);
+      const nextIdx = posInLoop >= 0 ? (posInLoop + 1) % loopTracks.length : 0;
+      playTrack(loopTracks[nextIdx], loopTracks);
+      return;
+    }
+
     const next = q[(idx + 1) % q.length];
     playTrack(next);
   }, [playTrack, recordEvent]);

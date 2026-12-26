@@ -615,9 +615,8 @@ export async function executeAssistantActions(
             originalUserRequest || query,
             deps.tasteSummary
           );
-          const orderedQueue = [chosen, ...tracks.filter((t) => t.id !== chosen.id)];
           await deps.onBeforeStartPlayback?.();
-          deps.playTrack(chosen, orderedQueue);
+          deps.playTrack(chosen, [chosen]);
           results.push({
             id,
             type: action.type,

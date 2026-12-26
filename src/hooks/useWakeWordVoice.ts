@@ -27,9 +27,11 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
   const [wakeWordEnabled, setWakeWordEnabled] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !isSpeechRecognitionSupported()) return false;
     try {
-      return localStorage.getItem(STORAGE_WAKE_KEY) === '1';
+      const saved = localStorage.getItem(STORAGE_WAKE_KEY);
+      if (saved === null) return true;
+      return saved === '1';
     } catch {
-      return false;
+      return true;
     }
   });
 
