@@ -111,7 +111,7 @@ export function DesktopSidebar() {
           </button>
         </div>
 
-        <div className="flex-1 space-y-0.5 overflow-y-auto pr-0.5">
+        <div className="justice-scrollbar flex-1 space-y-0.5 overflow-y-auto pr-1">
           {!user ? (
             <button
               type="button"

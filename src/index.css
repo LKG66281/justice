@@ -36,6 +36,7 @@
   body,
   #root {
     min-height: 100%;
+    color-scheme: dark;
     background-color: var(--color-bg);
     color: var(--color-text);
     font-family: var(--font-sans);
@@ -126,6 +127,56 @@ input[type="range"].sona-slider-overlay::-webkit-slider-runnable-track {
 
 input[type="range"].sona-slider-overlay::-moz-range-track {
   background: transparent;
+}
+
+/* Dark Infernal Minimalism scrollbars (eliminates default white WebKit tracks/thumbs) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) #09090c;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #09090c;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(227, 72, 85, 0.65);
+}
+
+::-webkit-scrollbar-corner {
+  background: #09090c;
+}
+
+.justice-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.justice-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.justice-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.justice-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+
+.justice-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(227, 72, 85, 0.7);
 }
 
 /* Hide scrollbars cleanly on horizontal touch carousels */
