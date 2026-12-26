@@ -5,7 +5,15 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const localFirebasePath = path.resolve(__dirname, 'firebase-applet-config.json');
+  const localFirebaseConfig = fs.existsSync(localFirebasePath)
+    ? JSON.parse(fs.readFileSync(localFirebasePath, 'utf8'))
+    : null;
+
   return {
+    define: {
+      __LOCAL_FIREBASE_CONFIG__: JSON.stringify(localFirebaseConfig),
+    },
     plugins: [
       react(),
       tailwindcss(),

@@ -3,7 +3,6 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 import { aiRouter } from './server/routes/ai.ts';
 import { catalogueRouter } from './server/routes/catalogue.ts';
 import { healthRouter } from './server/routes/health.ts';
@@ -37,6 +36,7 @@ async function startServer() {
   });
 
   if (!isProduction) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
