@@ -13,9 +13,9 @@ export function PWAInstallButton() {
       <button
         type="button"
         onClick={install}
-        className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/12 bg-white/[0.04] px-3 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/[0.09] whitespace-nowrap"
+        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-white/[0.08] bg-[#121217] px-3 py-2 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/35 hover:bg-[#19191F] whitespace-nowrap"
       >
-        <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <Download className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" aria-hidden="true" />
         Install App
       </button>
     );
@@ -27,35 +27,42 @@ export function PWAInstallButton() {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/12 bg-white/[0.04] px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.09] whitespace-nowrap"
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-white/[0.08] bg-[#121217] px-3 py-2 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/35 hover:bg-[#19191F] whitespace-nowrap"
         >
-          <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <Download className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" aria-hidden="true" />
           Install on iOS
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#141419] p-6">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#09090C]/85 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ios-install-title"
+          >
+            <div className="w-full max-w-sm rounded-xl border border-white/[0.08] bg-[#121217] p-6">
               <div className="flex items-start justify-between gap-4">
-                <h3 className="text-base font-semibold text-zinc-100">Add Justice to Home Screen</h3>
+                <h3 id="ios-install-title" className="font-display text-base font-semibold text-[#F4F1F2]">
+                  Add Justice to Home Screen
+                </h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
                   aria-label="Close install instructions"
-                  className="rounded-md p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+                  className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2]"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
-              <p className="mt-3 text-sm leading-relaxed text-zinc-400">
-                1. Tap the <span className="font-medium text-zinc-200">Share</span> button in Safari.
+              <p className="mt-3 text-sm leading-relaxed text-[#A1A1AA]">
+                1. Tap the <span className="font-medium text-[#F4F1F2]">Share</span> button in Safari.
                 <br />
-                2. Scroll down and select <span className="font-medium text-zinc-200">Add to Home Screen</span>.
+                2. Scroll down and select <span className="font-medium text-[#F4F1F2]">Add to Home Screen</span>.
               </p>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-5 w-full rounded-lg bg-white/10 py-2.5 text-sm font-medium text-zinc-100 transition-colors hover:bg-white/15"
+                className="mt-5 min-h-[44px] w-full rounded-lg border border-white/[0.08] bg-[#19191F] py-2.5 text-sm font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/40"
               >
                 Got it
               </button>

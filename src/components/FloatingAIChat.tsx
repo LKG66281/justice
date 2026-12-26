@@ -783,7 +783,7 @@ export function FloatingAIChat({
         <aside
           role="dialog"
           aria-label="Gemini music assistant"
-          className={`fixed right-3 z-50 flex flex-col overflow-hidden rounded-2xl border border-white/[0.16] bg-[#111115]/96 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-xl transition-all duration-200 md:right-5 ${
+          className={`fixed right-3 z-50 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217] shadow-[0_24px_80px_rgba(0,0,0,0.75)] transition-all duration-200 md:right-5 ${
             player.currentTrack ? 'bottom-[215px] md:bottom-[175px]' : 'bottom-[155px] md:bottom-[110px]'
           } ${
             expanded
@@ -792,13 +792,13 @@ export function FloatingAIChat({
           }`}
         >
           {/* Header */}
-          <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
+          <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#09090C] px-4 py-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <div
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors ${
                   voice.mode === 'listening'
-                    ? 'bg-[#e85d3f] text-white shadow-[0_0_16px_rgba(232,93,63,0.7)]'
-                    : 'bg-[#e85d3f]/15 text-[#f07d63]'
+                    ? 'bg-[#E34855] text-[#09090C]'
+                    : 'border border-[#E34855]/30 bg-[#761B2B]/25 text-[#E34855]'
                 }`}
               >
                 {voice.mode === 'listening' ? (
@@ -808,10 +808,10 @@ export function FloatingAIChat({
                 )}
               </div>
               <div className="min-w-0">
-                <p className="truncate font-display text-sm font-bold text-zinc-50">
+                <p className="truncate font-display text-sm font-bold text-[#F4F1F2]">
                   Gemini Assistant
                 </p>
-                <p className="truncate text-[11px] text-zinc-400">
+                <p className="truncate text-[11px] text-[#A1A1AA]">
                   {sensorsNote
                     ? sensorsNote
                     : voice.mode === 'listening'
@@ -846,7 +846,7 @@ export function FloatingAIChat({
                 className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
                   voice.wakeWordEnabled
                     ? 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'
-                    : 'text-zinc-500 hover:bg-white/[0.08] hover:text-zinc-200'
+                    : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
                 }`}
               >
                 {voice.wakeWordEnabled ? <Ear className="h-4 w-4" /> : <EarOff className="h-4 w-4" />}
@@ -859,7 +859,7 @@ export function FloatingAIChat({
                 }}
                 aria-label="Customize wake words"
                 title="Customize wake words (up to 5)"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2]"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
               </button>
@@ -870,8 +870,8 @@ export function FloatingAIChat({
                 title={voiceReplyEnabled ? 'Spoken reply: On' : 'Spoken reply: Off'}
                 className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
                   voiceReplyEnabled
-                    ? 'text-[#f07d63] hover:bg-white/[0.08]'
-                    : 'text-zinc-500 hover:bg-white/[0.08] hover:text-zinc-200'
+                    ? 'text-[#E34855] hover:bg-[#19191F]'
+                    : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
                 }`}
               >
                 {voiceReplyEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
@@ -883,8 +883,8 @@ export function FloatingAIChat({
                 title={walkingEnabled ? 'Walk: On (click to stay)' : 'Walk: Off (click to wander)'}
                 className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
                   walkingEnabled
-                    ? 'text-[#f07d63] hover:bg-white/[0.08]'
-                    : 'text-zinc-500 hover:bg-white/[0.08] hover:text-zinc-200'
+                    ? 'text-[#E34855] hover:bg-[#19191F]'
+                    : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
                 }`}
               >
                 <Footprints className="h-4 w-4" />
@@ -894,7 +894,7 @@ export function FloatingAIChat({
                 onClick={enableTiltSensor}
                 aria-label="Enable tilt sensor for robot"
                 title="Tilt sensor"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2]"
               >
                 <Compass className="h-4 w-4" />
               </button>
@@ -903,7 +903,7 @@ export function FloatingAIChat({
                 onClick={() => setExpanded((prev) => !prev)}
                 aria-label={expanded ? 'Shrink panel' : 'Expand panel'}
                 title={expanded ? 'Compact view' : 'Expand view'}
-                className="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white sm:flex"
+                className="hidden h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2] sm:flex"
               >
                 {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
               </button>
@@ -911,7 +911,7 @@ export function FloatingAIChat({
                 type="button"
                 onClick={onClose}
                 aria-label="Close Gemini assistant"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2]"
               >
                 <X className="h-4.5 w-4.5" />
               </button>
@@ -920,14 +920,14 @@ export function FloatingAIChat({
 
           {!user ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-4 p-7 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e85d3f]/15 text-[#f07d63]">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E34855]/30 bg-[#761B2B]/25 text-[#E34855]">
                 <LogIn className="h-6 w-6" aria-hidden="true" />
               </div>
               <div className="space-y-1.5">
-                <h2 className="font-display text-base font-bold text-zinc-50">
+                <h2 className="font-display text-base font-bold text-[#F4F1F2]">
                   Sign in to use Gemini controls
                 </h2>
-                <p className="max-w-sm text-xs leading-relaxed text-zinc-400">
+                <p className="max-w-sm text-xs leading-relaxed text-[#A1A1AA]">
                   Guests can keep listening, searching, and throwing the robot around freely. Sign in with Google to use hands-free voice commands, manage your playlists &amp; library, clear your queue, and send group messages.
                 </p>
               </div>
@@ -935,7 +935,7 @@ export function FloatingAIChat({
                 type="button"
                 onClick={() => signInWithGoogle().catch(() => undefined)}
                 disabled={authBusy}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#e85d3f] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#d85033] disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#E34855] px-5 py-2.5 text-sm font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-50"
               >
                 <LogIn className="h-4 w-4" aria-hidden="true" />
                 {authBusy ? 'Signing in…' : 'Log in / Sign up'}
@@ -944,8 +944,8 @@ export function FloatingAIChat({
           ) : (
             <>
               {/* Wake-word banner inside drawer */}
-              <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] bg-white/[0.02] px-4 py-2 text-[11px]">
-                <span className={`truncate ${voice.wakeWordEnabled ? 'text-emerald-300' : 'text-zinc-400'}`}>
+              <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#19191F] px-4 py-2 text-[11px]">
+                <span className={`truncate ${voice.wakeWordEnabled ? 'text-emerald-300' : 'text-[#A1A1AA]'}`}>
                   {voice.wakeWordEnabled
                     ? `Listening for ${voice.wakeWords.slice(0, 3).map((w) => `"${w}"`).join(', ')}${voice.wakeWords.length > 3 ? ` +${voice.wakeWords.length - 3}` : ''}`
                     : `Enable wake words (${voice.wakeWords.slice(0, 2).map((w) => `"${w}"`).join(', ')})`}
@@ -956,7 +956,7 @@ export function FloatingAIChat({
                   className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                     voice.wakeWordEnabled
                       ? 'bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
-                      : 'bg-[#e85d3f]/20 text-[#ff866b] hover:bg-[#e85d3f]/30'
+                      : 'border border-[#E34855]/40 bg-[#761B2B]/30 text-[#F4F1F2] hover:bg-[#761B2B]/45'
                   }`}
                 >
                   {voice.wakeWordEnabled ? 'On' : 'Enable'}
@@ -966,16 +966,19 @@ export function FloatingAIChat({
               {/* Messages */}
               <div className="flex-1 space-y-3.5 overflow-y-auto p-4">
                 {voice.voiceError && (
-                  <div className="flex items-start justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                  <div
+                    role="alert"
+                    className="flex items-start justify-between gap-2 rounded-xl border border-[#F18A48]/35 bg-[#F18A48]/10 p-3 text-xs text-[#F4F1F2]"
+                  >
                     <div className="flex items-start gap-2">
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F18A48]" aria-hidden="true" />
                       <span>{voice.voiceError}</span>
                     </div>
                     <button
                       type="button"
                       onClick={voice.clearVoiceError}
                       aria-label="Dismiss voice alert"
-                      className="text-amber-300/80 hover:text-amber-100"
+                      className="text-[#A1A1AA] hover:text-[#F4F1F2]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -984,8 +987,8 @@ export function FloatingAIChat({
 
                 {messages.length === 0 && !error && (
                   <div className="space-y-3">
-                    <p className="text-xs leading-relaxed text-zinc-400">
-                      Say <strong className="text-zinc-200">&ldquo;{voice.wakeWords[0] ?? 'hey justice'}&rdquo;</strong>, tap the mic, or type a command below. Customize up to 5 English/Hinglish wake words inside Profile!
+                    <p className="text-xs leading-relaxed text-[#A1A1AA]">
+                      Say <strong className="text-[#F4F1F2]">&ldquo;{voice.wakeWords[0] ?? 'hey justice'}&rdquo;</strong>, tap the mic, or type a command below. Customize up to 5 English/Hinglish wake words inside Profile!
                     </p>
                     <div className="grid gap-2">
                       {COMMAND_EXAMPLES.map((prompt) => (
@@ -993,7 +996,7 @@ export function FloatingAIChat({
                           key={prompt}
                           type="button"
                           onClick={() => handleSend(prompt)}
-                          className="rounded-xl border border-white/[0.09] bg-white/[0.03] px-3.5 py-2.5 text-left text-xs text-zinc-200 transition-colors hover:border-[#e85d3f]/40 hover:bg-white/[0.07]"
+                          className="rounded-xl border border-white/[0.08] bg-[#19191F] px-3.5 py-2.5 text-left text-xs text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 hover:bg-[#761B2B]/20"
                         >
                           {prompt}
                         </button>
@@ -1007,8 +1010,8 @@ export function FloatingAIChat({
                     key={msg.id}
                     className={`space-y-2.5 rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                       msg.role === 'user'
-                        ? 'ml-10 bg-[#e85d3f]/90 text-white'
-                        : 'mr-4 border border-white/[0.08] bg-white/[0.05] text-zinc-100'
+                        ? 'ml-10 border border-[#E34855]/35 bg-[#761B2B]/35 text-[#F4F1F2]'
+                        : 'mr-4 border border-white/[0.08] bg-[#19191F] text-[#F4F1F2]'
                     }`}
                   >
                     <p className="break-words">{msg.text}</p>
@@ -1016,20 +1019,20 @@ export function FloatingAIChat({
                     {msg.actionResults && msg.actionResults.length > 0 && (
                       <div className="space-y-1.5 border-t border-white/[0.08] pt-2.5">
                         {msg.actionResults.map((res) => (
-                          <div
+                        <div
                             key={res.id}
                             className={`flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-xs ${
                               res.status === 'success'
-                                ? 'bg-emerald-500/10 text-emerald-200'
+                                ? 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-200'
                                 : res.status === 'error'
-                                ? 'bg-red-500/10 text-red-200'
-                                : 'bg-white/[0.06] text-zinc-300'
+                                ? 'border border-[#E34855]/30 bg-[#761B2B]/25 text-[#F4F1F2]'
+                                : 'bg-[#121217] text-[#A1A1AA]'
                             }`}
                           >
                             {res.status === 'success' ? (
                               <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             ) : res.status === 'error' ? (
-                              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E34855]" aria-hidden="true" />
                             ) : (
                               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             )}
@@ -1040,20 +1043,20 @@ export function FloatingAIChat({
                     )}
 
                     {msg.structured?.playlistDraft && (
-                      <div className="space-y-1.5 rounded-xl border border-white/[0.08] bg-black/30 p-3">
-                        <p className="text-xs font-semibold text-zinc-100">
+                      <div className="space-y-1.5 rounded-xl border border-white/[0.08] bg-[#121217] p-3">
+                        <p className="text-xs font-semibold text-[#F4F1F2]">
                           {msg.structured.playlistDraft.title}
                         </p>
-                        <p className="text-xs text-zinc-400">
+                        <p className="text-xs text-[#A1A1AA]">
                           {msg.structured.playlistDraft.description}
                         </p>
                         <button
                           type="button"
                           onClick={() => handleSaveDraft(msg)}
                           disabled={Boolean(msg.savedPlaylistId)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-zinc-100 hover:bg-white/[0.16] disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-2.5 py-1.5 text-xs font-medium text-[#F4F1F2] hover:border-[#E34855]/45 hover:bg-[#761B2B]/20 disabled:opacity-50"
                         >
-                          <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <BookmarkPlus className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
                           {msg.savedPlaylistId ? 'Saved' : 'Save Draft'}
                         </button>
                       </div>
@@ -1069,7 +1072,7 @@ export function FloatingAIChat({
                               player.setSearchSeedQuery(q);
                               player.setActiveScreen('search');
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.12] bg-black/25 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/[0.1]"
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121217] px-2.5 py-1 text-xs text-[#A1A1AA] hover:border-[#E34855]/40 hover:text-[#F4F1F2]"
                           >
                             <Search className="h-3 w-3" aria-hidden="true" />
                             {q}
@@ -1081,14 +1084,14 @@ export function FloatingAIChat({
                 ))}
 
                 {(loading || runningActions) && (
-                  <div className="mr-10 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 text-xs text-zinc-300">
+                  <div className="mr-10 rounded-xl border border-white/[0.08] bg-[#19191F] px-3.5 py-2.5 text-xs text-[#A1A1AA]">
                     {runningActions ? 'Searching…' : 'Thinking…'}
                   </div>
                 )}
 
                 {pendingMergeDelete && (
-                  <div className="space-y-2.5 rounded-2xl border border-amber-400/45 bg-amber-500/10 p-3.5 text-xs">
-                    <p className="font-medium text-zinc-100">
+                  <div className="space-y-2.5 rounded-2xl border border-[#F18A48]/40 bg-[#F18A48]/10 p-3.5 text-xs">
+                    <p className="font-medium text-[#F4F1F2]">
                       {pendingMergeDelete.promptText}
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -1098,7 +1101,7 @@ export function FloatingAIChat({
                           voice.cancelListening();
                           resolveMergeDelete(true);
                         }}
-                        className="rounded-xl border border-red-400/45 bg-red-500/20 px-3 py-1.5 font-medium text-red-100 transition-colors hover:bg-red-500/35"
+                        className="rounded-xl border border-[#E34855]/50 bg-[#761B2B]/40 px-3 py-1.5 font-medium text-[#F4F1F2] transition-colors hover:bg-[#E34855]/30"
                       >
                         Delete old playlists
                       </button>
@@ -1108,7 +1111,7 @@ export function FloatingAIChat({
                           voice.cancelListening();
                           resolveMergeDelete(false);
                         }}
-                        className="rounded-xl border border-white/15 bg-black/40 px-3 py-1.5 font-medium text-zinc-100 transition-colors hover:border-white/30 hover:bg-white/[0.12]"
+                        className="rounded-xl border border-white/[0.08] bg-[#19191F] px-3 py-1.5 font-medium text-[#F4F1F2] transition-colors hover:border-white/25 hover:bg-[#121217]"
                       >
                         Keep originals
                       </button>
@@ -1117,8 +1120,8 @@ export function FloatingAIChat({
                 )}
 
                 {pendingPlaylistChoice && (
-                  <div className="space-y-2.5 rounded-2xl border border-[#e85d3f]/45 bg-[#e85d3f]/10 p-3.5 text-xs">
-                    <p className="font-medium text-zinc-100">
+                  <div className="space-y-2.5 rounded-2xl border border-[#E34855]/40 bg-[#761B2B]/20 p-3.5 text-xs">
+                    <p className="font-medium text-[#F4F1F2]">
                       {pendingPlaylistChoice.promptText}
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -1130,7 +1133,7 @@ export function FloatingAIChat({
                             voice.cancelListening();
                             resolvePlaylistChoice(pl, 'user').catch(() => undefined);
                           }}
-                          className="rounded-xl border border-white/15 bg-black/40 px-3 py-1.5 font-medium text-zinc-100 transition-colors hover:border-[#e85d3f] hover:bg-[#e85d3f]/20"
+                          className="rounded-xl border border-white/[0.08] bg-[#19191F] px-3 py-1.5 font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855] hover:bg-[#761B2B]/35"
                         >
                           {idx + 1}. {pl.title} ({pl.trackIds.length})
                         </button>
@@ -1145,7 +1148,7 @@ export function FloatingAIChat({
                             ];
                           resolvePlaylistChoice(randomPick, 'random').catch(() => undefined);
                         }}
-                        className="rounded-xl border border-white/10 bg-white/[0.06] px-3 py-1.5 font-medium text-zinc-300 transition-colors hover:bg-white/[0.14]"
+                        className="rounded-xl border border-white/[0.08] bg-[#121217] px-3 py-1.5 font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F1F2]"
                       >
                         Pick randomly
                       </button>
@@ -1154,8 +1157,11 @@ export function FloatingAIChat({
                 )}
 
                 {error && (
-                  <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-200">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl border border-[#F18A48]/35 bg-[#F18A48]/10 p-3 text-xs leading-relaxed text-[#F4F1F2]"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F18A48]" aria-hidden="true" />
                     <span>{error}</span>
                   </div>
                 )}
@@ -1164,11 +1170,11 @@ export function FloatingAIChat({
 
               {/* Active Voice Listening Strip inside Drawer */}
               {voice.mode === 'listening' && (
-                <div className="border-t border-[#ff6b4e]/35 bg-[#e85d3f]/10 px-3.5 py-2.5">
+                <div className="border-t border-[#E34855]/35 bg-[#761B2B]/20 px-3.5 py-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <Mic className="h-4 w-4 shrink-0 animate-pulse text-[#ff7a59]" />
-                      <p className="truncate text-xs font-medium text-zinc-100">
+                      <Mic className="h-4 w-4 shrink-0 animate-pulse text-[#E34855]" />
+                      <p className="truncate text-xs font-medium text-[#F4F1F2]">
                         {voice.liveTranscript.trim() || 'Listening… speak now'}
                       </p>
                     </div>
@@ -1177,7 +1183,7 @@ export function FloatingAIChat({
                         <button
                           type="button"
                           onClick={voice.submitNow}
-                          className="rounded-lg bg-[#e85d3f] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#d85033]"
+                          className="rounded-lg bg-[#E34855] px-2.5 py-1 text-[11px] font-semibold text-[#09090C] hover:bg-[#E34855]/90"
                         >
                           Send
                         </button>
@@ -1186,7 +1192,7 @@ export function FloatingAIChat({
                         type="button"
                         onClick={voice.cancelListening}
                         aria-label="Stop listening"
-                        className="rounded-lg bg-white/[0.1] p-1 text-zinc-300 hover:bg-white/[0.2] hover:text-white"
+                        className="rounded-lg border border-white/[0.08] bg-[#19191F] p-1 text-[#A1A1AA] hover:text-[#F4F1F2]"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -1195,7 +1201,7 @@ export function FloatingAIChat({
                   {voice.liveTranscript.trim() && (
                     <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[0.1]">
                       <div
-                        className="h-full rounded-full bg-[#ff6a4a] transition-[width] duration-75"
+                        className="h-full rounded-full bg-[#E34855] transition-[width] duration-75"
                         style={{ width: `${Math.max(0, (1 - voice.silenceProgress) * 100)}%` }}
                       />
                     </div>
@@ -1209,7 +1215,7 @@ export function FloatingAIChat({
                   e.preventDefault();
                   handleSend();
                 }}
-                className="flex items-center gap-2 border-t border-white/[0.08] p-3"
+                className="flex items-center gap-2 border-t border-white/[0.08] bg-[#09090C] p-3"
               >
                 <button
                   type="button"
@@ -1221,8 +1227,8 @@ export function FloatingAIChat({
                   title="Tap to speak (auto-sends after 3s silence)"
                   className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-40 ${
                     voice.mode === 'listening'
-                      ? 'border-[#ff6b4e] bg-[#e85d3f] text-white shadow-[0_0_16px_rgba(232,93,63,0.6)]'
-                      : 'border-white/12 bg-white/[0.05] text-zinc-200 hover:border-[#e85d3f]/50 hover:text-white'
+                      ? 'border-[#E34855] bg-[#E34855] text-[#09090C]'
+                      : 'border-white/[0.08] bg-[#121217] text-[#F4F1F2] hover:border-[#E34855]/50 hover:bg-[#19191F]'
                   }`}
                 >
                   {voice.mode === 'listening' ? (
@@ -1236,13 +1242,13 @@ export function FloatingAIChat({
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Type or tap the mic to control Justice…"
-                  className="h-11 min-w-0 flex-1 rounded-xl border border-white/12 bg-black/35 px-3.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[#e85d3f] focus:outline-none"
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#121217] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={loading || runningActions || !input.trim()}
                   aria-label="Send message to Gemini"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#e85d3f] text-white transition-colors hover:bg-[#d85033] disabled:opacity-40"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-40"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
                 </button>

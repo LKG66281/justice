@@ -44,30 +44,30 @@ export function PersistentYouTubeStage() {
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
 
   const positionClass = showExpanded
-    ? 'fixed left-1/2 top-[76px] z-[60] aspect-video w-[min(92vw,720px)] -translate-x-1/2 overflow-hidden rounded-2xl border border-white/12 bg-black shadow-2xl shadow-black/75 transition-all duration-300'
+    ? 'fixed left-1/2 top-[76px] z-[60] aspect-video w-[min(92vw,720px)] -translate-x-1/2 overflow-hidden rounded-xl border border-white/[0.08] bg-[#09090C] shadow-2xl shadow-black/80 transition-all duration-300'
     : isFullPlayerOpen
     ? // Queue / Sound tab inside FullPlayer: compact visible preview above the backdrop
-      'fixed bottom-5 right-4 z-[60] aspect-video w-[184px] overflow-hidden rounded-xl border border-white/15 bg-black shadow-2xl shadow-black/75 transition-all duration-300 sm:bottom-6 sm:right-6 sm:w-[236px]'
+      'fixed bottom-5 right-4 z-[60] aspect-video w-[184px] overflow-hidden rounded-xl border border-white/[0.12] bg-[#09090C] shadow-2xl shadow-black/80 transition-all duration-300 sm:bottom-6 sm:right-6 sm:w-[236px]'
     : // Minimized across the app: clean compact corner preview directly above the unified MiniPlayer bar
-      'fixed bottom-[122px] right-3 z-40 aspect-video w-[196px] overflow-hidden rounded-xl border border-white/14 bg-black shadow-xl shadow-black/70 transition-all duration-300 md:bottom-[76px] md:right-5 md:w-[240px]';
+      'fixed bottom-[122px] right-3 z-40 aspect-video w-[196px] overflow-hidden rounded-xl border border-white/[0.12] bg-[#09090C] shadow-xl shadow-black/75 transition-all duration-300 md:bottom-[76px] md:right-5 md:w-[240px]';
 
   return (
     <div className={positionClass}>
       {playerError ? (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#141419] px-4 text-center">
+        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#121217] px-4 text-center">
           {currentTrack?.artworkUrl && (
             <img
               src={currentTrack.artworkUrl}
               alt={currentTrack.title}
-              className="h-10 w-16 rounded object-cover opacity-80"
+              className="h-10 w-16 rounded border border-white/[0.08] object-cover opacity-85"
             />
           )}
-          <p className="line-clamp-2 text-[11px] leading-snug text-zinc-200">{playerError}</p>
+          <p className="line-clamp-2 text-[11px] leading-snug text-[#F4F1F2]">{playerError}</p>
           <a
             href={watchUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-lg bg-[#e85d3f] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#d85033]"
+            className="inline-flex items-center gap-1 rounded-lg bg-[#E34855] px-2.5 py-1 text-[11px] font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90"
           >
             Open on YouTube
             <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -83,28 +83,28 @@ export function PersistentYouTubeStage() {
           allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"
           onLoad={() => attachYouTubeIframe(iframeRef.current)}
-          className="h-full w-full border-0 bg-black"
+          className="h-full w-full border-0 bg-[#09090C]"
         />
       )}
 
       {/* Subtle corner actions when minimized so you can expand or close cleanly without a heavy header bar */}
       {!showExpanded && (
-        <div className="pointer-events-none absolute right-1.5 top-1.5 flex items-center gap-1 opacity-90">
+        <div className="pointer-events-none absolute right-1.5 top-1.5 flex items-center gap-1 opacity-95">
           <button
             type="button"
             onClick={() => setFullPlayerOpen(true)}
             aria-label="Expand video player"
-            className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-zinc-100 backdrop-blur hover:bg-black/90"
+            className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.12] bg-[#09090C]/85 text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
           >
-            <Maximize2 className="h-3 w-3" />
+            <Maximize2 className="h-3 w-3" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={closeEmbedTrack}
             aria-label="Close video player"
-            className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-zinc-100 backdrop-blur hover:bg-black/90"
+            className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.12] bg-[#09090C]/85 text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
           >
-            <X className="h-3 w-3" />
+            <X className="h-3 w-3" aria-hidden="true" />
           </button>
         </div>
       )}

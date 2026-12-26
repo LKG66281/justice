@@ -95,8 +95,8 @@ export function LibraryScreen() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-zinc-50">Library</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <h1 className="font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">Library</h1>
+          <p className="mt-1 text-sm text-[#A1A1AA]">
             {isCloudSynced
               ? 'Your playlists, favourites, and listening history synced to your account.'
               : 'Saved locally on this device. Sign in on Profile to sync across devices.'}
@@ -114,16 +114,16 @@ export function LibraryScreen() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.08] px-3.5 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/[0.14] whitespace-nowrap"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121217] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/35 hover:bg-[#19191F] whitespace-nowrap"
           >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            <Upload className="h-3.5 w-3.5 text-[#A1A1AA]" aria-hidden="true" />
             Import Audio Files
           </button>
           {!isCloudSynced && (
             <button
               type="button"
               onClick={() => setActiveScreen('profile')}
-              className="rounded-lg border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/[0.1] whitespace-nowrap"
+              className="min-h-[40px] rounded-lg border border-white/[0.08] bg-[#19191F] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/40 whitespace-nowrap"
             >
               Sign in to sync
             </button>
@@ -132,7 +132,7 @@ export function LibraryScreen() {
       </div>
 
       {/* Segmented tabs */}
-      <div className="flex w-fit flex-wrap items-center gap-1 rounded-xl bg-white/[0.05] p-1">
+      <div className="flex w-fit flex-wrap items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121217] p-1">
         {(
           [
             { id: 'playlists', label: `Playlists (${playlists.length})` },
@@ -145,8 +145,8 @@ export function LibraryScreen() {
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={`rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
-              tab === item.id ? 'bg-white/[0.14] text-white' : 'text-zinc-400 hover:text-zinc-200'
+            className={`min-h-[36px] rounded-md px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+              tab === item.id ? 'bg-[#19191F] text-[#F4F1F2]' : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
             }`}
           >
             {item.label}
@@ -156,25 +156,25 @@ export function LibraryScreen() {
 
       {tab === 'playlists' && (
         <div className="space-y-6">
-          <form onSubmit={handleCreate} className="grid gap-3 rounded-2xl border border-white/[0.08] bg-[#121216]/85 p-5 sm:grid-cols-[1fr_1.4fr_auto]">
+          <form onSubmit={handleCreate} className="grid gap-3 rounded-xl border border-white/[0.08] bg-[#121217] p-5 sm:grid-cols-[1fr_1.4fr_auto]">
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Playlist title"
-              className="h-11 rounded-xl border border-white/10 bg-black/30 px-3.5 text-sm text-zinc-100 placeholder:text-zinc-500"
+              className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
             />
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Short description (optional)"
-              className="h-11 rounded-xl border border-white/10 bg-black/30 px-3.5 text-sm text-zinc-100 placeholder:text-zinc-500"
+              className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
             />
             <button
               type="submit"
               disabled={!title.trim()}
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#e85d3f] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#d85033] disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[#E34855] px-4 text-sm font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-50 whitespace-nowrap"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Create
@@ -182,9 +182,9 @@ export function LibraryScreen() {
           </form>
 
           {playlists.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-white/[0.12] px-6 py-12 text-center">
-              <p className="text-sm font-medium text-zinc-300">No playlists yet</p>
-              <p className="mt-1 text-xs text-zinc-500">
+            <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-6 py-12 text-center">
+              <p className="font-display text-sm font-medium text-[#F4F1F2]">No playlists yet</p>
+              <p className="mt-1 text-xs text-[#A1A1AA]">
                 Create one above, save an AI draft from Assistant, or add full-length tracks directly from Search.
               </p>
             </div>
@@ -197,27 +197,27 @@ export function LibraryScreen() {
                   .filter((t): t is NonNullable<typeof t> => Boolean(t));
 
                 return (
-                  <div key={pl.id} className="rounded-2xl border border-white/[0.08] bg-[#121216]/85 p-5">
+                  <div key={pl.id} className="rounded-xl border border-white/[0.08] bg-[#121217] p-5">
                     <div className="flex items-start justify-between gap-3">
                       <button
                         type="button"
                         onClick={() => setExpandedPlaylistId(expanded ? null : pl.id)}
-                        className="min-w-0 flex-1 text-left"
+                        className="min-h-[44px] min-w-0 flex-1 text-left"
                       >
                         <div className="flex items-center gap-2">
-                          <h3 className="truncate text-base font-semibold text-zinc-100">{pl.title}</h3>
+                          <h3 className="truncate font-display text-base font-semibold text-[#F4F1F2]">{pl.title}</h3>
                           {expanded ? (
-                            <ChevronUp className="h-4 w-4 shrink-0 text-zinc-400" />
+                            <ChevronUp className="h-4 w-4 shrink-0 text-[#A1A1AA]" aria-hidden="true" />
                           ) : (
-                            <ChevronDown className="h-4 w-4 shrink-0 text-zinc-400" />
+                            <ChevronDown className="h-4 w-4 shrink-0 text-[#A1A1AA]" aria-hidden="true" />
                           )}
                         </div>
-                        <p className="mt-0.5 text-xs text-zinc-500">
+                        <p className="mt-0.5 text-xs text-[#A1A1AA] tabular-nums">
                           {pl.source === 'ai_draft' ? 'AI draft' : 'Custom playlist'} · {pl.trackIds.length} track
                           {pl.trackIds.length === 1 ? '' : 's'}
                         </p>
                         {pl.description && (
-                          <p className="mt-2 text-sm leading-relaxed text-zinc-400">{pl.description}</p>
+                          <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">{pl.description}</p>
                         )}
                       </button>
 
@@ -235,9 +235,9 @@ export function LibraryScreen() {
                             }}
                             aria-label={`Shuffle order of ${pl.title}`}
                             title="Shuffle playlist order"
-                            className="flex h-9 w-9 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.08] hover:text-zinc-100"
+                            className="flex h-10 w-10 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2]"
                           >
-                            <Shuffle className="h-4 w-4" />
+                            <Shuffle className="h-4 w-4" aria-hidden="true" />
                           </button>
                         )}
                         {plTracks.length > 0 && (
@@ -245,18 +245,18 @@ export function LibraryScreen() {
                             type="button"
                             onClick={() => playTrack(plTracks[0], plTracks)}
                             aria-label={`Play playlist ${pl.title}`}
-                            className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.08] text-zinc-100 hover:bg-white/[0.15]"
+                            className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90"
                           >
-                            <Play className="h-4 w-4 fill-current" />
+                            <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                           </button>
                         )}
                         <button
                           type="button"
                           onClick={() => deletePlaylist(pl.id)}
                           aria-label={`Delete playlist ${pl.title}`}
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-white/[0.08] hover:text-zinc-200"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#E34855]"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -264,7 +264,7 @@ export function LibraryScreen() {
                     {expanded && (
                       <div className="mt-4 border-t border-white/[0.08] pt-3">
                         {plTracks.length === 0 ? (
-                          <p className="py-3 text-xs text-zinc-500">
+                          <p className="py-3 text-xs text-[#A1A1AA]">
                             No playable tracks yet. Add songs from Search or Home.
                           </p>
                         ) : (
@@ -274,20 +274,20 @@ export function LibraryScreen() {
                                 <button
                                   type="button"
                                   onClick={() => playTrack(track, plTracks)}
-                                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                                  className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
                                 >
-                                  <span className="w-5 shrink-0 text-right font-mono text-[11px] text-zinc-500 tabular-nums">
+                                  <span className="w-5 shrink-0 text-right font-mono text-[11px] text-[#A1A1AA] tabular-nums">
                                     {idx + 1}
                                   </span>
                                   <SafeImage
                                     src={track.artworkUrl}
                                     alt={track.title}
                                     accentColor={track.accentColor}
-                                    className="h-9 w-9 shrink-0 rounded-md"
+                                    className="h-9 w-9 shrink-0 rounded-md border border-white/[0.08]"
                                   />
                                   <div className="min-w-0">
-                                    <p className="truncate text-sm text-zinc-100">{track.title}</p>
-                                    <p className="truncate text-xs text-zinc-400">
+                                    <p className="truncate text-sm text-[#F4F1F2]">{track.title}</p>
+                                    <p className="truncate text-xs text-[#A1A1AA]">
                                       {track.artist} · Full length
                                     </p>
                                   </div>
@@ -304,9 +304,9 @@ export function LibraryScreen() {
                                       reorderPlaylistTracks(pl.id, next);
                                     }}
                                     aria-label={`Move ${track.title} up`}
-                                    className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 hover:bg-white/[0.08] hover:text-zinc-200 disabled:opacity-25"
+                                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2] disabled:opacity-25"
                                   >
-                                    <ChevronUp className="h-3.5 w-3.5" />
+                                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                                   </button>
                                   <button
                                     type="button"
@@ -319,17 +319,17 @@ export function LibraryScreen() {
                                       reorderPlaylistTracks(pl.id, next);
                                     }}
                                     aria-label={`Move ${track.title} down`}
-                                    className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 hover:bg-white/[0.08] hover:text-zinc-200 disabled:opacity-25"
+                                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2] disabled:opacity-25"
                                   >
-                                    <ChevronDown className="h-3.5 w-3.5" />
+                                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => removeTrackFromPlaylist(pl.id, track.id)}
                                     aria-label={`Remove ${track.title} from ${pl.title}`}
-                                    className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 hover:bg-white/[0.08] hover:text-zinc-200"
+                                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#E34855]"
                                   >
-                                    <X className="h-3.5 w-3.5" />
+                                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                                   </button>
                                 </div>
                               </div>
@@ -349,25 +349,25 @@ export function LibraryScreen() {
       {tab === 'favourites' && (
         <div className="space-y-4">
           {likedTracks.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-white/[0.12] px-6 py-12 text-center">
-              <p className="text-sm font-medium text-zinc-300">No saved favourites yet</p>
-              <p className="mt-1 text-xs text-zinc-500">
+            <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-6 py-12 text-center">
+              <p className="font-display text-sm font-medium text-[#F4F1F2]">No saved favourites yet</p>
+              <p className="mt-1 text-xs text-[#A1A1AA]">
                 Heart any full-length song in Search, Home, Discover, or the player to save it here.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.06] rounded-2xl border border-white/[0.08] bg-[#121216]/80">
+            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
               {likedTracks.map((track) => (
-                <div key={track.id} className="flex items-center justify-between gap-4 px-4 py-3">
+                <div key={track.id} className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-[#19191F]/50">
                   <button
                     type="button"
                     onClick={() => playTrack(track, likedTracks)}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                    className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
                   >
-                    <SafeImage src={track.artworkUrl} alt={track.title} accentColor={track.accentColor} className="h-10 w-10 shrink-0 rounded-lg" />
+                    <SafeImage src={track.artworkUrl} alt={track.title} accentColor={track.accentColor} className="h-10 w-10 shrink-0 rounded-lg border border-white/[0.08]" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-zinc-100">{track.title}</p>
-                      <p className="truncate text-xs text-zinc-400">
+                      <p className="truncate text-sm font-medium text-[#F4F1F2]">{track.title}</p>
+                      <p className="truncate text-xs text-[#A1A1AA]">
                         {track.artist} · {formatDuration(track.durationSec)}
                       </p>
                     </div>
@@ -377,17 +377,17 @@ export function LibraryScreen() {
                       type="button"
                       onClick={() => playTrack(track, likedTracks)}
                       aria-label={`Play ${track.title}`}
-                      className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-300 hover:bg-white/[0.08]"
+                      className="flex h-10 w-10 items-center justify-center rounded-lg text-[#F4F1F2] hover:bg-[#19191F]"
                     >
-                      <Play className="h-4 w-4 fill-current" />
+                      <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => toggleLike(track)}
                       aria-label={`Remove ${track.title} from favourites`}
-                      className="flex h-9 w-9 items-center justify-center rounded-full text-[#e85d3f] hover:bg-white/[0.08]"
+                      className="flex h-10 w-10 items-center justify-center rounded-lg text-[#E34855] hover:bg-[#19191F]"
                     >
-                      <Heart className="h-4 w-4 fill-current" />
+                      <Heart className="h-4 w-4 fill-current" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -396,7 +396,7 @@ export function LibraryScreen() {
           )}
 
           {unresolvedLikedIds.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-xs text-zinc-400">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F18A48]/25 bg-[#121217] px-4 py-3 text-xs text-[#A1A1AA]">
               <span>
                 {unresolvedLikedIds.length} older saved favourite
                 {unresolvedLikedIds.length === 1 ? '' : 's'} could not be loaded right now.
@@ -404,7 +404,7 @@ export function LibraryScreen() {
               <button
                 type="button"
                 onClick={() => unresolvedLikedIds.forEach((id) => removeLikedById(id))}
-                className="rounded-lg border border-white/12 bg-white/[0.06] px-3 py-1.5 font-medium text-zinc-200 transition-colors hover:bg-white/[0.12] whitespace-nowrap"
+                className="min-h-[38px] rounded-lg border border-white/[0.08] bg-[#19191F] px-3 py-1.5 font-medium text-[#F4F1F2] transition-colors hover:border-[#F18A48]/45 whitespace-nowrap"
               >
                 Clean up
               </button>
@@ -415,38 +415,38 @@ export function LibraryScreen() {
 
       {tab === 'local' && (
         <div className="space-y-4">
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-[#A1A1AA]">
             Imported audio files play privately in your browser and clear when you reload.
           </p>
           {localFiles.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-white/[0.12] px-6 py-12 text-center">
-              <p className="text-sm font-medium text-zinc-300">No local audio files imported</p>
-              <p className="mt-1 text-xs text-zinc-500">
-                Click <span className="text-zinc-300">Import Audio Files</span> above to play your own .mp3, .m4a, .wav, .flac, or .ogg tracks.
+            <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-6 py-12 text-center">
+              <p className="font-display text-sm font-medium text-[#F4F1F2]">No local audio files imported</p>
+              <p className="mt-1 text-xs text-[#A1A1AA]">
+                Click <span className="text-[#F4F1F2]">Import Audio Files</span> above to play your own .mp3, .m4a, .wav, .flac, or .ogg tracks.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.06] rounded-2xl border border-white/[0.08] bg-[#121216]/85">
+            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
               {localFiles.map((track) => (
-                <div key={track.id} className="flex items-center justify-between gap-4 px-4 py-3">
+                <div key={track.id} className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-[#19191F]/50">
                   <button
                     type="button"
                     onClick={() => playTrack(track, localFiles)}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                    className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
                   >
-                    <SafeImage src={track.artworkUrl} alt={track.title} accentColor={track.accentColor} className="h-10 w-10 shrink-0 rounded-lg" />
+                    <SafeImage src={track.artworkUrl} alt={track.title} accentColor={track.accentColor} className="h-10 w-10 shrink-0 rounded-lg border border-white/[0.08]" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-zinc-100">{track.title}</p>
-                      <p className="truncate text-xs text-zinc-400">Local audio file · Full length</p>
+                      <p className="truncate text-sm font-medium text-[#F4F1F2]">{track.title}</p>
+                      <p className="truncate text-xs text-[#A1A1AA]">Local audio file · Full length</p>
                     </div>
                   </button>
                   <button
                     type="button"
                     onClick={() => playTrack(track, localFiles)}
                     aria-label={`Play ${track.title}`}
-                    className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-200 hover:bg-white/[0.08]"
+                    className="flex h-10 w-10 items-center justify-center rounded-lg text-[#F4F1F2] hover:bg-[#19191F]"
                   >
-                    <Play className="h-4 w-4 fill-current" />
+                    <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                   </button>
                 </div>
               ))}
@@ -458,14 +458,14 @@ export function LibraryScreen() {
       {tab === 'history' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-[#A1A1AA]">
               Lightweight listening events recorded without storing audio files.
             </p>
             {recentEvents.length > 0 && (
               <button
                 type="button"
                 onClick={clearListeningEvents}
-                className="text-xs font-medium text-zinc-400 hover:text-zinc-100"
+                className="min-h-[36px] text-xs font-medium text-[#A1A1AA] hover:text-[#F4F1F2]"
               >
                 Clear history
               </button>
@@ -473,26 +473,26 @@ export function LibraryScreen() {
           </div>
 
           {recentEvents.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-white/[0.12] px-6 py-12 text-center">
-              <p className="text-sm font-medium text-zinc-300">No listening events recorded yet</p>
-              <p className="mt-1 text-xs text-zinc-500">
+            <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-6 py-12 text-center">
+              <p className="font-display text-sm font-medium text-[#F4F1F2]">No listening events recorded yet</p>
+              <p className="mt-1 text-xs text-[#A1A1AA]">
                 Play, skip, like, or search to see real events logged here.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.06] rounded-2xl border border-white/[0.08] bg-[#121216]/80">
+            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
               {recentEvents.slice(0, 40).map((evt) => (
                 <div key={evt.id} className="flex items-center justify-between gap-4 px-4 py-3 text-xs">
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-zinc-200">
+                    <p className="truncate font-medium text-[#F4F1F2]">
                       {evt.eventType.replace(/_/g, ' ')}
                       {evt.query ? ` · “${evt.query}”` : ''}
                     </p>
-                    <p className="truncate text-zinc-500">
+                    <p className="truncate text-[#A1A1AA]">
                       {evt.providerId} · {evt.trackId}
                     </p>
                   </div>
-                  <span className="shrink-0 font-mono text-zinc-500 tabular-nums">
+                  <span className="shrink-0 font-mono text-[#A1A1AA] tabular-nums">
                     {formatRelativeTime(evt.timestamp)}
                   </span>
                 </div>

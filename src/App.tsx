@@ -48,7 +48,7 @@ function AppShell() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#09090b] text-[#f4f4f5]">
+    <div className="relative min-h-screen bg-[#09090C] text-[#F4F1F2]">
       <AmbientCanvas accentColor={accentColor} isPlaying={isPlaying} />
 
       <div className="relative z-10 flex min-h-screen">
@@ -58,22 +58,28 @@ function AppShell() {
           <MobileTopHeader />
 
           {!isOnline && (
-            <div className="flex items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
+            <div
+              role="status"
+              className="flex items-center justify-center gap-2 border-b border-[#F18A48]/25 bg-[#121217] px-4 py-2 text-xs text-[#F18A48]"
+            >
               <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              You are offline. Cached app shell and local library remain available.
+              <span>You are offline. Cached app shell and local library remain available.</span>
             </div>
           )}
 
           {playerError && (
-            <div className="flex items-center justify-between gap-3 border-b border-red-500/25 bg-red-500/10 px-4 py-2.5 text-xs text-red-200">
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 border-b border-[#E34855]/30 bg-[#761B2B]/25 px-4 py-2 text-xs text-[#F4F1F2]"
+            >
               <span>{playerError}</span>
               <button
                 type="button"
                 onClick={clearPlayerError}
                 aria-label="Dismiss audio error"
-                className="rounded p-1 hover:bg-white/10"
+                className="-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-white/[0.08]"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           )}

@@ -8,20 +8,20 @@ interface SafeImageProps {
   accentColor?: string;
 }
 
-export function SafeImage({ src, alt, className = '', accentColor = '#e85d3f' }: SafeImageProps) {
+export function SafeImage({ src, alt, className = '', accentColor = '#E34855' }: SafeImageProps) {
   const [failed, setFailed] = useState(false);
 
   if (!src || failed) {
     return (
       <div
-        className={`flex items-center justify-center bg-[#18181d] ${className}`}
+        className={`flex items-center justify-center bg-[#121217] ${className}`}
         style={{
-          backgroundImage: `radial-gradient(circle at 30% 25%, ${accentColor}33, transparent 70%)`,
+          backgroundImage: `radial-gradient(circle at 30% 25%, ${accentColor}26, transparent 70%)`,
         }}
         role="img"
         aria-label={alt}
       >
-        <Disc3 className="h-7 w-7 text-zinc-500" aria-hidden="true" />
+        <Disc3 className="h-6 w-6 text-[#71717A]" aria-hidden="true" />
       </div>
     );
   }

@@ -22,9 +22,9 @@ interface AmbientCanvasProps {
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
   const clean = hex.replace('#', '');
-  if (clean.length !== 6) return { r: 232, g: 93, b: 63 };
+  if (clean.length !== 6) return { r: 227, g: 72, b: 85 };
   const num = parseInt(clean, 16);
-  if (Number.isNaN(num)) return { r: 232, g: 93, b: 63 };
+  if (Number.isNaN(num)) return { r: 227, g: 72, b: 85 };
   return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
 }
 
@@ -114,8 +114,8 @@ export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
       ctx.clearRect(0, 0, width, height);
       const { r, g, b } = currentRgb;
       const g1 = ctx.createRadialGradient(width * 0.72, height * 0.18, 10, width * 0.72, height * 0.18, width * 0.65);
-      g1.addColorStop(0, `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, 0.11)`);
-      g1.addColorStop(1, 'rgba(9, 9, 11, 0)');
+      g1.addColorStop(0, `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, 0.09)`);
+      g1.addColorStop(1, 'rgba(9, 9, 12, 0)');
       ctx.fillStyle = g1;
       ctx.fillRect(0, 0, width, height);
     };
@@ -151,9 +151,9 @@ export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
       const cy1 = height * (0.2 + Math.cos(phase * 0.7) * 0.07);
       const rad1 = Math.max(width, height) * (playingRef.current ? 0.56 : 0.46);
       const glow1 = ctx.createRadialGradient(cx1, cy1, 10, cx1, cy1, rad1);
-      glow1.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${playingRef.current ? 0.16 : 0.09})`);
-      glow1.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${playingRef.current ? 0.05 : 0.025})`);
-      glow1.addColorStop(1, 'rgba(9, 9, 11, 0)');
+      glow1.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${playingRef.current ? 0.12 : 0.07})`);
+      glow1.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${playingRef.current ? 0.04 : 0.02})`);
+      glow1.addColorStop(1, 'rgba(9, 9, 12, 0)');
       ctx.fillStyle = glow1;
       ctx.fillRect(0, 0, width, height);
 
@@ -162,8 +162,8 @@ export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
       const cy2 = height * (0.82 + Math.sin(phase * 0.8) * 0.05);
       const rad2 = Math.max(width, height) * 0.42;
       const glow2 = ctx.createRadialGradient(cx2, cy2, 10, cx2, cy2, rad2);
-      glow2.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${playingRef.current ? 0.09 : 0.04})`);
-      glow2.addColorStop(1, 'rgba(9, 9, 11, 0)');
+      glow2.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${playingRef.current ? 0.07 : 0.03})`);
+      glow2.addColorStop(1, 'rgba(9, 9, 12, 0)');
       ctx.fillStyle = glow2;
       ctx.fillRect(0, 0, width, height);
 
@@ -177,7 +177,7 @@ export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
         }
         const grad = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, pt.size);
         grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${pt.alpha})`);
-        grad.addColorStop(1, 'rgba(9, 9, 11, 0)');
+        grad.addColorStop(1, 'rgba(9, 9, 12, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);

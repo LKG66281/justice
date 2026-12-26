@@ -509,11 +509,11 @@ export function RobotMascot({
           opacity: shadowOpacity.toFixed(2),
         }}
         className={`pointer-events-none mx-auto h-2.5 w-12 rounded-full blur-md transition-colors ${
-          isListening ? 'bg-[#ff6142]' : isOpen || isPlaying ? 'bg-[#e85d3f]' : 'bg-black/80'
+          isListening ? 'bg-[#E34855]' : isOpen || isPlaying ? 'bg-[#761B2B]' : 'bg-black/80'
         }`}
       />
 
-      {/* Cute Comic Thought / Speech Cloud for Thinking, Searching, or Live Action Narration */}
+      {/* Comic Thought / Speech Cloud for Thinking, Searching, or Live Action Narration */}
       {(isThinking || isSearching || Boolean(statusText)) && !isListening && (
         <div
           aria-live="polite"
@@ -526,20 +526,20 @@ export function RobotMascot({
               : { bottom: `${Math.round(yFromFloor) + ROBOT_HEIGHT + 12}px` }
           }
         >
-          <div className="flex max-w-[230px] items-center gap-2 rounded-2xl border border-white/25 bg-[#f7f7fb] px-3.5 py-2 text-xs font-semibold text-zinc-900 shadow-[0_12px_28px_rgba(0,0,0,0.45)]">
+          <div className="flex max-w-[230px] items-center gap-2 rounded-2xl border border-white/[0.12] bg-[#19191F] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] shadow-[0_12px_28px_rgba(0,0,0,0.65)]">
             {statusText ? (
               <span className="line-clamp-2 leading-snug">{statusText}</span>
             ) : isSearching ? (
               <>
-                <Search className="h-3.5 w-3.5 shrink-0 text-[#e85d3f]" aria-hidden="true" />
+                <Search className="h-3.5 w-3.5 shrink-0 text-[#E34855]" aria-hidden="true" />
                 <span className="whitespace-nowrap">Searching…</span>
               </>
             ) : (
               <>
                 <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#e85d3f] [animation-delay:-0.25s]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#e85d3f] [animation-delay:-0.12s]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#e85d3f]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E34855] [animation-delay:-0.25s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E34855] [animation-delay:-0.12s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E34855]" />
                 </span>
                 <span className="whitespace-nowrap">Thinking…</span>
               </>
@@ -548,8 +548,8 @@ export function RobotMascot({
           {/* Little floating thought-cloud puff trail leading to the robot head */}
           {!nearTopEdge && (
             <div className={`mt-1 flex flex-col gap-1 ${nearRightEdge ? 'mr-4 items-end' : 'ml-4 items-start'}`}>
-              <span className="block h-2.5 w-2.5 rounded-full bg-[#f7f7fb]/95 shadow-sm" />
-              <span className={`block h-1.5 w-1.5 rounded-full bg-[#f7f7fb]/85 shadow-sm ${nearRightEdge ? 'mr-1' : 'ml-1'}`} />
+              <span className="block h-2.5 w-2.5 rounded-full border border-white/[0.1] bg-[#19191F] shadow-sm" />
+              <span className={`block h-1.5 w-1.5 rounded-full border border-white/[0.1] bg-[#121217] shadow-sm ${nearRightEdge ? 'mr-1' : 'ml-1'}`} />
             </div>
           )}
         </div>
@@ -558,7 +558,7 @@ export function RobotMascot({
       {/* Live Voice Transcript Bubble when a wake phrase activates listening */}
       {isListening && (
         <div
-          className={`pointer-events-auto absolute z-50 w-64 rounded-2xl border border-[#ff6b4e]/55 bg-[#121218]/95 p-3 shadow-[0_14px_40px_rgba(0,0,0,0.65)] backdrop-blur-xl ${
+          className={`pointer-events-auto absolute z-50 w-64 rounded-2xl border border-[#E34855]/50 bg-[#121217] p-3 shadow-[0_14px_40px_rgba(0,0,0,0.75)] ${
             nearRightEdge ? 'right-0' : 'left-0'
           }`}
           style={
@@ -568,8 +568,8 @@ export function RobotMascot({
           }
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#ff866b]">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-[#ff5e3a]" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#E34855]">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-[#E34855]" />
               Listening…
             </span>
             <div className="flex items-center gap-1">
@@ -578,7 +578,7 @@ export function RobotMascot({
                   type="button"
                   onClick={onSendVoiceNow}
                   aria-label="Send voice command now"
-                  className="flex h-6 w-6 items-center justify-center rounded-md bg-[#e85d3f] text-white hover:bg-[#d85033]"
+                  className="flex h-6 w-6 items-center justify-center rounded-md bg-[#E34855] text-[#09090C] hover:bg-[#E34855]/90"
                 >
                   <Send className="h-3 w-3" />
                 </button>
@@ -588,7 +588,7 @@ export function RobotMascot({
                   type="button"
                   onClick={onCancelVoice}
                   aria-label="Cancel listening"
-                  className="flex h-6 w-6 items-center justify-center rounded-md bg-white/[0.08] text-zinc-300 hover:bg-white/[0.16] hover:text-white"
+                  className="flex h-6 w-6 items-center justify-center rounded-md border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:text-[#F4F1F2]"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -596,19 +596,19 @@ export function RobotMascot({
             </div>
           </div>
 
-          <p className="mt-1.5 min-h-[20px] break-words text-xs leading-relaxed text-zinc-100">
+          <p className="mt-1.5 min-h-[20px] break-words text-xs leading-relaxed text-[#F4F1F2]">
             {liveTranscript.trim() || 'Speak your command now…'}
           </p>
 
           {(liveTranscript.trim() || silenceProgress > 0) && (
             <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.1]">
               <div
-                className="h-full rounded-full bg-[#ff6a4a] transition-[width] duration-75"
+                className="h-full rounded-full bg-[#E34855] transition-[width] duration-75"
                 style={{ width: `${Math.max(0, (1 - silenceProgress) * 100)}%` }}
               />
             </div>
           )}
-          <p className="mt-1 text-[10px] text-zinc-400">
+          <p className="mt-1 font-mono text-[10px] text-[#A1A1AA] tabular-nums">
             {liveTranscript.trim()
               ? `Auto-sending in ${Math.max(1, Math.ceil((1 - silenceProgress) * 3))}s of silence`
               : silenceProgress > 0
@@ -639,118 +639,145 @@ export function RobotMascot({
         }}
         className="pointer-events-auto relative -mt-3 flex flex-col items-center touch-none cursor-grab active:cursor-grabbing outline-none group"
       >
-        {/* Expanding coral mic sound waves when listening! */}
+        {/* Expanding crimson mic sound waves when listening */}
         {isListening && (
           <>
-            <span className="pointer-events-none absolute top-4 h-16 w-16 animate-ping rounded-2xl border border-[#ff6b4e]/60" />
-            <span className="pointer-events-none absolute top-3 h-18 w-18 animate-pulse rounded-2xl border border-[#ff6b4e]/35" />
+            <span className="pointer-events-none absolute top-4 h-16 w-16 animate-ping rounded-2xl border border-[#E34855]/50" />
+            <span className="pointer-events-none absolute top-3 h-18 w-18 animate-pulse rounded-2xl border border-[#E34855]/30" />
           </>
         )}
 
-        {/* Antenna */}
-        <div className="flex flex-col items-center">
+        {/* Twin horn-like antenna silhouette with signal node */}
+        <div className="relative flex h-4.5 w-11 items-end justify-between px-0.5">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 12 16"
+            className="h-4 w-3 -mb-1"
+            fill="none"
+          >
+            <path
+              d="M9 15C5 13 2.5 8.5 3.5 1.5C6 4.5 8.5 8 10.5 15"
+              fill={isListening ? '#E34855' : '#26262F'}
+              stroke={isListening ? '#F18A48' : 'rgba(255,255,255,0.16)'}
+              strokeWidth="0.9"
+            />
+          </svg>
           <span
-            className={`relative h-2.5 w-2.5 rounded-full border border-white/25 transition-all ${
+            className={`mb-0.5 h-2 w-2 rounded-full border border-white/20 transition-all ${
               isListening
-                ? 'scale-125 bg-[#ff4f30] shadow-[0_0_16px_rgba(255,79,48,1)]'
+                ? 'scale-125 bg-[#F18A48]'
                 : isArmed
-                ? 'bg-[#34d399] shadow-[0_0_10px_rgba(52,211,153,0.9)]'
+                ? 'bg-[#34d399]'
                 : isOpen || isPlaying || isSpeaking
-                ? 'bg-[#ff7a59] shadow-[0_0_12px_rgba(255,122,89,0.9)]'
-                : 'bg-[#e85d3f] shadow-[0_0_8px_rgba(232,93,63,0.65)]'
+                ? 'bg-[#E34855]'
+                : 'bg-[#761B2B]'
             }`}
           />
-          <span className="h-2 w-0.5 bg-zinc-400/70" />
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 12 16"
+            className="h-4 w-3 -mb-1 -scale-x-100"
+            fill="none"
+          >
+            <path
+              d="M9 15C5 13 2.5 8.5 3.5 1.5C6 4.5 8.5 8 10.5 15"
+              fill={isListening ? '#E34855' : '#26262F'}
+              stroke={isListening ? '#F18A48' : 'rgba(255,255,255,0.16)'}
+              strokeWidth="0.9"
+            />
+          </svg>
         </div>
 
-        {/* Square Robot Head / Body */}
+        {/* Dark Metal Infernal Robot Head */}
         <div
           className={`relative flex h-13 w-13 items-center justify-center rounded-2xl border transition-colors ${
             isListening
-              ? 'border-[#ff6b4e]/85 bg-gradient-to-b from-[#331a16] to-[#170c0a] shadow-[0_12px_34px_rgba(232,93,63,0.5),inset_0_1px_0_rgba(255,255,255,0.22)]'
-              : 'border-white/20 bg-gradient-to-b from-[#23232c] to-[#111116] shadow-[0_10px_28px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.18)]'
+              ? 'border-[#E34855]/80 bg-gradient-to-b from-[#2A1419] to-[#0E090B] shadow-[0_12px_28px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(241,138,72,0.18)]'
+              : 'border-white/[0.14] bg-gradient-to-b from-[#22222A] to-[#121217] shadow-[0_10px_28px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.1)]'
           }`}
         >
-          {/* Side ear pods */}
+          {/* Side ear pods with subtle ember core when listening */}
           <span
             className={`absolute -left-1.5 top-1/2 h-4 w-1.5 -translate-y-1/2 rounded-l-md transition-colors ${
-              isListening ? 'bg-[#ff5e3a] shadow-[0_0_10px_rgba(255,94,58,0.85)]' : 'bg-[#e85d3f]'
+              isListening ? 'bg-[#F18A48]' : 'bg-[#761B2B] group-hover:bg-[#E34855]'
             }`}
           />
           <span
             className={`absolute -right-1.5 top-1/2 h-4 w-1.5 -translate-y-1/2 rounded-r-md transition-colors ${
-              isListening ? 'bg-[#ff5e3a] shadow-[0_0_10px_rgba(255,94,58,0.85)]' : 'bg-[#e85d3f]'
+              isListening ? 'bg-[#F18A48]' : 'bg-[#761B2B] group-hover:bg-[#E34855]'
             }`}
           />
 
-          {/* Visor screen — turns into a glowing MICROPHONE when listening! */}
+          {/* Visor screen */}
           <div
-            className={`flex h-8 w-10 flex-col items-center justify-center gap-1 rounded-xl border bg-[#09090d] shadow-inner transition-colors ${
-              isListening ? 'border-[#ff6b4e]/80' : 'border-[#e85d3f]/35'
+            className={`flex h-8 w-10 flex-col items-center justify-center gap-1 rounded-xl border bg-[#09090C] shadow-inner transition-colors ${
+              isListening ? 'border-[#E34855]/75' : 'border-white/[0.1]'
             }`}
           >
             {isListening ? (
-              <Mic className="h-5 w-5 animate-pulse text-[#ff6f52]" aria-hidden="true" />
+              <Mic className="h-5 w-5 animate-pulse text-[#E34855]" aria-hidden="true" />
             ) : isBouncedFace ? (
-              /* Cute squished > < impact face on bounce! */
-              <div className="flex items-center gap-1.5 font-mono text-xs font-black leading-none text-[#ff7a59]">
+              /* Squished > < impact face on bounce */
+              <div className="flex items-center gap-1.5 font-mono text-xs font-black leading-none text-[#E34855]">
                 <span>&gt;</span>
                 <span>&lt;</span>
               </div>
             ) : isAirborne || dragging ? (
-              /* Cute surprised O O flying/dragged face! */
+              /* Surprised O O flying/dragged face */
               <div className="flex flex-col items-center gap-0.5">
                 <div className="flex items-center gap-2">
-                  <span className="block h-2.5 w-2.5 rounded-full border-2 border-[#ff7a59] shadow-[0_0_8px_rgba(255,122,89,0.85)]" />
-                  <span className="block h-2.5 w-2.5 rounded-full border-2 border-[#ff7a59] shadow-[0_0_8px_rgba(255,122,89,0.85)]" />
+                  <span className="block h-2.5 w-2.5 rounded-full border-2 border-[#E34855]" />
+                  <span className="block h-2.5 w-2.5 rounded-full border-2 border-[#E34855]" />
                 </div>
-                <span className="block h-1 w-1 rounded-full bg-[#ff7a59]/90" />
+                <span className="block h-1 w-1 rounded-full bg-[#F18A48]" />
               </div>
             ) : isSearching ? (
-              <Search className="h-4.5 w-4.5 animate-pulse text-[#ff7a59]" aria-hidden="true" />
+              <Search className="h-4.5 w-4.5 animate-pulse text-[#E34855]" aria-hidden="true" />
             ) : isThinking ? (
               <div className="flex items-center gap-1">
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#ff7a59] [animation-delay:-0.2s]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#ff7a59] [animation-delay:-0.1s]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#ff7a59]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E34855] [animation-delay:-0.2s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E34855] [animation-delay:-0.1s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E34855]" />
               </div>
             ) : isSpeaking ? (
               <div className="flex h-5 items-center gap-0.5">
                 {[0.5, 1, 0.7, 0.9, 0.45].map((m, i) => (
                   <span
                     key={i}
-                    className="w-1 rounded-full bg-[#ff7a59] transition-all duration-75"
+                    className={`w-1 rounded-full transition-all duration-75 ${
+                      i === 2 ? 'bg-[#F18A48]' : 'bg-[#E34855]'
+                    }`}
                     style={{ height: `${Math.max(4, Math.round((4 + eqPulse * 14) * m))}px` }}
                   />
                 ))}
               </div>
             ) : (
               <>
-                {/* Expressive Eyes */}
+                {/* Expressive Crimson Eyes */}
                 <div
                   className="flex items-center gap-2 transition-transform duration-150"
                   style={{ transform: `translateX(${eyeShiftX}px)` }}
                 >
                   <span
-                    className="block w-2 rounded-full bg-[#ff7a59] shadow-[0_0_8px_rgba(255,122,89,0.85)] transition-all duration-100"
+                    className="block w-2 rounded-full bg-[#E34855] transition-all duration-100"
                     style={{
                       height: blink ? '2px' : isPlaying ? `${6 + eqPulse * 4}px` : '8px',
                     }}
                   />
                   <span
-                    className="block w-2 rounded-full bg-[#ff7a59] shadow-[0_0_8px_rgba(255,122,89,0.85)] transition-all duration-100"
+                    className="block w-2 rounded-full bg-[#E34855] transition-all duration-100"
                     style={{
                       height: blink ? '2px' : isPlaying ? `${6 + (1 - eqPulse) * 4}px` : '8px',
                     }}
                   />
                 </div>
 
-                {/* Tiny cute smile bar */}
+                {/* Minimal mouth slit */}
                 <span
                   className={`h-0.5 rounded-full transition-all ${
                     isOpen
-                      ? 'w-3.5 bg-white/90'
-                      : 'w-2.5 bg-[#f07d63]/70 group-hover:w-3.5 group-hover:bg-white/90'
+                      ? 'w-3.5 bg-[#F4F1F2]'
+                      : 'w-2.5 bg-[#761B2B] group-hover:w-3.5 group-hover:bg-[#E34855]'
                   }`}
                 />
               </>
@@ -761,21 +788,21 @@ export function RobotMascot({
           {isArmed && (
             <span
               title="Listening for your wake phrases"
-              className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-[#09090d] bg-emerald-500 text-white shadow-md"
+              className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-[#09090C] bg-emerald-500 text-white shadow-md"
             >
               <Mic className="h-2.5 w-2.5" aria-hidden="true" />
             </span>
           )}
         </div>
 
-        {/* Cute Animated Walking / Airborne Kicking Feet */}
+        {/* Mechanical Feet */}
         <div className="mt-0.5 flex items-center gap-3">
           <span
-            className="block h-2 w-3.5 rounded-b-lg rounded-t-sm border border-white/15 bg-[#2a2a33]"
+            className="block h-2 w-3.5 rounded-b-md rounded-t-sm border border-white/[0.14] bg-[#19191F]"
             style={{ transform: `translateY(${leftFootY.toFixed(1)}px) rotate(${leftFootRot.toFixed(1)}deg)` }}
           />
           <span
-            className="block h-2 w-3.5 rounded-b-lg rounded-t-sm border border-white/15 bg-[#2a2a33]"
+            className="block h-2 w-3.5 rounded-b-md rounded-t-sm border border-white/[0.14] bg-[#19191F]"
             style={{ transform: `translateY(${rightFootY.toFixed(1)}px) rotate(${rightFootRot.toFixed(1)}deg)` }}
           />
         </div>

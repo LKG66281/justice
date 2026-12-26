@@ -234,21 +234,21 @@ export function AIAssistantScreen() {
   return (
     <div className="flex min-h-[70vh] flex-col space-y-6">
       <div>
-        <h1 className="font-display text-3xl font-bold tracking-tight text-zinc-50">Gemini Assistant</h1>
-        <p className="mt-1 max-w-2xl text-sm text-zinc-400">
+        <h1 className="font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">Gemini Assistant</h1>
+        <p className="mt-1 max-w-2xl text-sm text-[#A1A1AA]">
           Ask Gemini to search and play songs, control playback, clear your queue, check or remove liked songs, or send messages to your chat groups.
         </p>
       </div>
 
       {!user ? (
-        <section className="flex flex-col gap-5 rounded-2xl border border-white/[0.08] bg-[#121216]/85 p-6 sm:flex-row sm:items-center sm:justify-between">
+        <section className="flex flex-col gap-5 rounded-2xl border border-white/[0.08] bg-[#121217] p-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-[#f07d63]">
+            <div className="flex items-center gap-2 text-[#E34855]">
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               <span className="text-xs font-semibold uppercase tracking-wider">Sign in required</span>
             </div>
-            <h2 className="text-base font-semibold text-zinc-100">Log in to use Gemini controls</h2>
-            <p className="max-w-xl text-sm leading-relaxed text-zinc-400">
+            <h2 className="text-base font-semibold text-[#F4F1F2]">Log in to use Gemini controls</h2>
+            <p className="max-w-xl text-sm leading-relaxed text-[#A1A1AA]">
               Regular listening remains open to guests. Sign in with Google to run Gemini actions across your library, queue, and chat groups.
             </p>
           </div>
@@ -256,7 +256,7 @@ export function AIAssistantScreen() {
             type="button"
             onClick={() => signInWithGoogle().catch(() => undefined)}
             disabled={authBusy}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#e85d3f] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#d85033] disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#E34855] px-5 py-3 text-sm font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-50 whitespace-nowrap"
           >
             <LogIn className="h-4 w-4" aria-hidden="true" />
             {authBusy ? 'Signing in…' : 'Log in / Sign up'}
@@ -266,9 +266,9 @@ export function AIAssistantScreen() {
         <>
           <div className="flex-1 space-y-4">
             {messages.length === 0 && (
-              <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121216]/80 p-6">
-                <div className="flex items-center gap-2 text-zinc-100">
-                  <Sparkles className="h-4.5 w-4.5 text-[#e85d3f]" aria-hidden="true" />
+              <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-6">
+                <div className="flex items-center gap-2 text-[#F4F1F2]">
+                  <Sparkles className="h-4.5 w-4.5 text-[#E34855]" aria-hidden="true" />
                   <h2 className="text-sm font-semibold">Try a command</h2>
                 </div>
                 <div className="grid gap-2.5 sm:grid-cols-2">
@@ -277,7 +277,7 @@ export function AIAssistantScreen() {
                       key={prompt}
                       type="button"
                       onClick={() => handleSend(prompt)}
-                      className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 text-left text-sm leading-relaxed text-zinc-300 transition-colors hover:border-[#e85d3f]/40 hover:bg-white/[0.06]"
+                      className="min-h-[44px] rounded-xl border border-white/[0.08] bg-[#19191F] p-4 text-left text-sm leading-relaxed text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 hover:bg-[#761B2B]/20"
                     >
                       {prompt}
                     </button>
@@ -291,11 +291,11 @@ export function AIAssistantScreen() {
                 key={msg.id}
                 className={`rounded-2xl p-5 ${
                   msg.role === 'user'
-                    ? 'ml-auto max-w-2xl border border-white/[0.1] bg-white/[0.07] text-zinc-100'
-                    : 'max-w-3xl border border-white/[0.08] bg-[#121216]/90 text-zinc-200'
+                    ? 'ml-auto max-w-2xl border border-[#E34855]/35 bg-[#761B2B]/35 text-[#F4F1F2]'
+                    : 'max-w-3xl border border-white/[0.08] bg-[#121217] text-[#F4F1F2]'
                 }`}
               >
-                <p className="text-xs font-medium text-zinc-400">
+                <p className="text-xs font-medium text-[#A1A1AA]">
                   {msg.role === 'user' ? 'You' : 'Gemini'}
                 </p>
                 <p className="mt-1.5 text-sm leading-relaxed">{msg.text}</p>
@@ -307,16 +307,16 @@ export function AIAssistantScreen() {
                         key={res.id}
                         className={`flex items-start gap-2 rounded-xl px-3 py-2 text-xs ${
                           res.status === 'success'
-                            ? 'bg-emerald-500/10 text-emerald-200'
+                            ? 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-200'
                             : res.status === 'error'
-                            ? 'bg-red-500/10 text-red-200'
-                            : 'bg-white/[0.06] text-zinc-300'
+                            ? 'border border-[#E34855]/30 bg-[#761B2B]/25 text-[#F4F1F2]'
+                            : 'bg-[#19191F] text-[#A1A1AA]'
                         }`}
                       >
                         {res.status === 'success' ? (
                           <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         ) : res.status === 'error' ? (
-                          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E34855]" aria-hidden="true" />
                         ) : (
                           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         )}
@@ -329,22 +329,22 @@ export function AIAssistantScreen() {
                 {msg.structured && (
                   <div className="mt-4 space-y-4 border-t border-white/[0.08] pt-4">
                     {(msg.structured.moods.length > 0 || msg.structured.genres.length > 0) && (
-                      <p className="text-xs text-zinc-400">
+                      <p className="text-xs text-[#A1A1AA]">
                         {[...msg.structured.moods, ...msg.structured.genres].join(' · ')}
                       </p>
                     )}
 
                     {msg.structured.playlistDraft && (
-                      <div className="rounded-xl border border-white/[0.08] bg-black/25 p-4">
+                      <div className="rounded-xl border border-white/[0.08] bg-[#19191F] p-4">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                           <div className="space-y-1">
-                            <h3 className="text-sm font-semibold text-zinc-100">
+                            <h3 className="text-sm font-semibold text-[#F4F1F2]">
                               {msg.structured.playlistDraft.title}
                             </h3>
-                            <p className="text-xs leading-relaxed text-zinc-400">
+                            <p className="text-xs leading-relaxed text-[#A1A1AA]">
                               {msg.structured.playlistDraft.description}
                             </p>
-                            <p className="text-xs text-zinc-500">
+                            <p className="text-xs text-[#A1A1AA]">
                               Energy: {msg.structured.playlistDraft.targetEnergy} · Target:{' '}
                               {msg.structured.playlistDraft.recommendedTrackCount} tracks
                             </p>
@@ -353,9 +353,9 @@ export function AIAssistantScreen() {
                             type="button"
                             onClick={() => handleSaveDraft(msg)}
                             disabled={Boolean(msg.savedPlaylistId)}
-                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.1] px-3 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/[0.16] disabled:opacity-60 whitespace-nowrap"
+                            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121217] px-3 py-2 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 hover:bg-[#761B2B]/20 disabled:opacity-60 whitespace-nowrap"
                           >
-                            <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                            <BookmarkPlus className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
                             {msg.savedPlaylistId ? 'Saved to Library' : 'Save Draft'}
                           </button>
                         </div>
@@ -372,7 +372,7 @@ export function AIAssistantScreen() {
                               player.setSearchSeedQuery(q);
                               player.setActiveScreen('search');
                             }}
-                            className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-xs text-zinc-300 transition-colors hover:bg-white/[0.1]"
+                            className="rounded-lg border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs text-[#A1A1AA] transition-colors hover:border-[#E34855]/40 hover:text-[#F4F1F2]"
                           >
                             {q}
                           </button>
@@ -385,14 +385,17 @@ export function AIAssistantScreen() {
             ))}
 
             {(loading || runningActions) && (
-              <div className="max-w-md rounded-2xl border border-white/[0.08] bg-[#121216]/80 px-5 py-4 text-sm text-zinc-400">
+              <div className="max-w-md rounded-2xl border border-white/[0.08] bg-[#121217] px-5 py-4 text-sm text-[#A1A1AA]">
                 {runningActions ? 'Searching…' : 'Thinking…'}
               </div>
             )}
 
             {error && (
-              <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-                <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-2xl border border-[#F18A48]/35 bg-[#F18A48]/10 p-4 text-sm text-[#F4F1F2]"
+              >
+                <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#F18A48]" aria-hidden="true" />
                 <p>{error}</p>
               </div>
             )}
@@ -413,8 +416,8 @@ export function AIAssistantScreen() {
               title="Tap to speak (auto-sends after 3s silence)"
               className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-50 ${
                 listening
-                  ? 'border-[#ff6b4e] bg-[#e85d3f] text-white shadow-[0_0_16px_rgba(232,93,63,0.6)]'
-                  : 'border-white/12 bg-[#121216] text-zinc-200 hover:border-[#e85d3f]/50 hover:text-white'
+                  ? 'border-[#E34855] bg-[#E34855] text-[#09090C]'
+                  : 'border-white/[0.08] bg-[#121217] text-[#F4F1F2] hover:border-[#E34855]/50 hover:bg-[#19191F]'
               }`}
             >
               {listening ? <MicOff className="h-4.5 w-4.5" /> : <Mic className="h-4.5 w-4.5" />}
@@ -428,13 +431,13 @@ export function AIAssistantScreen() {
                   ? 'Listening… pause 3s to send automatically'
                   : 'Speak or type a command for Justice…'
               }
-              className="h-12 min-w-0 flex-1 rounded-xl border border-white/12 bg-[#121216] px-4 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[#e85d3f] focus:outline-none"
+              className="h-12 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#121217] px-4 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
             />
             <button
               type="submit"
               disabled={loading || runningActions || !input.trim()}
               aria-label="Send message"
-              className="flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#e85d3f] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#d85033] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+              className="flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#E34855] px-5 text-sm font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Send</span>

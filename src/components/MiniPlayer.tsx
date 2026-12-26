@@ -34,21 +34,21 @@ export function MiniPlayer() {
   const liked = likedIds.includes(currentTrack.id);
 
   return (
-    <div className="fixed bottom-14 left-0 right-0 z-30 border-t border-white/[0.1] bg-[#101014]/95 backdrop-blur-xl md:bottom-0 md:left-60">
+    <div className="fixed bottom-14 left-0 right-0 z-30 border-t border-white/[0.08] bg-[#121217] md:bottom-0 md:left-60">
       {/* Dual-layer live fetching + playback progress bar */}
       <div
-        className="relative h-[3px] w-full overflow-hidden bg-white/[0.08]"
+        className="relative h-[2px] w-full overflow-hidden bg-white/[0.08]"
         aria-label={`Fetched ${Math.round(bufferedPercent)}%`}
       >
         <div
-          className={`absolute inset-y-0 left-0 bg-white/30 transition-[width] duration-300 ${
+          className={`absolute inset-y-0 left-0 bg-white/25 transition-[width] duration-300 ${
             isBuffering ? 'animate-pulse' : ''
           }`}
           style={{ width: `${Math.max(isBuffering ? 8 : 0, Math.min(100, bufferedPercent))}%` }}
         />
         <div
-          className={`relative h-full bg-[#e85d3f] transition-[width] duration-200 ${
-            currentTrack.isLive && isPlaying ? 'opacity-75' : ''
+          className={`relative h-full bg-[#E34855] transition-[width] duration-200 ${
+            currentTrack.isLive && isPlaying ? 'opacity-80' : ''
           }`}
           style={{ width: `${progress}%` }}
         />
@@ -59,20 +59,20 @@ export function MiniPlayer() {
         <button
           type="button"
           onClick={() => setFullPlayerOpen(true)}
-          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
           aria-label="Open full-screen player"
         >
           <SafeImage
             src={currentTrack.artworkUrl}
             alt={currentTrack.title}
             accentColor={currentTrack.accentColor}
-            className="h-9 w-9 shrink-0 rounded-lg md:h-10 md:w-10"
+            className="h-9 w-9 shrink-0 rounded-lg border border-white/[0.08] md:h-10 md:w-10"
           />
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-zinc-100">{currentTrack.title}</p>
-            <p className="truncate text-xs text-zinc-400">
+            <p className="truncate text-sm font-medium text-[#F4F1F2]">{currentTrack.title}</p>
+            <p className="truncate text-xs text-[#A1A1AA]">
               {isBuffering && !currentTrack.isDemoSynth ? (
-                <span className="text-[#f07d63]">
+                <span className="text-[#E34855]">
                   Buffering… {bufferedPercent > 0 ? `${bufferedPercent}% fetched` : ''}
                 </span>
               ) : (
@@ -91,16 +91,16 @@ export function MiniPlayer() {
             type="button"
             onClick={() => toggleLike(currentTrack)}
             aria-label={liked ? 'Remove from favourites' : 'Save to favourites'}
-            className={`hidden h-10 w-10 items-center justify-center rounded-full transition-colors sm:flex ${
-              liked ? 'text-[#e85d3f]' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100'
+            className={`hidden h-10 w-10 items-center justify-center rounded-lg transition-colors sm:flex ${
+              liked ? 'text-[#E34855]' : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
             }`}
           >
-            <Heart className={`h-4 w-4 ${liked ? 'fill-current' : ''}`} />
+            <Heart className={`h-4 w-4 ${liked ? 'fill-current' : ''}`} aria-hidden="true" />
           </button>
 
           <span
             className={`hidden font-mono text-xs tabular-nums lg:inline ${
-              currentTrack.isLive ? 'font-semibold text-[#f07d63]' : 'text-zinc-500'
+              currentTrack.isLive ? 'font-medium text-[#E34855]' : 'text-[#A1A1AA]'
             }`}
           >
             {currentTrack.isLive
@@ -112,14 +112,14 @@ export function MiniPlayer() {
             type="button"
             onClick={togglePlayPause}
             aria-label={isBuffering ? 'Buffering' : isPlaying ? 'Pause' : 'Play'}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-100 text-zinc-950 transition-transform hover:scale-105 active:scale-95"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 md:h-10 md:w-10"
           >
             {isBuffering && isPlaying ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             ) : isPlaying ? (
-              <Pause className="h-4 w-4 fill-current" />
+              <Pause className="h-4 w-4 fill-current" aria-hidden="true" />
             ) : (
-              <Play className="ml-0.5 h-4 w-4 fill-current" />
+              <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
             )}
           </button>
 
@@ -127,9 +127,9 @@ export function MiniPlayer() {
             type="button"
             onClick={nextTrack}
             aria-label="Next track"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-white"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F] md:h-10 md:w-10"
           >
-            <SkipForward className="h-4 w-4" />
+            <SkipForward className="h-4 w-4" aria-hidden="true" />
           </button>
 
           <div className="ml-2 hidden items-center gap-2 lg:flex">
@@ -137,9 +137,13 @@ export function MiniPlayer() {
               type="button"
               onClick={toggleMute}
               aria-label={isMuted ? 'Unmute' : 'Mute'}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100"
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2]"
             >
-              {isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              {isMuted || volume === 0 ? (
+                <VolumeX className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
+              )}
             </button>
             <input
               type="range"
