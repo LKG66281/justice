@@ -196,7 +196,7 @@ export function FloatingAIChat({
       leaveRoom: rooms.leaveRoom,
       playTrackInRoom: rooms.playTrackInRoom,
       enqueueTrackInRoom: rooms.enqueueTrackInRoom,
-      toggleRoomPlayPause: rooms.toggleRoomPlayPause,
+      startRoomQueue: rooms.startRoomQueue,
       skipRoomNext: rooms.skipRoomNext,
       clearRoomQueue: rooms.clearRoomQueue,
       sendLiveRoomMessage: rooms.sendLiveRoomMessage,
@@ -212,6 +212,7 @@ export function FloatingAIChat({
   const messagesRef = useRef(messages);
   const userRef = useRef(user);
   const isPlayingRef = useRef(player.isPlaying);
+  const broadcastLockRef = useRef(player.broadcastLock);
   const togglePlayPauseRef = useRef(player.togglePlayPause);
   const tasteRef = useRef(player.tasteProfile);
   const voiceReplyRef = useRef(voiceReplyEnabled);
@@ -223,6 +224,7 @@ export function FloatingAIChat({
   messagesRef.current = messages;
   userRef.current = user;
   isPlayingRef.current = player.isPlaying;
+  broadcastLockRef.current = player.broadcastLock;
   togglePlayPauseRef.current = player.togglePlayPause;
   tasteRef.current = player.tasteProfile;
   voiceReplyRef.current = voiceReplyEnabled;
@@ -708,8 +710,8 @@ export function FloatingAIChat({
   }, [clearChoiceTimers, clearMergeDeleteTimers, flashRobotStatus, input, resolveMergeDelete, resolvePlaylistChoice]);
 
   const handleWakeDetected = useCallback(() => {
-    // Stop whatever song is currently playing immediately when a wake phrase is heard!
-    if (isPlayingRef.current) {
+    // Stop personal music on wake phrase, but never pause server-synced room broadcasts
+    if (isPlayingRef.current && !broadcastLockRef.current) {
       togglePlayPauseRef.current();
     }
     setSensorsNote('Listening…');

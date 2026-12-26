@@ -5,10 +5,10 @@ import {
   ListMusic,
   Loader2,
   Music2,
-  Pause,
   Pencil,
   Play,
   Plus,
+  Radio,
   Search,
   SkipForward,
   Trash2,
@@ -63,7 +63,7 @@ export function RoomPlayerQueuePanel({
     removeTrackFromRoomQueue,
     moveRoomQueueItem,
     clearRoomQueue,
-    toggleRoomPlayPause,
+    startRoomQueue,
     skipRoomNext,
   } = useRooms();
 
@@ -276,7 +276,9 @@ export function RoomPlayerQueuePanel({
               </p>
               <p className="truncate text-xs text-[#A1A1AA]">
                 {currentTrack
-                  ? `${currentTrack.artist} · ${currentTrack.providerId}`
+                  ? `${currentTrack.artist} · ${currentTrack.providerId}${
+                      isPlaying ? ' · Synced broadcast (cannot pause locally)' : ''
+                    }`
                   : canControl
                   ? 'Search below or ask Justice AI to drop the first track'
                   : 'Waiting for listeners to queue a song'}
@@ -284,21 +286,29 @@ export function RoomPlayerQueuePanel({
             </div>
           </div>
 
-          {canControl && (
-            <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2">
+            {currentTrack && isPlaying ? (
+              <span className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-300">
+                <Radio className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                <span>Synced Live</span>
+              </span>
+            ) : canControl && (queue.length > 0 || Boolean(currentTrack)) ? (
               <button
                 type="button"
                 onClick={async () => {
                   if (!isJoined) await onJoinOrLeave();
                   await onBeforePlay?.();
-                  await toggleRoomPlayPause(target);
+                  await startRoomQueue(target);
                 }}
-                disabled={!currentTrack && queue.length === 0}
-                aria-label={isPlaying ? 'Pause room' : 'Play room'}
-                className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-40"
+                aria-label="Start room broadcast"
+                className="flex h-10 items-center gap-1.5 rounded-xl bg-[#E34855] px-3.5 text-xs font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90"
               >
-                {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span>Start Queue</span>
               </button>
+            ) : null}
+
+            {canControl && (
               <button
                 type="button"
                 onClick={() => skipRoomNext(target)}
@@ -310,8 +320,8 @@ export function RoomPlayerQueuePanel({
                 <SkipForward className="h-3.5 w-3.5 text-[#E34855]" />
                 <span className="hidden sm:inline">Next</span>
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
 

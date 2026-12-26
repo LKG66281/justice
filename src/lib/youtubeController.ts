@@ -24,11 +24,13 @@ export class YouTubePlayerController {
   private subscribeTimer: number | null = null;
   private prebufferTimer: number | null = null;
   private lastDuration = 0;
+  private lastCurrentTime = 0;
   private lastLoadedFraction = 0;
   private isBuffering = false;
   private awaitingInitialStart = false;
   private pendingVolume = 0.72;
   private pendingMuted = false;
+  private pendingSeekSec: number | null = null;
 
   constructor(callbacks: YouTubeCallbacks) {
     this.callbacks = callbacks;
@@ -38,9 +40,15 @@ export class YouTubePlayerController {
     }
   }
 
+  setPendingSeek(sec: number | null): void {
+    this.pendingSeekSec =
+      sec !== null && Number.isFinite(sec) && sec > 0.5 ? sec : null;
+  }
+
   attachIframe(el: HTMLIFrameElement | null): void {
     this.iframe = el;
     this.lastDuration = 0;
+    this.lastCurrentTime = 0;
     this.lastLoadedFraction = 0;
     this.isBuffering = Boolean(el);
     this.awaitingInitialStart = Boolean(el);
@@ -125,6 +133,9 @@ export class YouTubePlayerController {
       this.stopSubscribeLoop();
       this.setVolume(this.pendingVolume);
       this.setMuted(this.pendingMuted);
+      if (this.pendingSeekSec !== null && this.pendingSeekSec > 0.5) {
+        this.seek(this.pendingSeekSec);
+      }
       // Kick off loading and let a quick initial buffer chunk build before smooth playback
       this.play();
       this.awaitingInitialStart = true;
@@ -134,6 +145,9 @@ export class YouTubePlayerController {
       this.prebufferTimer = window.setTimeout(() => {
         if (this.awaitingInitialStart) {
           this.awaitingInitialStart = false;
+          if (this.pendingSeekSec !== null && this.pendingSeekSec > 0.5) {
+            this.seek(this.pendingSeekSec);
+          }
           this.play();
         }
       }, YT_PREBUFFER_MAX_MS);
@@ -180,6 +194,7 @@ export class YouTubePlayerController {
         this.lastDuration = data.info.duration;
       }
       if (typeof data.info.currentTime === 'number' && Number.isFinite(data.info.currentTime) && data.info.currentTime >= 0) {
+        this.lastCurrentTime = data.info.currentTime;
         this.callbacks.onTimeUpdate(data.info.currentTime, this.lastDuration);
       }
     }
@@ -191,6 +206,13 @@ export class YouTubePlayerController {
       this.isBuffering = false;
       this.awaitingInitialStart = false;
       this.clearPrebufferTimer();
+      if (this.pendingSeekSec !== null && this.pendingSeekSec > 0.5) {
+        const target = this.pendingSeekSec;
+        this.pendingSeekSec = null;
+        if (Math.abs(this.lastCurrentTime - target) > 2.5) {
+          this.seek(target);
+        }
+      }
       this.callbacks.onBufferUpdate?.(Math.round(this.lastLoadedFraction * 100), false);
       this.callbacks.onStateChange('playing');
     } else if (playerState === 2) {
@@ -225,10 +247,16 @@ export class YouTubePlayerController {
     this.stopSubscribeLoop();
     this.isBuffering = false;
     this.lastLoadedFraction = 0;
+    this.lastCurrentTime = 0;
+    this.pendingSeekSec = null;
     this.sendCommand('stopVideo');
   }
 
   seek(sec: number): void {
+    if (!this.iframe) {
+      this.setPendingSeek(sec);
+      return;
+    }
     this.sendCommand('seekTo', [Math.max(0, sec), true]);
   }
 

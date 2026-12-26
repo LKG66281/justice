@@ -1,9 +1,12 @@
-import { Heart, Loader2, Pause, Play, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { Heart, Loader2, LogOut, Pause, Play, Radio, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
+import { useRooms } from '../context/RoomsContext';
 import { formatDuration } from '../lib/format';
 import { SafeImage } from './SafeImage';
 
 export function MiniPlayer() {
+  const { user } = useAuth();
   const {
     currentTrack,
     isPlaying,
@@ -13,6 +16,7 @@ export function MiniPlayer() {
     durationSec,
     volume,
     isMuted,
+    broadcastLock,
     likedIds,
     togglePlayPause,
     nextTrack,
@@ -21,8 +25,25 @@ export function MiniPlayer() {
     setVolume,
     setFullPlayerOpen,
   } = usePlayer();
+  const {
+    activeRoomSession,
+    activeGroupRoomDoc,
+    activeLiveRoomDoc,
+    leaveRoom,
+    skipRoomNext,
+  } = useRooms();
 
   if (!currentTrack) return null;
+
+  const isSyncedRoom = Boolean(broadcastLock && activeRoomSession);
+  const roomName =
+    activeRoomSession?.kind === 'group'
+      ? activeGroupRoomDoc?.name ?? 'Music Room'
+      : activeLiveRoomDoc?.title ?? 'Live Room';
+  const roomQueueLen =
+    activeRoomSession?.kind === 'group'
+      ? activeGroupRoomDoc?.queue.length ?? 0
+      : activeLiveRoomDoc?.queue.length ?? 0;
 
   const progress = currentTrack.isLive
     ? isPlaying
@@ -47,9 +68,9 @@ export function MiniPlayer() {
           style={{ width: `${Math.max(isBuffering ? 8 : 0, Math.min(100, bufferedPercent))}%` }}
         />
         <div
-          className={`relative h-full bg-[#E34855] transition-[width] duration-200 ${
-            currentTrack.isLive && isPlaying ? 'opacity-80' : ''
-          }`}
+          className={`relative h-full transition-[width] duration-200 ${
+            isSyncedRoom ? 'bg-emerald-400' : 'bg-[#E34855]'
+          } ${currentTrack.isLive && isPlaying ? 'opacity-80' : ''}`}
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -75,6 +96,10 @@ export function MiniPlayer() {
                 <span className="text-[#E34855]">
                   Buffering… {bufferedPercent > 0 ? `${bufferedPercent}% fetched` : ''}
                 </span>
+              ) : isSyncedRoom ? (
+                <>
+                  {currentTrack.artist} · <span className="text-emerald-300">Live Sync · {roomName}</span>
+                </>
               ) : (
                 <>
                   {currentTrack.artist}
@@ -98,6 +123,13 @@ export function MiniPlayer() {
             <Heart className={`h-4 w-4 ${liked ? 'fill-current' : ''}`} aria-hidden="true" />
           </button>
 
+          {isSyncedRoom && (
+            <span className="hidden items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300 sm:inline-flex">
+              <Radio className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+              LIVE
+            </span>
+          )}
+
           <span
             className={`hidden font-mono text-xs tabular-nums lg:inline ${
               currentTrack.isLive ? 'font-medium text-[#E34855]' : 'text-[#A1A1AA]'
@@ -108,26 +140,47 @@ export function MiniPlayer() {
               : `${formatDuration(positionSec)} / ${formatDuration(durationSec)}`}
           </span>
 
-          <button
-            type="button"
-            onClick={togglePlayPause}
-            aria-label={isBuffering ? 'Buffering' : isPlaying ? 'Pause' : 'Play'}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 md:h-10 md:w-10"
-          >
-            {isBuffering && isPlaying ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : isPlaying ? (
-              <Pause className="h-4 w-4 fill-current" aria-hidden="true" />
-            ) : (
-              <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
-            )}
-          </button>
+          {isSyncedRoom ? (
+            <button
+              type="button"
+              onClick={() => leaveRoom()}
+              aria-label="Leave synced room"
+              title="Leave listening room"
+              className="flex h-11 items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#19191F] px-3 text-xs font-semibold text-[#F4F1F2] transition-colors hover:border-[#E34855]/50 hover:text-[#E34855] md:h-10"
+            >
+              <LogOut className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
+              <span>Leave</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={togglePlayPause}
+              aria-label={isBuffering ? 'Buffering' : isPlaying ? 'Pause' : 'Play'}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 md:h-10 md:w-10"
+            >
+              {isBuffering && isPlaying ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : isPlaying ? (
+                <Pause className="h-4 w-4 fill-current" aria-hidden="true" />
+              ) : (
+                <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
+              )}
+            </button>
+          )}
 
           <button
             type="button"
-            onClick={nextTrack}
-            aria-label="Next track"
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F] md:h-10 md:w-10"
+            onClick={() => {
+              if (isSyncedRoom && activeRoomSession) {
+                skipRoomNext(activeRoomSession).catch(() => undefined);
+              } else {
+                nextTrack();
+              }
+            }}
+            disabled={isSyncedRoom && (!user || (roomQueueLen === 0 && !currentTrack))}
+            aria-label={isSyncedRoom ? 'Next song in room' : 'Next track'}
+            title={isSyncedRoom ? (user ? 'Skip to next song in room' : 'Sign in to skip room track') : 'Next track'}
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F] disabled:opacity-40 md:h-10 md:w-10"
           >
             <SkipForward className="h-4 w-4" aria-hidden="true" />
           </button>

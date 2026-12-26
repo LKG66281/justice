@@ -85,7 +85,7 @@ export interface AssistantExecutorDeps {
     track: Track,
     opts?: { autoPlayIfIdle?: boolean }
   ) => Promise<{ startedPlaying: boolean }>;
-  toggleRoomPlayPause?: (target: RoomTarget) => Promise<void>;
+  startRoomQueue?: (target: RoomTarget) => Promise<void>;
   skipRoomNext?: (target: RoomTarget) => Promise<void>;
   clearRoomQueue?: (target: RoomTarget) => Promise<void>;
   sendLiveRoomMessage?: (roomId: string, text: string, track?: Track | null) => Promise<void>;
@@ -855,24 +855,65 @@ export async function executeAssistantActions(
         case 'control_playback': {
           switch (action.command) {
             case 'play':
-              if (!deps.isPlaying) deps.togglePlayPause();
-              results.push({ id, type: action.type, status: 'success', summary: 'Resumed playback' });
+              if (deps.activeRoomSession) {
+                await deps.startRoomQueue?.(deps.activeRoomSession);
+                results.push({ id, type: action.type, status: 'success', summary: 'Room broadcast is playing in sync' });
+              } else {
+                if (!deps.isPlaying) deps.togglePlayPause();
+                results.push({ id, type: action.type, status: 'success', summary: 'Resumed playback' });
+              }
               break;
             case 'pause':
-              if (deps.isPlaying) deps.togglePlayPause();
-              results.push({ id, type: action.type, status: 'success', summary: 'Paused playback' });
+              if (deps.activeRoomSession) {
+                results.push({
+                  id,
+                  type: action.type,
+                  status: 'info',
+                  summary: 'Broadcast rooms run on the server clock and cannot be paused locally. Say "leave room" to exit or "next" to skip.',
+                });
+              } else {
+                if (deps.isPlaying) deps.togglePlayPause();
+                results.push({ id, type: action.type, status: 'success', summary: 'Paused playback' });
+              }
               break;
             case 'next':
-              deps.nextTrack();
-              results.push({ id, type: action.type, status: 'success', summary: 'Skipped to next track' });
+              if (deps.activeRoomSession) {
+                if (!deps.isSignedIn) {
+                  results.push({ id, type: action.type, status: 'error', summary: 'Sign in first to skip songs in a room.' });
+                } else {
+                  await deps.skipRoomNext?.(deps.activeRoomSession);
+                  results.push({ id, type: action.type, status: 'success', summary: 'Skipped to next song in room' });
+                }
+              } else {
+                deps.nextTrack();
+                results.push({ id, type: action.type, status: 'success', summary: 'Skipped to next track' });
+              }
               break;
             case 'previous':
-              deps.prevTrack();
-              results.push({ id, type: action.type, status: 'success', summary: 'Went to previous track' });
+              if (deps.activeRoomSession) {
+                results.push({
+                  id,
+                  type: action.type,
+                  status: 'info',
+                  summary: 'Live broadcast rooms only advance forward through the room queue.',
+                });
+              } else {
+                deps.prevTrack();
+                results.push({ id, type: action.type, status: 'success', summary: 'Went to previous track' });
+              }
               break;
             case 'toggle_shuffle':
-              deps.toggleShuffle();
-              results.push({ id, type: action.type, status: 'success', summary: 'Toggled shuffle' });
+              if (deps.activeRoomSession) {
+                results.push({
+                  id,
+                  type: action.type,
+                  status: 'info',
+                  summary: 'Personal shuffle is disabled while synced to a room broadcast.',
+                });
+              } else {
+                deps.toggleShuffle();
+                results.push({ id, type: action.type, status: 'success', summary: 'Toggled shuffle' });
+              }
               break;
             case 'mute':
               deps.setVolume(0);
@@ -1314,13 +1355,20 @@ export async function executeAssistantActions(
           } else if (action.command === 'clear_queue') {
             await deps.clearRoomQueue?.(target);
             results.push({ id, type: action.type, status: 'success', summary: 'Cleared room upcoming queue' });
+          } else if (action.command === 'pause') {
+            results.push({
+              id,
+              type: action.type,
+              status: 'info',
+              summary: 'Broadcast rooms play continuously from the server clock and cannot be paused locally. Say "leave room" to exit, or "next" to skip.',
+            });
           } else {
-            await deps.toggleRoomPlayPause?.(target);
+            await deps.startRoomQueue?.(target);
             results.push({
               id,
               type: action.type,
               status: 'success',
-              summary: action.command === 'pause' ? 'Toggled pause in room' : 'Toggled playback in room',
+              summary: 'Started synced room broadcast',
             });
           }
           break;

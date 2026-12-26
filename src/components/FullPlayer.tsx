@@ -7,8 +7,11 @@ import {
   ListMusic,
   ListPlus,
   Loader2,
+  LogOut,
+  Music2,
   Pause,
   Play,
+  Radio,
   Repeat,
   Repeat1,
   Shuffle,
@@ -21,7 +24,9 @@ import {
   X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
+import { useRooms } from '../context/RoomsContext';
 import { formatDuration } from '../lib/format';
 import { EQ_PRESETS } from '../lib/mediaAssets';
 import type { EqPresetId } from '../types/music';
@@ -29,9 +34,11 @@ import { AudioVisualizer } from './AudioVisualizer';
 import { SafeImage } from './SafeImage';
 
 export function FullPlayer() {
+  const { user } = useAuth();
   const {
     isFullPlayerOpen,
     setFullPlayerOpen,
+    setActiveScreen,
     playerPanel: panel,
     setPlayerPanel: setPanel,
     currentTrack,
@@ -48,6 +55,7 @@ export function FullPlayer() {
     playbackRate,
     eq,
     sleepTimerSecLeft,
+    broadcastLock,
     likedIds,
     playlists,
     togglePlayPause,
@@ -70,6 +78,14 @@ export function FullPlayer() {
     addTrackToPlaylist,
     createPlaylist,
   } = usePlayer();
+  const {
+    activeRoomSession,
+    activeGroupRoomDoc,
+    activeLiveRoomDoc,
+    leaveRoom,
+    skipRoomNext,
+    requestSocialTab,
+  } = useRooms();
 
   const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
@@ -78,6 +94,17 @@ export function FullPlayer() {
   const draggingIndexRef = useRef<number | null>(null);
 
   if (!isFullPlayerOpen || !currentTrack) return null;
+
+  const isSyncedRoom = Boolean(broadcastLock && activeRoomSession);
+  const roomName =
+    activeRoomSession?.kind === 'group'
+      ? activeGroupRoomDoc?.name ?? 'Music Room'
+      : activeLiveRoomDoc?.title ?? 'Live Room';
+  const roomQueueItems =
+    activeRoomSession?.kind === 'group'
+      ? activeGroupRoomDoc?.queue ?? []
+      : activeLiveRoomDoc?.queue ?? [];
+  const roomQueueLen = roomQueueItems.length;
 
   const handleQueuePointerDown = (index: number, e: React.PointerEvent<HTMLElement>) => {
     e.preventDefault();
@@ -163,7 +190,7 @@ export function FullPlayer() {
             {(
               [
                 { id: 'now', label: 'Player' },
-                { id: 'queue', label: `Queue (${queue.length})` },
+                { id: 'queue', label: isSyncedRoom ? `Room Queue (${roomQueueLen})` : `Queue (${queue.length})` },
                 { id: 'audio', label: 'Sound' },
               ] as const
             ).map((tab) => (
@@ -258,7 +285,11 @@ export function FullPlayer() {
               <div className="w-full max-w-[720px] space-y-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
-                    <p className="text-xs text-[#E34855]">YouTube · Official embedded player</p>
+                    <p className={`text-xs ${isSyncedRoom ? 'text-emerald-300' : 'text-[#E34855]'}`}>
+                      {isSyncedRoom
+                        ? `Live Sync · ${roomName} · Cannot be paused locally`
+                        : 'YouTube · Official embedded player'}
+                    </p>
                     <h2 className="mt-0.5 truncate font-display text-xl font-bold text-[#F4F1F2] sm:text-2xl">
                       {currentTrack.title}
                     </h2>
@@ -289,7 +320,9 @@ export function FullPlayer() {
                       />
                       {/* Played bar */}
                       <div
-                        className="absolute inset-y-0 left-0 rounded-full bg-[#E34855] transition-[width] duration-150"
+                        className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-150 ${
+                          isSyncedRoom ? 'bg-emerald-400' : 'bg-[#E34855]'
+                        }`}
                         style={{
                           width: `${durationSec > 0 ? Math.min(100, (positionSec / durationSec) * 100) : 0}%`,
                         }}
@@ -300,21 +333,32 @@ export function FullPlayer() {
                       min={0}
                       max={Math.max(1, durationSec)}
                       step={0.5}
+                      disabled={isSyncedRoom}
                       value={Math.min(positionSec, Math.max(1, durationSec))}
                       onChange={(e) => seek(Number(e.target.value))}
                       aria-label="Seek position"
-                      className="sona-slider sona-slider-overlay absolute inset-0 w-full"
+                      className={`sona-slider sona-slider-overlay absolute inset-0 w-full ${
+                        isSyncedRoom ? 'pointer-events-none cursor-default opacity-80' : ''
+                      }`}
                     />
                   </div>
                   <div className="flex items-center justify-between gap-2 font-mono text-xs text-[#A1A1AA] tabular-nums">
                     <span>{formatDuration(positionSec)}</span>
                     <span
                       className={`inline-flex items-center gap-1.5 text-[11px] font-sans ${
-                        isBuffering ? 'font-medium text-[#E34855]' : 'text-[#A1A1AA]'
+                        isBuffering
+                          ? 'font-medium text-[#E34855]'
+                          : isSyncedRoom
+                          ? 'text-emerald-300'
+                          : 'text-[#A1A1AA]'
                       }`}
                     >
                       {isBuffering && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
-                      {isBuffering
+                      {isSyncedRoom
+                        ? isBuffering
+                          ? 'Syncing broadcast…'
+                          : 'Locked to room server clock'
+                        : isBuffering
                         ? `Buffering… ${bufferedPercent}% fetched`
                         : bufferedPercent >= 99
                         ? 'Fetched 100%'
@@ -327,63 +371,89 @@ export function FullPlayer() {
                 </div>
 
                 {/* Real transport controls */}
-                <div className="flex items-center justify-between gap-2 sm:justify-center sm:gap-6">
-                  <button
-                    type="button"
-                    onClick={toggleShuffle}
-                    aria-label="Toggle shuffle"
-                    aria-pressed={shuffle}
-                    className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
-                      shuffle ? 'text-[#E34855]' : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
-                    }`}
-                  >
-                    <Shuffle className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={prevTrack}
-                    aria-label="Previous track"
-                    className="flex h-12 w-12 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
-                  >
-                    <SkipBack className="h-6 w-6 fill-current" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={togglePlayPause}
-                    aria-label={isBuffering ? 'Buffering' : isPlaying ? 'Pause' : 'Play'}
-                    className="flex h-14 w-14 items-center justify-center rounded-full bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90"
-                  >
-                    {isBuffering && isPlaying ? (
-                      <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
-                    ) : isPlaying ? (
-                      <Pause className="h-6 w-6 fill-current" aria-hidden="true" />
-                    ) : (
-                      <Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden="true" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={nextTrack}
-                    aria-label="Next track"
-                    className="flex h-12 w-12 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
-                  >
-                    <SkipForward className="h-6 w-6 fill-current" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={cycleRepeat}
-                    aria-label={`Repeat mode: ${repeat}`}
-                    className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
-                      repeat !== 'off' ? 'text-[#E34855]' : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
-                    }`}
-                  >
-                    {repeat === 'one' ? (
-                      <Repeat1 className="h-5 w-5" aria-hidden="true" />
-                    ) : (
-                      <Repeat className="h-5 w-5" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
+                {isSyncedRoom && activeRoomSession ? (
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <div className="inline-flex h-11 items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-300">
+                      <Radio className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                      <span>Broadcasting Live</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => skipRoomNext(activeRoomSession).catch(() => undefined)}
+                      disabled={!user || (roomQueueLen === 0 && !currentTrack)}
+                      className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/[0.12] bg-[#121217] px-4 text-xs font-semibold text-[#F4F1F2] transition-colors hover:border-[#E34855]/50 disabled:opacity-40"
+                    >
+                      <SkipForward className="h-4 w-4 text-[#E34855]" aria-hidden="true" />
+                      <span>Next in Room</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => leaveRoom()}
+                      className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#E34855] px-4 text-xs font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90"
+                    >
+                      <LogOut className="h-4 w-4" aria-hidden="true" />
+                      <span>Leave Room</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 sm:justify-center sm:gap-6">
+                    <button
+                      type="button"
+                      onClick={toggleShuffle}
+                      aria-label="Toggle shuffle"
+                      aria-pressed={shuffle}
+                      className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
+                        shuffle ? 'text-[#E34855]' : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
+                      }`}
+                    >
+                      <Shuffle className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={prevTrack}
+                      aria-label="Previous track"
+                      className="flex h-12 w-12 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
+                    >
+                      <SkipBack className="h-6 w-6 fill-current" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={togglePlayPause}
+                      aria-label={isBuffering ? 'Buffering' : isPlaying ? 'Pause' : 'Play'}
+                      className="flex h-14 w-14 items-center justify-center rounded-full bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90"
+                    >
+                      {isBuffering && isPlaying ? (
+                        <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+                      ) : isPlaying ? (
+                        <Pause className="h-6 w-6 fill-current" aria-hidden="true" />
+                      ) : (
+                        <Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden="true" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={nextTrack}
+                      aria-label="Next track"
+                      className="flex h-12 w-12 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
+                    >
+                      <SkipForward className="h-6 w-6 fill-current" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cycleRepeat}
+                      aria-label={`Repeat mode: ${repeat}`}
+                      className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
+                        repeat !== 'off' ? 'text-[#E34855]' : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
+                      }`}
+                    >
+                      {repeat === 'one' ? (
+                        <Repeat1 className="h-5 w-5" aria-hidden="true" />
+                      ) : (
+                        <Repeat className="h-5 w-5" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                )}
 
                 {/* Volume row */}
                 <div className="flex items-center gap-3">
@@ -427,8 +497,10 @@ export function FullPlayer() {
             </div>
 
             <div className="flex flex-col justify-center">
-              <p className="text-xs text-[#A1A1AA]">
-                {currentTrack.isDemoSynth
+              <p className={`text-xs ${isSyncedRoom ? 'text-emerald-300' : 'text-[#A1A1AA]'}`}>
+                {isSyncedRoom
+                  ? `Live Sync · ${roomName}`
+                  : currentTrack.isDemoSynth
                   ? 'Ambient soundscape'
                   : currentTrack.providerId === 'local_file'
                   ? 'Local audio file'
@@ -457,7 +529,15 @@ export function FullPlayer() {
               </div>
 
               {/* Real AnalyserNode Visualizer (local Web Audio only) */}
-              {currentTrack.isDemoSynth ? (
+              {isSyncedRoom ? (
+                <div className="mt-6 flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-[#F4F1F2]">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
+                    <Radio className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                    SERVER-CLOCKED LIVE BROADCAST
+                  </span>
+                  <span className="text-[#A1A1AA]">Synced across all listeners · cannot pause locally</span>
+                </div>
+              ) : currentTrack.isDemoSynth ? (
                 <div className="mt-6 rounded-xl border border-white/[0.08] bg-[#121217] px-4 py-3">
                   <AudioVisualizer className="h-14 w-full" bars={40} />
                 </div>
@@ -474,7 +554,7 @@ export function FullPlayer() {
                 </p>
               )}
 
-              {/* Seek + live fetching/buffer bar (disabled cleanly on live radio broadcasts) */}
+              {/* Seek + live fetching/buffer bar (disabled cleanly on live radio or synced rooms) */}
               {currentTrack.isLive ? (
                 <div className="mt-6 flex items-center justify-between font-mono text-xs text-[#A1A1AA] tabular-nums">
                   <span>Elapsed: {formatDuration(positionSec)}</span>
@@ -495,7 +575,9 @@ export function FullPlayer() {
                       />
                       {/* Played bar */}
                       <div
-                        className="absolute inset-y-0 left-0 rounded-full bg-[#E34855] transition-[width] duration-150"
+                        className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-150 ${
+                          isSyncedRoom ? 'bg-emerald-400' : 'bg-[#E34855]'
+                        }`}
                         style={{
                           width: `${durationSec > 0 ? Math.min(100, (positionSec / durationSec) * 100) : 0}%`,
                         }}
@@ -506,10 +588,13 @@ export function FullPlayer() {
                       min={0}
                       max={Math.max(1, durationSec)}
                       step={0.5}
+                      disabled={isSyncedRoom}
                       value={Math.min(positionSec, Math.max(1, durationSec))}
                       onChange={(e) => seek(Number(e.target.value))}
                       aria-label="Seek position"
-                      className="sona-slider sona-slider-overlay absolute inset-0 w-full"
+                      className={`sona-slider sona-slider-overlay absolute inset-0 w-full ${
+                        isSyncedRoom ? 'pointer-events-none cursor-default opacity-80' : ''
+                      }`}
                     />
                   </div>
                   <div className="flex items-center justify-between gap-2 font-mono text-xs text-[#A1A1AA] tabular-nums">
@@ -517,11 +602,19 @@ export function FullPlayer() {
                     {!currentTrack.isDemoSynth && (
                       <span
                         className={`inline-flex items-center gap-1.5 text-[11px] font-sans ${
-                          isBuffering ? 'font-medium text-[#E34855]' : 'text-[#A1A1AA]'
+                          isBuffering
+                            ? 'font-medium text-[#E34855]'
+                            : isSyncedRoom
+                            ? 'text-emerald-300'
+                            : 'text-[#A1A1AA]'
                         }`}
                       >
                         {isBuffering && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
-                        {isBuffering
+                        {isSyncedRoom
+                          ? isBuffering
+                            ? 'Syncing broadcast…'
+                            : 'Locked to room server clock'
+                          : isBuffering
                           ? `Buffering… ${bufferedPercent}% fetched`
                           : bufferedPercent >= 99
                           ? 'Fetched 100%'
@@ -536,65 +629,91 @@ export function FullPlayer() {
               )}
 
               {/* Primary transport */}
-              <div className="mt-5 flex items-center justify-between gap-2 sm:justify-center sm:gap-6">
-                <button
-                  type="button"
-                  onClick={toggleShuffle}
-                  aria-label="Toggle shuffle"
-                  aria-pressed={shuffle}
-                  className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
-                    shuffle ? 'text-[#E34855]' : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
-                  }`}
-                >
-                  <Shuffle className="h-5 w-5" aria-hidden="true" />
-                </button>
+              {isSyncedRoom && activeRoomSession ? (
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                  <div className="inline-flex h-12 items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-300">
+                    <Radio className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                    <span>Broadcasting Live</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => skipRoomNext(activeRoomSession).catch(() => undefined)}
+                    disabled={!user || (roomQueueLen === 0 && !currentTrack)}
+                    className="inline-flex h-12 items-center gap-2 rounded-xl border border-white/[0.12] bg-[#121217] px-4 text-xs font-semibold text-[#F4F1F2] transition-colors hover:border-[#E34855]/50 disabled:opacity-40"
+                  >
+                    <SkipForward className="h-4 w-4 text-[#E34855]" aria-hidden="true" />
+                    <span>Next in Room</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => leaveRoom()}
+                    className="inline-flex h-12 items-center gap-2 rounded-xl bg-[#E34855] px-5 text-xs font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90"
+                  >
+                    <LogOut className="h-4 w-4" aria-hidden="true" />
+                    <span>Leave Room</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-5 flex items-center justify-between gap-2 sm:justify-center sm:gap-6">
+                  <button
+                    type="button"
+                    onClick={toggleShuffle}
+                    aria-label="Toggle shuffle"
+                    aria-pressed={shuffle}
+                    className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
+                      shuffle ? 'text-[#E34855]' : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
+                    }`}
+                  >
+                    <Shuffle className="h-5 w-5" aria-hidden="true" />
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={prevTrack}
-                  aria-label="Previous track"
-                  className="flex h-12 w-12 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
-                >
-                  <SkipBack className="h-6 w-6 fill-current" aria-hidden="true" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={prevTrack}
+                    aria-label="Previous track"
+                    className="flex h-12 w-12 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
+                  >
+                    <SkipBack className="h-6 w-6 fill-current" aria-hidden="true" />
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={togglePlayPause}
-                  aria-label={isPlaying ? 'Pause' : 'Play'}
-                  className="flex h-16 w-16 items-center justify-center rounded-full bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90"
-                >
-                  {isPlaying ? (
-                    <Pause className="h-7 w-7 fill-current" aria-hidden="true" />
-                  ) : (
-                    <Play className="ml-0.5 h-7 w-7 fill-current" aria-hidden="true" />
-                  )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={togglePlayPause}
+                    aria-label={isPlaying ? 'Pause' : 'Play'}
+                    className="flex h-16 w-16 items-center justify-center rounded-full bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90"
+                  >
+                    {isPlaying ? (
+                      <Pause className="h-7 w-7 fill-current" aria-hidden="true" />
+                    ) : (
+                      <Play className="ml-0.5 h-7 w-7 fill-current" aria-hidden="true" />
+                    )}
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={nextTrack}
-                  aria-label="Next track"
-                  className="flex h-12 w-12 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
-                >
-                  <SkipForward className="h-6 w-6 fill-current" aria-hidden="true" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={nextTrack}
+                    aria-label="Next track"
+                    className="flex h-12 w-12 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
+                  >
+                    <SkipForward className="h-6 w-6 fill-current" aria-hidden="true" />
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={cycleRepeat}
-                  aria-label={`Repeat mode: ${repeat}`}
-                  className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
-                    repeat !== 'off' ? 'text-[#E34855]' : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
-                  }`}
-                >
-                  {repeat === 'one' ? (
-                    <Repeat1 className="h-5 w-5" aria-hidden="true" />
-                  ) : (
-                    <Repeat className="h-5 w-5" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={cycleRepeat}
+                    aria-label={`Repeat mode: ${repeat}`}
+                    className={`flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
+                      repeat !== 'off' ? 'text-[#E34855]' : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
+                    }`}
+                  >
+                    {repeat === 'one' ? (
+                      <Repeat1 className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <Repeat className="h-5 w-5" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              )}
 
               {/* Volume row */}
               <div className="mt-6 flex items-center gap-3">
@@ -638,6 +757,63 @@ export function FullPlayer() {
 
         {panel === 'queue' && (
           <div className={`mx-auto mt-6 w-full max-w-2xl flex-1 ${currentTrack.availability === 'embed_only' ? 'pb-44' : 'pb-10'}`}>
+            {isSyncedRoom ? (
+              <div>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Radio className="h-4.5 w-4.5 text-emerald-400" aria-hidden="true" />
+                    <h3 className="font-display text-base font-semibold text-[#F4F1F2]">
+                      {roomName} · Up Next ({roomQueueItems.length})
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      requestSocialTab(activeRoomSession?.kind === 'live' ? 'live' : 'groups');
+                      setActiveScreen('social');
+                      setFullPlayerOpen(false);
+                    }}
+                    className="min-h-[36px] rounded-lg border border-white/[0.1] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#F4F1F2] hover:border-[#E34855]/50"
+                  >
+                    Manage in Social
+                  </button>
+                </div>
+
+                {roomQueueItems.length === 0 ? (
+                  <p className="rounded-xl border border-white/[0.08] bg-[#121217] py-10 text-center text-sm text-[#A1A1AA]">
+                    Room queue is empty. Add songs inside Social &amp; Groups or ask Justice AI.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-[#121217]">
+                    {roomQueueItems.map((item, idx) => (
+                      <div key={`${item.id}_${idx}`} className="flex items-center gap-3 px-4 py-3">
+                        <span className="w-5 text-center font-mono text-xs text-[#71717A] tabular-nums">
+                          {idx + 1}
+                        </span>
+                        {item.artworkUrl ? (
+                          <SafeImage
+                            src={item.artworkUrl}
+                            alt={item.title}
+                            className="h-10 w-10 shrink-0 rounded-lg border border-white/[0.08]"
+                          />
+                        ) : (
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#19191F] text-[#E34855]">
+                            <Music2 className="h-4 w-4" aria-hidden="true" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-[#F4F1F2]">{item.title}</p>
+                          <p className="truncate text-xs text-[#A1A1AA]">
+                            {item.artist} · {item.isLive ? 'LIVE' : formatDuration(item.durationSec)}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+            <>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ListMusic className="h-4.5 w-4.5 text-[#E34855]" aria-hidden="true" />
@@ -742,6 +918,8 @@ export function FullPlayer() {
                 })}
               </div>
             )}
+            </>
+            )}
           </div>
         )}
 
@@ -813,8 +991,9 @@ export function FullPlayer() {
                     <button
                       key={speed}
                       type="button"
+                      disabled={isSyncedRoom}
                       onClick={() => setPlaybackRate(speed)}
-                      className={`min-h-[38px] rounded-lg px-3 py-1.5 font-mono text-xs tabular-nums transition-colors ${
+                      className={`min-h-[38px] rounded-lg px-3 py-1.5 font-mono text-xs tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                         playbackRate === speed
                           ? 'bg-[#E34855] font-semibold text-[#09090C]'
                           : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:text-[#F4F1F2]'
@@ -824,6 +1003,9 @@ export function FullPlayer() {
                     </button>
                   ))}
                 </div>
+                {isSyncedRoom && (
+                  <p className="mt-3 text-xs text-[#A1A1AA]">Locked at 1× during live room sync.</p>
+                )}
               </div>
 
               <div className="rounded-xl border border-white/[0.08] bg-[#121217] p-5">
@@ -835,8 +1017,9 @@ export function FullPlayer() {
                       <button
                         key={mins ?? 'off'}
                         type="button"
+                        disabled={isSyncedRoom}
                         onClick={() => setSleepTimer(mins)}
-                        className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                        className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                           active
                             ? 'bg-[#E34855] font-semibold text-[#09090C]'
                             : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:text-[#F4F1F2]'
@@ -847,11 +1030,13 @@ export function FullPlayer() {
                     );
                   })}
                 </div>
-                {sleepTimerSecLeft !== null && (
+                {isSyncedRoom ? (
+                  <p className="mt-3 text-xs text-[#A1A1AA]">Disabled during live broadcast.</p>
+                ) : sleepTimerSecLeft !== null ? (
                   <p className="mt-3 font-mono text-xs text-[#E34855] tabular-nums">
                     Remaining: {formatDuration(sleepTimerSecLeft)}
                   </p>
-                )}
+                ) : null}
               </div>
             </div>
           </div>

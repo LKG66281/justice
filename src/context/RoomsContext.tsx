@@ -69,7 +69,7 @@ interface RoomsContextValue {
     roomId: string,
     opts?: { beforePlay?: () => Promise<void> | void }
   ) => Promise<void>;
-  leaveRoom: () => void;
+  leaveRoom: (opts?: { skipPause?: boolean }) => void;
   playTrackInRoom: (target: RoomTarget, track: Track) => Promise<void>;
   enqueueTrackInRoom: (
     target: RoomTarget,
@@ -79,7 +79,7 @@ interface RoomsContextValue {
   removeTrackFromRoomQueue: (target: RoomTarget, index: number) => Promise<void>;
   moveRoomQueueItem: (target: RoomTarget, fromIndex: number, toIndex: number) => Promise<void>;
   clearRoomQueue: (target: RoomTarget) => Promise<void>;
-  toggleRoomPlayPause: (target: RoomTarget) => Promise<void>;
+  startRoomQueue: (target: RoomTarget) => Promise<void>;
   skipRoomNext: (target: RoomTarget) => Promise<void>;
   sendLiveRoomMessage: (roomId: string, text: string, track?: Track | null) => Promise<void>;
   deleteLiveRoom: (roomId: string) => Promise<void>;
@@ -197,10 +197,14 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
   const {
     currentTrack,
     isPlaying,
+    isBuffering,
+    positionSec,
     playTrack,
     pausePlayback,
     resumePlayback,
-    seek,
+    syncSeek,
+    setBroadcastLock,
+    setBeforePersonalPlayHandler,
     setExternalTrackEndHandler,
     rememberTrack,
   } = usePlayer();
@@ -224,23 +228,33 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
   const syncSignatureRef = useRef<string>('');
   const advancingEndRef = useRef<string>('');
   const beforePlayRef = useRef<(() => Promise<void> | void) | null>(null);
+  const activeRoomDocRef = useRef<{
+    currentTrack: SharedTrackPayload | null;
+    isPlaying: boolean;
+    positionSec: number;
+    startedAtMs: number | null;
+  } | null>(null);
 
   const playerStateRef = useRef({
     currentTrack,
     isPlaying,
+    isBuffering,
+    positionSec,
     playTrack,
     pausePlayback,
     resumePlayback,
-    seek,
+    syncSeek,
     rememberTrack,
   });
   playerStateRef.current = {
     currentTrack,
     isPlaying,
+    isBuffering,
+    positionSec,
     playTrack,
     pausePlayback,
     resumePlayback,
-    seek,
+    syncSeek,
     rememberTrack,
   };
 
@@ -372,13 +386,17 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
   // Live single-doc listener + synchronized audio reconciliation for activeRoomSession
   useEffect(() => {
     if (!activeRoomSession) {
+      setBroadcastLock(false);
       setActiveGroupRoomDoc(null);
       setActiveLiveRoomDoc(null);
       setActiveLiveRoomMessages([]);
+      activeRoomDocRef.current = null;
       syncSignatureRef.current = '';
       setExternalTrackEndHandler(null);
       return;
     }
+
+    setBroadcastLock(true);
 
     const sessionRef =
       activeRoomSession.kind === 'group'
@@ -391,9 +409,11 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       positionSec: number;
       startedAtMs: number | null;
     }) => {
+      activeRoomDocRef.current = room;
       const p = playerStateRef.current;
+
       if (!room.currentTrack) {
-        if (p.isPlaying) p.pausePlayback();
+        if (p.isPlaying) p.pausePlayback(true);
         syncSignatureRef.current = 'empty';
         return;
       }
@@ -405,39 +425,36 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
 
       const trackObj = sharedTrackToTrack(room.currentTrack);
       p.rememberTrack(trackObj);
-      const targetPos = computeTargetPosition(room);
       const sameTrackLoaded = p.currentTrack?.id === trackObj.id;
 
-      if (!sameTrackLoaded || !prevSig) {
-        if (room.isPlaying && beforePlayRef.current) {
-          await beforePlayRef.current();
-        }
-        p.playTrack(trackObj, [trackObj]);
-        if (targetPos > 2 && !trackObj.isLive) {
-          window.setTimeout(() => {
-            playerStateRef.current.seek(targetPos);
-          }, 260);
-        }
-        if (!room.isPlaying) {
-          window.setTimeout(() => {
-            playerStateRef.current.pausePlayback();
-          }, 180);
-        }
+      // Broadcast rooms are server-clocked and continuous; if a legacy doc has isPlaying=false, stop cleanly without locking in local pause
+      if (!room.isPlaying) {
+        if (p.isPlaying) p.pausePlayback(true);
         return;
       }
 
-      if (room.isPlaying) {
-        if (targetPos > 2 && !trackObj.isLive) {
-          p.seek(targetPos);
+      if (!sameTrackLoaded || !prevSig) {
+        if (beforePlayRef.current) {
+          await beforePlayRef.current();
         }
-        if (!p.isPlaying) {
-          if (beforePlayRef.current) {
-            await beforePlayRef.current();
-          }
-          p.resumePlayback();
+        // Recompute right after async mic/pre-play setup so elapsed seconds stay razor accurate
+        const exactLivePos = computeTargetPosition(room);
+        playerStateRef.current.playTrack(trackObj, [trackObj], {
+          startAtSec: exactLivePos,
+          fromRoom: true,
+        });
+        return;
+      }
+
+      const livePos = computeTargetPosition(room);
+      if (!trackObj.isLive && Math.abs(p.positionSec - livePos) > 2.5) {
+        p.syncSeek(livePos);
+      }
+      if (!p.isPlaying) {
+        if (beforePlayRef.current) {
+          await beforePlayRef.current();
         }
-      } else if (p.isPlaying) {
-        p.pausePlayback();
+        playerStateRef.current.resumePlayback();
       }
     };
 
@@ -445,9 +462,11 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       sessionRef,
       (snap) => {
         if (!snap.exists()) {
+          setBroadcastLock(false);
           setActiveRoomSession(null);
           setActiveGroupRoomDoc(null);
           setActiveLiveRoomDoc(null);
+          activeRoomDocRef.current = null;
           return;
         }
         const raw = snap.data() as Record<string, unknown>;
@@ -524,12 +543,11 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       unsubRoom();
       unsubMsgs?.();
     };
-  }, [activeRoomSession, setExternalTrackEndHandler]);
+  }, [activeRoomSession, setBroadcastLock, setExternalTrackEndHandler]);
 
   const advanceRoomOnEnd = useCallback(
     async (session: ActiveRoomSession, endedTrack: Track) => {
       if (!user || !profile) {
-        playerStateRef.current.pausePlayback();
         return;
       }
       const key = `${session.kind}:${session.kind === 'group' ? `${session.groupId}:${session.roomId}` : session.roomId}:${endedTrack.id}`;
@@ -567,6 +585,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
             });
           } else {
             tx.update(ref, {
+              currentTrack: deleteField(),
               isPlaying: false,
               positionSec: 0,
               startedAt: deleteField(),
@@ -586,6 +605,48 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     },
     [user, profile]
   );
+
+  // Periodic server-clock drift correction & anti-local-pause heartbeat while tuned into a broadcast room
+  useEffect(() => {
+    if (!activeRoomSession) return;
+    const intervalId = window.setInterval(() => {
+      const room = activeRoomDocRef.current;
+      if (!room || !room.currentTrack || !room.isPlaying) return;
+
+      const p = playerStateRef.current;
+      if (p.currentTrack?.id !== room.currentTrack.id) return;
+
+      const expectedPos = computeTargetPosition(room);
+      const dur = room.currentTrack.durationSec;
+
+      // Auto-advance room when track finishes according to server clock (even if tab throttled ended event)
+      if (dur > 0 && !room.currentTrack.isLive && expectedPos >= dur + 1.5) {
+        if (user && profile) {
+          advanceRoomOnEnd(activeRoomSession, sharedTrackToTrack(room.currentTrack)).catch(() => undefined);
+        }
+        return;
+      }
+
+      // Broadcast cannot stay paused locally: auto-resume and resync to live clock if interrupted
+      if (!p.isPlaying && !p.isBuffering) {
+        if (!room.currentTrack.isLive && expectedPos > 1) {
+          p.syncSeek(expectedPos);
+        }
+        p.resumePlayback();
+        return;
+      }
+
+      // Re-align if local device drifted > 3.5s from server broadcast clock
+      if (!room.currentTrack.isLive && !p.isBuffering) {
+        const drift = Math.abs(p.positionSec - expectedPos);
+        if (drift > 3.5) {
+          p.syncSeek(expectedPos);
+        }
+      }
+    }, 2000);
+
+    return () => window.clearInterval(intervalId);
+  }, [activeRoomSession, advanceRoomOnEnd, user, profile]);
 
   // Wire track-end handler to synced room playback instead of personal playlist loop while tuned into a room
   useEffect(() => {
@@ -685,14 +746,33 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const leaveRoom = useCallback(() => {
-    setActiveRoomSession(null);
-    setActiveGroupRoomDoc(null);
-    setActiveLiveRoomDoc(null);
-    syncSignatureRef.current = '';
-    setExternalTrackEndHandler(null);
-    playerStateRef.current.pausePlayback();
-  }, [setExternalTrackEndHandler]);
+  const leaveRoom = useCallback(
+    (opts?: { skipPause?: boolean }) => {
+      setBroadcastLock(false);
+      setActiveRoomSession(null);
+      setActiveGroupRoomDoc(null);
+      setActiveLiveRoomDoc(null);
+      activeRoomDocRef.current = null;
+      syncSignatureRef.current = '';
+      setExternalTrackEndHandler(null);
+      if (!opts?.skipPause) {
+        playerStateRef.current.pausePlayback(true);
+      }
+    },
+    [setBroadcastLock, setExternalTrackEndHandler]
+  );
+
+  // Automatically disengage synced room mode if the user launches a personal song outside rooms
+  useEffect(() => {
+    if (!activeRoomSession) {
+      setBeforePersonalPlayHandler(null);
+      return;
+    }
+    setBeforePersonalPlayHandler(() => {
+      leaveRoom({ skipPause: true });
+    });
+    return () => setBeforePersonalPlayHandler(null);
+  }, [activeRoomSession, leaveRoom, setBeforePersonalPlayHandler]);
 
   const playTrackInRoom = useCallback(
     async (target: RoomTarget, track: Track) => {
@@ -750,7 +830,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
             ? data.queue.map(parseSharedTrack).filter((t): t is SharedTrackPayload => Boolean(t))
             : [];
 
-          if (!cur && opts?.autoPlayIfIdle !== false) {
+          if ((!cur || !Boolean(data.isPlaying)) && opts?.autoPlayIfIdle !== false) {
             startedPlaying = true;
             tx.update(ref, {
               currentTrack: payload,
@@ -869,7 +949,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     [user, profile]
   );
 
-  const toggleRoomPlayPause = useCallback(
+  const startRoomQueue = useCallback(
     async (target: RoomTarget) => {
       if (!user || !profile) throw new Error('Please sign in first.');
       const ref = getRoomDocRef(target);
@@ -882,7 +962,6 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
           const qList = Array.isArray(data.queue)
             ? data.queue.map(parseSharedTrack).filter((t): t is SharedTrackPayload => Boolean(t))
             : [];
-          const startedAtRaw = data.startedAt as { toMillis?: () => number } | undefined;
           const currentlyPlaying = Boolean(data.isPlaying);
           const basePos = typeof data.positionSec === 'number' ? data.positionSec : 0;
 
@@ -900,24 +979,8 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
             });
             return;
           }
-          if (!cur) return;
-
-          if (currentlyPlaying) {
-            const elapsed = computeTargetPosition({
-              currentTrack: cur,
-              isPlaying: true,
-              positionSec: basePos,
-              startedAtMs: startedAtRaw?.toMillis ? startedAtRaw.toMillis() : null,
-            });
-            tx.update(ref, {
-              isPlaying: false,
-              positionSec: Math.round(elapsed * 10) / 10,
-              startedAt: deleteField(),
-              updatedBy: user.uid,
-              updatedByUsername: profile.username,
-              updatedAt: serverTimestamp(),
-            });
-          } else {
+          if (cur && !currentlyPlaying) {
+            // Promote legacy paused track straight into continuous live play
             tx.update(ref, {
               isPlaying: true,
               positionSec: Math.max(0, Math.min(86400, basePos)),
@@ -962,6 +1025,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
             });
           } else {
             tx.update(ref, {
+              currentTrack: deleteField(),
               isPlaying: false,
               positionSec: 0,
               startedAt: deleteField(),
@@ -1064,7 +1128,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       removeTrackFromRoomQueue,
       moveRoomQueueItem,
       clearRoomQueue,
-      toggleRoomPlayPause,
+      startRoomQueue,
       skipRoomNext,
       sendLiveRoomMessage,
       deleteLiveRoom,
@@ -1093,7 +1157,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       removeTrackFromRoomQueue,
       moveRoomQueueItem,
       clearRoomQueue,
-      toggleRoomPlayPause,
+      startRoomQueue,
       skipRoomNext,
       sendLiveRoomMessage,
       deleteLiveRoom,

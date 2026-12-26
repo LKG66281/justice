@@ -75,15 +75,19 @@ interface PlayerContextValue {
   rememberTrack: (track: Track) => void;
 
   // Actions
-  playTrack: (track: Track, newQueue?: Track[]) => void;
+  broadcastLock: boolean;
+  setBroadcastLock: (locked: boolean) => void;
+  setBeforePersonalPlayHandler: (handler: (() => void) | null) => void;
+  playTrack: (track: Track, newQueue?: Track[], options?: { startAtSec?: number; fromRoom?: boolean }) => void;
   closeEmbedTrack: () => void;
-  pausePlayback: () => void;
+  pausePlayback: (force?: boolean) => void;
   resumePlayback: () => void;
   togglePlayPause: () => void;
   nextTrack: () => void;
   prevTrack: () => void;
   setExternalTrackEndHandler: (handler: ((endedTrack: Track) => void) | null) => void;
   seek: (sec: number) => void;
+  syncSeek: (sec: number) => void;
   setVolume: (vol: number) => void;
   toggleMute: () => void;
   toggleShuffle: () => void;
@@ -162,6 +166,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [isFullPlayerOpen, setFullPlayerOpen] = useState(false);
   const [playerPanel, setPlayerPanel] = useState<PlayerPanelTab>('now');
   const [playerError, setPlayerError] = useState<string | null>(null);
+  const [broadcastLock, setBroadcastLockState] = useState(false);
 
   const [likedIds, setLikedIds] = useState<string[]>(() => readStorage<string[]>(STORAGE_KEYS.liked, []));
   const [playlists, setPlaylists] = useState<Playlist[]>(() => readStorage<Playlist[]>(STORAGE_KEYS.playlists, []));
@@ -194,6 +199,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const engineRef = useRef<SonaAudioEngine | null>(null);
   const ytRef = useRef<YouTubePlayerController | null>(null);
+  const broadcastLockRef = useRef(false);
+  const beforePersonalPlayHandlerRef = useRef<(() => void) | null>(null);
   const externalTrackEndHandlerRef = useRef<((endedTrack: Track) => void) | null>(null);
   const stateRef = useRef({ currentTrack, queue, shuffle, repeat, positionSec, uid, playlists, trackCache });
   stateRef.current = { currentTrack, queue, shuffle, repeat, positionSec, uid, playlists, trackCache };
@@ -715,6 +722,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (sleepTimerSecLeft === null) return;
+    if (broadcastLockRef.current) {
+      setSleepTimerSecLeft(null);
+      return;
+    }
     if (sleepTimerSecLeft <= 0) {
       engineRef.current?.pause();
       ytRef.current?.pause();
@@ -728,7 +739,22 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(id);
   }, [sleepTimerSecLeft]);
 
+  const setBroadcastLock = useCallback((locked: boolean) => {
+    broadcastLockRef.current = locked;
+    setBroadcastLockState(locked);
+    if (locked) {
+      setPlaybackRateState(1);
+      engineRef.current?.setPlaybackRate(1);
+      setSleepTimerSecLeft(null);
+    }
+  }, []);
+
+  const setBeforePersonalPlayHandler = useCallback((handler: (() => void) | null) => {
+    beforePersonalPlayHandlerRef.current = handler;
+  }, []);
+
   const closeEmbedTrack = useCallback(() => {
+    if (broadcastLockRef.current) return;
     engineRef.current?.pause();
     ytRef.current?.stop();
     setIsPlaying(false);
@@ -739,7 +765,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const playTrack = useCallback(
-    (track: Track, newQueue?: Track[]) => {
+    (track: Track, newQueue?: Track[], options?: { startAtSec?: number; fromRoom?: boolean }) => {
+      if (!options?.fromRoom && broadcastLockRef.current) {
+        beforePersonalPlayHandlerRef.current?.();
+      }
+
       setPlayerError(null);
       rememberTrack(track);
       if (newQueue) {
@@ -748,18 +778,30 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       } else {
         setQueue((prev) => (prev.some((t) => t.id === track.id) ? prev : [...prev, track]));
       }
+
+      const rawStart = options?.startAtSec ?? 0;
+      const startAtSec =
+        !track.isLive && Number.isFinite(rawStart) && rawStart > 0.5 ? rawStart : 0;
+      const alreadyLoadedSameTrack = stateRef.current.currentTrack?.id === track.id;
+
       setCurrentTrack(track);
-      setPositionSec(0);
+      setPositionSec(startAtSec);
       setDurationSec(track.durationSec);
       setBufferedPercent(track.isDemoSynth ? 100 : 0);
       setIsBuffering(!track.isDemoSynth);
 
       if (track.availability === 'embed_only') {
         engineRef.current?.pause();
+        ytRef.current?.setPendingSeek(startAtSec > 0.5 ? startAtSec : null);
+        if (alreadyLoadedSameTrack && startAtSec > 0.5) {
+          ytRef.current?.seek(startAtSec);
+          ytRef.current?.play();
+        }
         setIsPlaying(true);
       } else {
+        ytRef.current?.setPendingSeek(null);
         ytRef.current?.stop();
-        engineRef.current?.loadAndPlay(track, 0);
+        engineRef.current?.loadAndPlay(track, startAtSec);
         setIsPlaying(true);
       }
 
@@ -769,7 +811,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           trackId: track.id,
           eventType: 'track_started',
           durationSec: track.durationSec,
-          progressSec: 0,
+          progressSec: startAtSec,
           genre: track.genre,
           artist: track.artist,
           mood: track.mood,
@@ -780,7 +822,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     [recordEvent, rememberTrack]
   );
 
-  const pausePlayback = useCallback(() => {
+  const pausePlayback = useCallback((force = false) => {
+    if (!force && broadcastLockRef.current) return;
     const track = stateRef.current.currentTrack;
     if (!track) {
       setIsPlaying(false);
@@ -814,7 +857,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const togglePlayPause = useCallback(() => {
-    if (!currentTrack) return;
+    if (!currentTrack || broadcastLockRef.current) return;
     setPlayerError(null);
     if (currentTrack.availability === 'embed_only') {
       if (isPlaying) {
@@ -836,6 +879,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [currentTrack, isPlaying]);
 
   const nextTrack = useCallback(() => {
+    if (broadcastLockRef.current) return;
     const { currentTrack: track, queue: q, shuffle: shuf, positionSec: pos } = stateRef.current;
     if (!track || q.length === 0) return;
 
@@ -891,6 +935,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [playTrack, recordEvent]);
 
   const prevTrack = useCallback(() => {
+    if (broadcastLockRef.current) return;
     const { currentTrack: track, queue: q, positionSec: pos } = stateRef.current;
     if (!track) return;
     if (pos > 4 || q.length <= 1) {
@@ -907,7 +952,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     playTrack(prev);
   }, [playTrack]);
 
-  const seek = useCallback((sec: number) => {
+  const applySeekInternal = useCallback((sec: number) => {
     if (stateRef.current.currentTrack?.availability === 'embed_only') {
       ytRef.current?.seek(sec);
     } else {
@@ -915,6 +960,21 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }
     setPositionSec(sec);
   }, []);
+
+  const seek = useCallback(
+    (sec: number) => {
+      if (broadcastLockRef.current) return;
+      applySeekInternal(sec);
+    },
+    [applySeekInternal]
+  );
+
+  const syncSeek = useCallback(
+    (sec: number) => {
+      applySeekInternal(sec);
+    },
+    [applySeekInternal]
+  );
 
   const setVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
@@ -936,13 +996,18 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     });
   }, [volume]);
 
-  const toggleShuffle = useCallback(() => setShuffle((prev) => !prev), []);
+  const toggleShuffle = useCallback(() => {
+    if (broadcastLockRef.current) return;
+    setShuffle((prev) => !prev);
+  }, []);
 
   const cycleRepeat = useCallback(() => {
+    if (broadcastLockRef.current) return;
     setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'));
   }, []);
 
   const setPlaybackRate = useCallback((rate: number) => {
+    if (broadcastLockRef.current) return;
     setPlaybackRateState(rate);
     engineRef.current?.setPlaybackRate(rate);
   }, []);
@@ -974,6 +1039,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setSleepTimer = useCallback((minutes: number | null) => {
+    if (broadcastLockRef.current) return;
     setSleepTimerSecLeft(minutes === null ? null : Math.max(1, minutes) * 60);
   }, []);
 
@@ -1416,6 +1482,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       tasteProfile,
       trackCache,
       rememberTrack,
+      broadcastLock,
+      setBroadcastLock,
+      setBeforePersonalPlayHandler,
       playTrack,
       closeEmbedTrack,
       pausePlayback,
@@ -1425,6 +1494,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       prevTrack,
       setExternalTrackEndHandler,
       seek,
+      syncSeek,
       setVolume,
       toggleMute,
       toggleShuffle,
@@ -1483,6 +1553,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       tasteProfile,
       trackCache,
       rememberTrack,
+      broadcastLock,
+      setBroadcastLock,
+      setBeforePersonalPlayHandler,
       playTrack,
       closeEmbedTrack,
       pausePlayback,
@@ -1492,6 +1565,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       prevTrack,
       setExternalTrackEndHandler,
       seek,
+      syncSeek,
       setVolume,
       toggleMute,
       toggleShuffle,

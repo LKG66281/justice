@@ -42,6 +42,7 @@ export class SonaAudioEngine {
   private cushionTargetSec = INITIAL_PREBUFFER_SEC;
   private cushionTimer: number | null = null;
   private cushionPoll: number | null = null;
+  private pendingSeekSec: number | null = null;
 
   private volume = 0.72;
   private playbackRate = 1;
@@ -114,10 +115,46 @@ export class SonaAudioEngine {
     this.callbacks.onBufferUpdate?.(Math.round(this.bufferedPercent), this.isBuffering);
   }
 
+  private applyPendingSeek(el: HTMLAudioElement): void {
+    if (
+      this.pendingSeekSec === null ||
+      !this.currentTrack ||
+      this.currentTrack.isLive ||
+      this.currentTrack.isDemoSynth
+    ) {
+      return;
+    }
+    const dur =
+      Number.isFinite(el.duration) && el.duration > 0
+        ? el.duration
+        : this.currentTrack.durationSec;
+    const safeTarget =
+      dur > 1
+        ? Math.max(0, Math.min(this.pendingSeekSec, dur - 0.5))
+        : Math.max(0, this.pendingSeekSec);
+
+    if (safeTarget <= 0) {
+      this.pendingSeekSec = null;
+      return;
+    }
+    if (el.readyState < 1) return;
+
+    try {
+      el.currentTime = safeTarget;
+      this.pendingSeekSec = null;
+      if (dur > 0) {
+        this.callbacks.onTimeUpdate(safeTarget, dur);
+      }
+    } catch {
+      // Retry when metadata/canplay is ready
+    }
+  }
+
   private startPlaybackNow(): void {
     const el = this.audioEl;
     if (!el || !this.wantPlay || !this.currentTrack || this.currentTrack.isDemoSynth) return;
     this.clearCushionTimers();
+    this.applyPendingSeek(el);
 
     el.play()
       .then(() => {
@@ -348,6 +385,7 @@ export class SonaAudioEngine {
 
       this.audioEl.addEventListener('loadedmetadata', () => {
         if (!this.audioEl || !this.currentTrack || this.currentTrack.isDemoSynth || this.currentTrack.isLive) return;
+        this.applyPendingSeek(this.audioEl);
         if (Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0) {
           this.callbacks.onTimeUpdate(this.audioEl.currentTime, this.audioEl.duration);
         }
@@ -373,11 +411,13 @@ export class SonaAudioEngine {
 
       this.audioEl.addEventListener('canplay', () => {
         if (!this.audioEl || !this.currentTrack || this.currentTrack.isDemoSynth) return;
+        this.applyPendingSeek(this.audioEl);
         this.emitBuffer();
       });
 
       this.audioEl.addEventListener('canplaythrough', () => {
         if (!this.audioEl || !this.currentTrack || this.currentTrack.isDemoSynth) return;
+        this.applyPendingSeek(this.audioEl);
         if (this.waitingForCushion && this.wantPlay) {
           this.startPlaybackNow();
         } else {
@@ -413,6 +453,10 @@ export class SonaAudioEngine {
 
     this.currentTrack = track;
     this.wantPlay = true;
+    this.pendingSeekSec =
+      !track.isLive && !track.isDemoSynth && Number.isFinite(startAtSec) && startAtSec > 0.5
+        ? startAtSec
+        : null;
 
     if (track.isDemoSynth) {
       this.startSynth(track, startAtSec);
@@ -420,6 +464,7 @@ export class SonaAudioEngine {
     }
 
     if (!track.streamUrl || track.availability === 'unavailable' || track.availability === 'region_restricted') {
+      this.pendingSeekSec = null;
       this.isPlaying = false;
       this.wantPlay = false;
       this.emitBuffer(false);
@@ -437,14 +482,6 @@ export class SonaAudioEngine {
     audio.playbackRate = track.isLive ? 1 : this.playbackRate;
     audio.volume = this.volume;
     audio.load();
-
-    if (!track.isLive && startAtSec > 0) {
-      try {
-        audio.currentTime = startAtSec;
-      } catch {
-        // Ignore before metadata loads
-      }
-    }
 
     // Hold playback briefly until a healthy chunk is fetched so listening doesn't stutter!
     this.waitForBufferCushion(INITIAL_PREBUFFER_SEC);
@@ -488,10 +525,10 @@ export class SonaAudioEngine {
   seek(sec: number): void {
     if (!this.currentTrack || this.currentTrack.isLive) return;
     const maxDur =
-      !this.currentTrack.isDemoSynth && this.audioEl && Number.isFinite(this.audioEl.duration)
+      !this.currentTrack.isDemoSynth && this.audioEl && Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0
         ? this.audioEl.duration
         : this.currentTrack.durationSec;
-    const clamped = Math.max(0, Math.min(sec, maxDur));
+    const clamped = maxDur > 0 ? Math.max(0, Math.min(sec, maxDur)) : Math.max(0, sec);
     if (this.currentTrack.isDemoSynth) {
       this.synthOffsetSec = clamped;
       if (this.isPlaying && this.ctx) {
@@ -501,6 +538,12 @@ export class SonaAudioEngine {
       return;
     }
     if (this.audioEl) {
+      if (this.audioEl.readyState < 1) {
+        this.pendingSeekSec = clamped;
+        this.callbacks.onTimeUpdate(clamped, maxDur);
+        return;
+      }
+      this.pendingSeekSec = null;
       this.audioEl.currentTime = clamped;
       this.callbacks.onTimeUpdate(clamped, maxDur);
       if (this.wantPlay) {

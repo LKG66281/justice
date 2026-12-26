@@ -108,7 +108,7 @@ export function AIAssistantScreen() {
       leaveRoom: rooms.leaveRoom,
       playTrackInRoom: rooms.playTrackInRoom,
       enqueueTrackInRoom: rooms.enqueueTrackInRoom,
-      toggleRoomPlayPause: rooms.toggleRoomPlayPause,
+      startRoomQueue: rooms.startRoomQueue,
       skipRoomNext: rooms.skipRoomNext,
       clearRoomQueue: rooms.clearRoomQueue,
       sendLiveRoomMessage: rooms.sendLiveRoomMessage,
@@ -195,7 +195,7 @@ export function AIAssistantScreen() {
       return;
     }
     setError(null);
-    if (player.isPlaying) player.togglePlayPause();
+    if (player.isPlaying && !player.broadcastLock) player.togglePlayPause();
     playVoiceChime('wake');
     transcriptRef.current = '';
     setListening(true);

@@ -334,13 +334,14 @@ const ASSISTANT_TOOLS = [
   {
     type: 'function' as const,
     name: 'control_room',
-    description: 'Control playback in the active/target listening room (play, pause, next, clear_queue, leave).',
+    description:
+      'Control playback in the active/target listening room (play idle queue, skip next, clear_queue, or leave). Broadcast rooms are continuous and cannot be paused locally.',
     parameters: {
       type: 'object',
       properties: {
         command: {
           type: 'string',
-          enum: ['play', 'pause', 'next', 'clear_queue', 'leave'],
+          enum: ['play', 'next', 'clear_queue', 'leave'],
         },
         roomTarget: { type: 'string', enum: ['active', 'group_room', 'live_room'] },
         groupName: { type: 'string' },
@@ -759,6 +760,7 @@ aiRouter.post('/ai/assistant', async (req, res) => {
     '- Social chat groups: Each group has 2 private music rooms (`roomSlot: 1` or `2`). Use `create_chat_group`, `add_group_member`, `switch_group`, `send_group_message`, and `join_group_room` cleanly.',
     '- Sending a song in group chat or live room chat: pass `query` (e.g. "Kesariya") or `shareCurrentTrack: true` so Justice attaches a playable track card.',
     '- Public Live Rooms (`liveRoomNames`): Open worldwide music rooms with synced playback, collaborative queue, and chat. Use `create_live_room`, `join_live_room`, `queue_songs_in_room`, `control_room`, and `send_live_room_message`.',
+    '- Room sync rules: Music rooms and Live Rooms run continuously from the server clock and cannot be paused locally. If a user asks to stop listening while in a room (`activeRoomSummary` is non-null), call `control_room` with `command: "leave"` (or inform them it cannot be paused without leaving).',
     '- Queue routing: If the user specifies a room ("in room 1", "in live room") OR `activeRoomSummary` is non-null and they say "add X to queue" / "queue X" / "skip song in the room", use `queue_songs_in_room` / `control_room`. Otherwise use `queue_songs` / `control_playback` for personal playback.',
     '- Discovery vs Action: Use `search_catalogue` ONLY when you need to inspect real available songs before recommending/replying; otherwise call action tools directly in parallel or sequence.',
     '- Keep spoken/written replies concise, plain prose, zero markdown tables or emojis.',
