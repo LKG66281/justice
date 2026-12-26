@@ -18,6 +18,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useChat } from '../../context/ChatContext';
 import { usePlayer } from '../../context/PlayerContext';
+import { useRooms } from '../../context/RoomsContext';
 import { sendAssistantMessage, type AssistantResponse } from '../../lib/api';
 import {
   buildAssistantAppContext,
@@ -45,7 +46,8 @@ const STARTER_PROMPTS = [
 
 export function AIAssistantScreen() {
   const { user, signInWithGoogle, authBusy } = useAuth();
-  const { groups, activeGroupId, setActiveGroupId, sendMessage } = useChat();
+  const { groups, activeGroupId, setActiveGroupId, createGroup, addMemberByUsername, sendMessage } = useChat();
+  const rooms = useRooms();
   const player = usePlayer();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -92,11 +94,29 @@ export function AIAssistantScreen() {
       groups,
       activeGroupId,
       setActiveGroupId,
+      createGroup,
+      addMemberByUsername,
       sendGroupMessage: sendMessage,
+      activeGroupRooms: rooms.activeGroupRooms,
+      liveRooms: rooms.liveRooms,
+      activeRoomSession: rooms.activeRoomSession,
+      activeGroupRoomDoc: rooms.activeGroupRoomDoc,
+      activeLiveRoomDoc: rooms.activeLiveRoomDoc,
+      joinGroupRoom: rooms.joinGroupRoom,
+      createLiveRoom: rooms.createLiveRoom,
+      joinLiveRoom: rooms.joinLiveRoom,
+      leaveRoom: rooms.leaveRoom,
+      playTrackInRoom: rooms.playTrackInRoom,
+      enqueueTrackInRoom: rooms.enqueueTrackInRoom,
+      toggleRoomPlayPause: rooms.toggleRoomPlayPause,
+      skipRoomNext: rooms.skipRoomNext,
+      clearRoomQueue: rooms.clearRoomQueue,
+      sendLiveRoomMessage: rooms.sendLiveRoomMessage,
+      requestSocialTab: rooms.requestSocialTab,
       tasteSummary: formatTasteSummaryForAI(player.tasteProfile) || undefined,
       isSignedIn: Boolean(user),
     }),
-    [player, groups, activeGroupId, setActiveGroupId, sendMessage, user]
+    [player, groups, activeGroupId, setActiveGroupId, createGroup, addMemberByUsername, sendMessage, rooms, user]
   );
 
   const handleSend = async (promptText?: string) => {

@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
 import { usePlayer } from '../context/PlayerContext';
+import { useRooms } from '../context/RoomsContext';
 import { useWakeWordVoice } from '../hooks/useWakeWordVoice';
 import { sendAssistantMessage, type AssistantResponse } from '../lib/api';
 import {
@@ -72,7 +73,8 @@ export function FloatingAIChat({
   onClose: () => void;
 }) {
   const { user, signInWithGoogle, authBusy } = useAuth();
-  const { groups, activeGroupId, setActiveGroupId, sendMessage } = useChat();
+  const { groups, activeGroupId, setActiveGroupId, createGroup, addMemberByUsername, sendMessage } = useChat();
+  const rooms = useRooms();
   const player = usePlayer();
 
   const [expanded, setExpanded] = useState(false);
@@ -180,11 +182,29 @@ export function FloatingAIChat({
       groups,
       activeGroupId,
       setActiveGroupId,
+      createGroup,
+      addMemberByUsername,
       sendGroupMessage: sendMessage,
+      activeGroupRooms: rooms.activeGroupRooms,
+      liveRooms: rooms.liveRooms,
+      activeRoomSession: rooms.activeRoomSession,
+      activeGroupRoomDoc: rooms.activeGroupRoomDoc,
+      activeLiveRoomDoc: rooms.activeLiveRoomDoc,
+      joinGroupRoom: rooms.joinGroupRoom,
+      createLiveRoom: rooms.createLiveRoom,
+      joinLiveRoom: rooms.joinLiveRoom,
+      leaveRoom: rooms.leaveRoom,
+      playTrackInRoom: rooms.playTrackInRoom,
+      enqueueTrackInRoom: rooms.enqueueTrackInRoom,
+      toggleRoomPlayPause: rooms.toggleRoomPlayPause,
+      skipRoomNext: rooms.skipRoomNext,
+      clearRoomQueue: rooms.clearRoomQueue,
+      sendLiveRoomMessage: rooms.sendLiveRoomMessage,
+      requestSocialTab: rooms.requestSocialTab,
       tasteSummary: formatTasteSummaryForAI(player.tasteProfile) || undefined,
       isSignedIn: Boolean(user),
     }),
-    [player, groups, activeGroupId, setActiveGroupId, sendMessage, user, flashRobotStatus]
+    [player, groups, activeGroupId, setActiveGroupId, createGroup, addMemberByUsername, sendMessage, rooms, user, flashRobotStatus]
   );
 
   // Refs for fresh state inside asynchronous voice wake / auto-submit callbacks

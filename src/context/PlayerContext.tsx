@@ -77,9 +77,12 @@ interface PlayerContextValue {
   // Actions
   playTrack: (track: Track, newQueue?: Track[]) => void;
   closeEmbedTrack: () => void;
+  pausePlayback: () => void;
+  resumePlayback: () => void;
   togglePlayPause: () => void;
   nextTrack: () => void;
   prevTrack: () => void;
+  setExternalTrackEndHandler: (handler: ((endedTrack: Track) => void) | null) => void;
   seek: (sec: number) => void;
   setVolume: (vol: number) => void;
   toggleMute: () => void;
@@ -191,6 +194,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const engineRef = useRef<SonaAudioEngine | null>(null);
   const ytRef = useRef<YouTubePlayerController | null>(null);
+  const externalTrackEndHandlerRef = useRef<((endedTrack: Track) => void) | null>(null);
   const stateRef = useRef({ currentTrack, queue, shuffle, repeat, positionSec, uid, playlists, trackCache });
   stateRef.current = { currentTrack, queue, shuffle, repeat, positionSec, uid, playlists, trackCache };
 
@@ -499,6 +503,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       );
     }
 
+    if (track && externalTrackEndHandlerRef.current) {
+      externalTrackEndHandlerRef.current(track);
+      return;
+    }
+
     if (!track || q.length === 0) {
       setIsPlaying(false);
       return;
@@ -769,6 +778,39 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       );
     },
     [recordEvent, rememberTrack]
+  );
+
+  const pausePlayback = useCallback(() => {
+    const track = stateRef.current.currentTrack;
+    if (!track) {
+      setIsPlaying(false);
+      return;
+    }
+    if (track.availability === 'embed_only') {
+      ytRef.current?.pause();
+    } else {
+      engineRef.current?.pause();
+    }
+    setIsPlaying(false);
+  }, []);
+
+  const resumePlayback = useCallback(() => {
+    const track = stateRef.current.currentTrack;
+    if (!track) return;
+    setPlayerError(null);
+    if (track.availability === 'embed_only') {
+      ytRef.current?.play();
+    } else {
+      engineRef.current?.resume();
+    }
+    setIsPlaying(true);
+  }, []);
+
+  const setExternalTrackEndHandler = useCallback(
+    (handler: ((endedTrack: Track) => void) | null) => {
+      externalTrackEndHandlerRef.current = handler;
+    },
+    []
   );
 
   const togglePlayPause = useCallback(() => {
@@ -1376,9 +1418,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       rememberTrack,
       playTrack,
       closeEmbedTrack,
+      pausePlayback,
+      resumePlayback,
       togglePlayPause,
       nextTrack,
       prevTrack,
+      setExternalTrackEndHandler,
       seek,
       setVolume,
       toggleMute,
@@ -1440,9 +1485,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       rememberTrack,
       playTrack,
       closeEmbedTrack,
+      pausePlayback,
+      resumePlayback,
       togglePlayPause,
       nextTrack,
       prevTrack,
+      setExternalTrackEndHandler,
       seek,
       setVolume,
       toggleMute,

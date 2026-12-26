@@ -192,6 +192,10 @@ service cloud.firestore {
         && (!('isLive' in t) || t.isLive is bool);
     }
 
+    function isValidTrackQueue(q) {
+      return q is list && q.size() <= 25 && (q.size() == 0 || isValidSharedTrack(q[0]));
+    }
+
     function isValidGroupMessage(data, expectedGroupId, expectedMessageId) {
       return data.keys().hasAll(['id', 'groupId', 'senderId', 'senderName', 'senderUsername', 'text', 'createdAt'])
         && data.keys().hasOnly(['id', 'groupId', 'senderId', 'senderName', 'senderUsername', 'text', 'sharedTrack', 'createdAt'])
@@ -206,8 +210,66 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidGroupRoom(data, expectedGroupId, expectedRoomId) {
+      return data.keys().hasAll(['id', 'groupId', 'slot', 'name', 'isPlaying', 'positionSec', 'queue', 'hostId', 'hostUsername', 'updatedBy', 'updatedByUsername', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'groupId', 'slot', 'name', 'currentTrack', 'isPlaying', 'positionSec', 'startedAt', 'queue', 'hostId', 'hostUsername', 'updatedBy', 'updatedByUsername', 'updatedAt'])
+        && data.id is string && data.id == expectedRoomId && data.id in ['room_1', 'room_2']
+        && data.groupId is string && data.groupId == expectedGroupId && isValidId(data.groupId)
+        && data.slot is number && ((data.id == 'room_1' && data.slot == 1) || (data.id == 'room_2' && data.slot == 2))
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && (!('currentTrack' in data) || isValidSharedTrack(data.currentTrack))
+        && data.isPlaying is bool
+        && data.positionSec is number && data.positionSec >= 0 && data.positionSec <= 86400
+        && (!('startedAt' in data) || data.startedAt is timestamp)
+        && isValidTrackQueue(data.queue)
+        && data.hostId is string && isValidId(data.hostId)
+        && isValidUsername(data.hostUsername)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && isValidUsername(data.updatedByUsername)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveRoom(data, expectedRoomId) {
+      return data.keys().hasAll(['id', 'title', 'description', 'visibility', 'hostId', 'hostName', 'hostUsername', 'isPlaying', 'positionSec', 'queue', 'updatedBy', 'updatedByUsername', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'visibility', 'hostId', 'hostName', 'hostUsername', 'currentTrack', 'isPlaying', 'positionSec', 'startedAt', 'queue', 'updatedBy', 'updatedByUsername', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == expectedRoomId && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && data.description is string && data.description.size() <= 200
+        && data.visibility is string && data.visibility == 'public'
+        && data.hostId is string && isValidId(data.hostId)
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60
+        && isValidUsername(data.hostUsername)
+        && (!('currentTrack' in data) || isValidSharedTrack(data.currentTrack))
+        && data.isPlaying is bool
+        && data.positionSec is number && data.positionSec >= 0 && data.positionSec <= 86400
+        && (!('startedAt' in data) || data.startedAt is timestamp)
+        && isValidTrackQueue(data.queue)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && isValidUsername(data.updatedByUsername)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveRoomMessage(data, expectedRoomId, expectedMessageId) {
+      return data.keys().hasAll(['id', 'roomId', 'senderId', 'senderName', 'senderUsername', 'text', 'createdAt'])
+        && data.keys().hasOnly(['id', 'roomId', 'senderId', 'senderName', 'senderUsername', 'text', 'sharedTrack', 'createdAt'])
+        && data.id is string && data.id == expectedMessageId && isValidId(data.id)
+        && data.roomId is string && data.roomId == expectedRoomId && isValidId(data.roomId)
+        && data.senderId is string && data.senderId == request.auth.uid && isValidId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60
+        && isValidUsername(data.senderUsername)
+        && data.text is string && data.text.size() <= 1000
+        && (data.text.size() >= 1 || 'sharedTrack' in data)
+        && (!('sharedTrack' in data) || isValidSharedTrack(data.sharedTrack))
+        && data.createdAt is timestamp;
+    }
+
     function isGroupMember(groupId) {
       return request.auth.uid in get(/databases/$(database)/documents/chatGroups/$(groupId)).data.memberIds;
+    }
+
+    function isLiveRoomPublic(roomId) {
+      return get(/databases/$(database)/documents/liveRooms/$(roomId)).data.visibility == 'public';
     }
 
     // --- /users/{userId} (strictly owner-isolated) ---
@@ -352,7 +414,6 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Group owner can rename, edit description, update members, or update lastMessage
           (
             existing().ownerId == request.auth.uid
             && existing().ownerId in incoming().memberIds
@@ -361,7 +422,6 @@ service cloud.firestore {
             ])
           )
           ||
-          // Any member can post lastMessage metadata, invite new members, or leave themselves (cannot kick others or rename group)
           (
             existing().ownerId in incoming().memberIds
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -382,7 +442,7 @@ service cloud.firestore {
         && isValidId(groupId)
         && existing().ownerId == request.auth.uid;
 
-      // --- /chatGroups/{groupId}/messages/{messageId} (Master Gate checks parent group membership) ---
+      // --- /chatGroups/{groupId}/messages/{messageId} ---
       match /messages/{messageId} {
         allow get: if isVerified()
           && isValidId(groupId)
@@ -404,6 +464,120 @@ service cloud.firestore {
           && (
             existing().senderId == request.auth.uid
             || get(/databases/$(database)/documents/chatGroups/$(groupId)).data.ownerId == request.auth.uid
+          );
+      }
+
+      // --- /chatGroups/{groupId}/rooms/{roomId} (2 synchronized music rooms per group) ---
+      match /rooms/{roomId} {
+        allow get: if isVerified()
+          && isValidId(groupId)
+          && isValidId(roomId)
+          && isGroupMember(groupId);
+        allow list: if isVerified()
+          && isGroupMember(groupId);
+        allow create: if isVerified()
+          && isValidId(groupId)
+          && isValidId(roomId)
+          && isGroupMember(groupId)
+          && isValidGroupRoom(incoming(), groupId, roomId)
+          && incoming().hostId == request.auth.uid
+          && incoming().updatedAt == request.time
+          && (!('startedAt' in incoming()) || incoming().startedAt == request.time);
+        allow update: if isVerified()
+          && isValidId(groupId)
+          && isValidId(roomId)
+          && isGroupMember(groupId)
+          && isValidGroupRoom(incoming(), groupId, roomId)
+          && incoming().id == existing().id
+          && incoming().groupId == existing().groupId
+          && incoming().slot == existing().slot
+          && incoming().updatedAt == request.time
+          && (!incoming().diff(existing()).affectedKeys().hasAny(['startedAt']) || !('startedAt' in incoming()) || incoming().startedAt == request.time)
+          && (!incoming().diff(existing()).affectedKeys().hasAny(['hostId', 'hostUsername']) || incoming().hostId == request.auth.uid)
+          && (
+            // Rename room
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedBy', 'updatedByUsername', 'updatedAt'])
+            ||
+            // Queue-only edits (add/remove/reorder songs without interrupting current track timing)
+            incoming().diff(existing()).affectedKeys().hasOnly(['queue', 'updatedBy', 'updatedByUsername', 'updatedAt'])
+            ||
+            // Playback state / track sync updates by any group member
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'currentTrack', 'isPlaying', 'positionSec', 'startedAt', 'queue', 'hostId', 'hostUsername', 'updatedBy', 'updatedByUsername', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerified()
+          && isValidId(groupId)
+          && isValidId(roomId)
+          && isGroupMember(groupId)
+          && get(/databases/$(database)/documents/chatGroups/$(groupId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // --- /liveRooms/{roomId} (Public worldwide community listening rooms) ---
+    match /liveRooms/{roomId} {
+      allow get: if isValidId(roomId)
+        && existing().visibility == 'public';
+      allow list: if resource.data.visibility == 'public';
+      allow create: if isVerified()
+        && isValidId(roomId)
+        && isValidLiveRoom(incoming(), roomId)
+        && incoming().hostId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!('startedAt' in incoming()) || incoming().startedAt == request.time);
+      allow update: if isVerified()
+        && isValidId(roomId)
+        && isValidLiveRoom(incoming(), roomId)
+        && incoming().id == existing().id
+        && incoming().visibility == existing().visibility
+        && incoming().hostId == existing().hostId
+        && incoming().hostName == existing().hostName
+        && incoming().hostUsername == existing().hostUsername
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (!incoming().diff(existing()).affectedKeys().hasAny(['startedAt']) || !('startedAt' in incoming()) || incoming().startedAt == request.time)
+        && (
+          // Host can rename/describe room or manage track + queue
+          (
+            existing().hostId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'currentTrack', 'isPlaying', 'positionSec', 'startedAt', 'queue', 'updatedBy', 'updatedByUsername', 'updatedAt'
+            ])
+          )
+          ||
+          // Any verified listener in the world can enqueue songs or control/advance playback
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'queue', 'updatedBy', 'updatedByUsername', 'updatedAt'
+          ])
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'currentTrack', 'isPlaying', 'positionSec', 'startedAt', 'queue', 'updatedBy', 'updatedByUsername', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerified()
+        && isValidId(roomId)
+        && existing().hostId == request.auth.uid;
+
+      // --- /liveRooms/{roomId}/messages/{messageId} ---
+      match /messages/{messageId} {
+        allow get: if isValidId(roomId)
+          && isValidId(messageId)
+          && isLiveRoomPublic(roomId);
+        allow list: if isLiveRoomPublic(roomId);
+        allow create: if isVerified()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && isLiveRoomPublic(roomId)
+          && isValidLiveRoomMessage(incoming(), roomId, messageId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && (
+            existing().senderId == request.auth.uid
+            || get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostId == request.auth.uid
           );
       }
     }

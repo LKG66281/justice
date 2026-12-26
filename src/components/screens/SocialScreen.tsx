@@ -1,5 +1,11 @@
 import {
   AlertCircle,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Globe,
+  Headphones,
+  Loader2,
   LogIn,
   LogOut,
   MessageSquare,
@@ -7,45 +13,31 @@ import {
   Play,
   Plus,
   Radio,
+  Search,
   Send,
   Trash2,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import {
   type ChatGroupMessage,
-  type SharedTrackPayload,
+  sharedTrackToTrack,
   useChat,
 } from '../../context/ChatContext';
 import { usePlayer } from '../../context/PlayerContext';
+import { type SocialViewTab, useRooms } from '../../context/RoomsContext';
+import { searchCatalogue } from '../../lib/api';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
 import type { Track } from '../../types/music';
+import type { GroupListeningRoom, SharedTrackPayload } from '../../types/social';
 import { SafeImage } from '../SafeImage';
+import { RoomPlayerQueuePanel } from '../social/RoomPlayerQueuePanel';
 
-type SocialTab = 'groups' | 'rooms' | 'activity';
-
-function payloadToTrack(p: SharedTrackPayload): Track {
-  return {
-    id: p.id,
-    title: p.title,
-    artist: p.artist,
-    providerId: p.providerId,
-    providerTrackId: p.providerTrackId,
-    availability: p.availability,
-    artworkUrl: p.artworkUrl ?? '',
-    durationSec: p.durationSec,
-    streamUrl: p.streamUrl ?? '',
-    isLive: p.isLive,
-    album: '',
-    genre: '',
-    mood: '',
-    accentColor: '#e85d3f',
-    isDemoSynth: false,
-  };
-}
+type GroupPaneView = 'chat' | 'room_1' | 'room_2';
 
 export function SocialScreen() {
   const { user, signInWithGoogle, authBusy } = useAuth();
@@ -63,8 +55,29 @@ export function SocialScreen() {
     deleteGroup,
   } = useChat();
   const { currentTrack, playTrack } = usePlayer();
+  const {
+    activeGroupRooms,
+    liveRooms,
+    liveRoomsLoading,
+    activeRoomSession,
+    activeLiveRoomMessages,
+    activeLiveMessagesLoading,
+    requestedSocialTab,
+    clearRequestedSocialTab,
+    renameGroupRoom,
+    joinGroupRoom,
+    createLiveRoom,
+    joinLiveRoom,
+    leaveRoom,
+    sendLiveRoomMessage,
+    deleteLiveRoom,
+  } = useRooms();
 
-  const [tab, setTab] = useState<SocialTab>('groups');
+  const [tab, setTab] = useState<SocialViewTab>('groups');
+  const [groupMenuOpen, setGroupMenuOpen] = useState(false);
+  const [groupPaneView, setGroupPaneView] = useState<GroupPaneView>('chat');
+  const [roomsTabSlot, setRoomsTabSlot] = useState<1 | 2>(1);
+
   const [messages, setMessages] = useState<ChatGroupMessage[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messageInput, setMessageInput] = useState('');
@@ -76,8 +89,68 @@ export function SocialScreen() {
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  // Public Live Rooms state
+  const [selectedLiveRoomId, setSelectedLiveRoomId] = useState<string | null>(null);
+  const [createLiveOpen, setCreateLiveOpen] = useState(false);
+  const [liveTitleInput, setLiveTitleInput] = useState('');
+  const [liveDescInput, setLiveDescInput] = useState('');
+  const [starterQuery, setStarterQuery] = useState('');
+  const [starterResults, setStarterResults] = useState<Track[]>([]);
+  const [starterSearching, setStarterSearching] = useState(false);
+  const [starterSelected, setStarterSelected] = useState<Track | null>(null);
+  const [creatingLive, setCreatingLive] = useState(false);
+  const [liveChatInput, setLiveChatInput] = useState('');
+  const [sendingLiveChat, setSendingLiveChat] = useState(false);
+  const [liveFeedback, setLiveFeedback] = useState<string | null>(null);
+
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+  const liveScrollEndRef = useRef<HTMLDivElement | null>(null);
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
+
   const activeGroup = groups.find((g) => g.id === activeGroupId) ?? null;
+  const activeGroupIndex = groups.findIndex((g) => g.id === activeGroupId);
+
+  // Sync requested tab switches from AI actions or navigation triggers
+  useEffect(() => {
+    if (requestedSocialTab) {
+      setTab(requestedSocialTab);
+      clearRequestedSocialTab();
+    }
+  }, [requestedSocialTab, clearRequestedSocialTab]);
+
+  // Keep subviews synced when activeRoomSession changes programmatically (e.g. via AI)
+  useEffect(() => {
+    if (activeRoomSession?.kind === 'group') {
+      setGroupPaneView(activeRoomSession.roomId);
+      setRoomsTabSlot(activeRoomSession.roomId === 'room_2' ? 2 : 1);
+    } else if (activeRoomSession?.kind === 'live') {
+      setSelectedLiveRoomId(activeRoomSession.roomId);
+    }
+  }, [activeRoomSession]);
+
+  // Ensure selectedLiveRoomId always points to an existing public room when available
+  useEffect(() => {
+    if (liveRooms.length === 0) {
+      setSelectedLiveRoomId(null);
+      return;
+    }
+    setSelectedLiveRoomId((prev) => {
+      if (prev && liveRooms.some((r) => r.id === prev)) return prev;
+      return liveRooms[0].id;
+    });
+  }, [liveRooms]);
+
+  // Close modern group dropdown on outside click
+  useEffect(() => {
+    if (!groupMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setGroupMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [groupMenuOpen]);
 
   useEffect(() => {
     setFeedback(null);
@@ -135,6 +208,28 @@ export function SocialScreen() {
     return () => unsubscribe();
   }, [user, activeGroupId]);
 
+  useEffect(() => {
+    if (tab === 'live' && activeLiveRoomMessages.length > 0) {
+      window.requestAnimationFrame(() => {
+        liveScrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      });
+    }
+  }, [tab, activeLiveRoomMessages.length]);
+
+  const roomSlot1: GroupListeningRoom | null = useMemo(
+    () => activeGroupRooms.find((r) => r.slot === 1) ?? null,
+    [activeGroupRooms]
+  );
+  const roomSlot2: GroupListeningRoom | null = useMemo(
+    () => activeGroupRooms.find((r) => r.slot === 2) ?? null,
+    [activeGroupRooms]
+  );
+
+  const selectedLiveRoom = useMemo(
+    () => liveRooms.find((r) => r.id === selectedLiveRoomId) ?? null,
+    [liveRooms, selectedLiveRoomId]
+  );
+
   const handleSend = async (e?: React.FormEvent, attachTrack?: Track | null) => {
     if (e) e.preventDefault();
     if (!activeGroup || sending) return;
@@ -184,13 +279,346 @@ export function SocialScreen() {
     }
   };
 
+  const cycleGroup = (delta: -1 | 1) => {
+    if (groups.length <= 1) return;
+    const currentIdx = activeGroupIndex >= 0 ? activeGroupIndex : 0;
+    const nextIdx = (currentIdx + delta + groups.length) % groups.length;
+    setActiveGroupId(groups[nextIdx].id);
+  };
+
+  const handleStarterSearch = async () => {
+    const q = starterQuery.trim();
+    if (!q || starterSearching) return;
+    setStarterSearching(true);
+    setLiveFeedback(null);
+    try {
+      const { status, data } = await searchCatalogue<Track>(q, 'tracks', 6, { provider: 'all' });
+      if (status >= 400) throw new Error(data.error || 'Search failed.');
+      const items = (data.items ?? []).filter(
+        (t) => t.providerId !== 'local' && !t.streamUrl?.startsWith('blob:') && !t.isDemoSynth
+      );
+      setStarterResults(items);
+    } catch (err) {
+      setLiveFeedback(err instanceof Error ? err.message : 'Search failed.');
+    } finally {
+      setStarterSearching(false);
+    }
+  };
+
+  const handleCreateLiveRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!liveTitleInput.trim() || creatingLive) return;
+    setCreatingLive(true);
+    setLiveFeedback(null);
+    try {
+      const newId = await createLiveRoom({
+        title: liveTitleInput.trim(),
+        description: liveDescInput.trim(),
+        initialTrack: starterSelected,
+      });
+      setSelectedLiveRoomId(newId);
+      setCreateLiveOpen(false);
+      setLiveTitleInput('');
+      setLiveDescInput('');
+      setStarterQuery('');
+      setStarterResults([]);
+      setStarterSelected(null);
+    } catch (err) {
+      setLiveFeedback(err instanceof Error ? err.message : 'Could not start live room.');
+    } finally {
+      setCreatingLive(false);
+    }
+  };
+
+  const handleSelectLiveRoom = async (roomId: string) => {
+    setSelectedLiveRoomId(roomId);
+    await joinLiveRoom(roomId);
+  };
+
+  const handleSendLiveChat = async (e?: React.FormEvent, attachTrack?: Track | null) => {
+    if (e) e.preventDefault();
+    if (!selectedLiveRoom || sendingLiveChat) return;
+    const text = attachTrack ? '' : liveChatInput.trim();
+    if (!text && !attachTrack) return;
+    setSendingLiveChat(true);
+    setLiveFeedback(null);
+    try {
+      await sendLiveRoomMessage(selectedLiveRoom.id, text, attachTrack);
+      if (!attachTrack) setLiveChatInput('');
+    } catch (err) {
+      setLiveFeedback(err instanceof Error ? err.message : 'Could not send chat message.');
+    } finally {
+      setSendingLiveChat(false);
+    }
+  };
+
+  const canSharePersonal = Boolean(
+    currentTrack &&
+      currentTrack.providerId !== 'local' &&
+      !currentTrack.streamUrl?.startsWith('blob:') &&
+      !currentTrack.isDemoSynth
+  );
+
+  const renderGroupSwitcherHeader = () => {
+    if (!user) return null;
+    if (chatLoading) {
+      return (
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3 text-xs text-[#A1A1AA]">
+          <span>Loading your chat groups…</span>
+        </div>
+      );
+    }
+    if (groups.length === 0) {
+      return (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] px-4 py-3">
+          <div className="flex items-center gap-2 text-xs text-[#A1A1AA]">
+            <MessageSquare className="h-4 w-4 text-[#71717A]" />
+            <span>No chat groups yet — create your first group to chat & share 2 private music rooms.</span>
+          </div>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#E34855] px-3 py-1.5 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Create group
+          </button>
+        </div>
+      );
+    }
+    if (!activeGroup) return null;
+
+    return (
+      <div className="space-y-3 border-b border-white/[0.08] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Sleek Arrow + Dropdown Group Switcher */}
+          <div ref={dropdownRef} className="relative flex min-w-0 items-center gap-1.5">
+            {groups.length > 1 && (
+              <button
+                type="button"
+                onClick={() => cycleGroup(-1)}
+                aria-label="Previous chat group"
+                className="flex h-10 w-8 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] transition-colors hover:border-[#E34855]/45 hover:text-[#F4F1F2]"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setGroupMenuOpen((prev) => !prev)}
+              aria-expanded={groupMenuOpen}
+              aria-label="Switch chat group"
+              className="flex min-h-[42px] max-w-[300px] items-center gap-2.5 rounded-xl border border-white/[0.08] bg-[#19191F] px-3.5 py-2 text-left transition-colors hover:border-[#E34855]/45 sm:max-w-[360px]"
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#E34855]/30 bg-[#761B2B]/25 text-[#E34855]">
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="truncate font-display text-sm font-bold text-[#F4F1F2]">
+                    {activeGroup.name}
+                  </span>
+                  <span className="shrink-0 font-mono text-[10px] text-[#A1A1AA] tabular-nums">
+                    {activeGroup.memberIds.length}
+                  </span>
+                </div>
+                <p className="truncate text-[11px] text-[#A1A1AA]">
+                  {Object.values(activeGroup.memberUsernames)
+                    .map((u) => `@${u}`)
+                    .join(', ')}
+                </p>
+              </div>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-[#E34855] transition-transform duration-150 ${
+                  groupMenuOpen ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {groups.length > 1 && (
+              <button
+                type="button"
+                onClick={() => cycleGroup(1)}
+                aria-label="Next chat group"
+                className="flex h-10 w-8 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] transition-colors hover:border-[#E34855]/45 hover:text-[#F4F1F2]"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            )}
+
+            {/* Group Switcher Popover */}
+            {groupMenuOpen && (
+              <div className="absolute left-0 top-[calc(100%+8px)] z-30 w-[min(340px,calc(100vw-40px))] overflow-hidden rounded-2xl border border-white/[0.1] bg-[#09090C] shadow-[0_20px_60px_rgba(0,0,0,0.85)]">
+                <div className="flex items-center justify-between border-b border-white/[0.08] px-3.5 py-2.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                    Your Chat Groups ({groups.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGroupMenuOpen(false);
+                      openCreateModal();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#E34855] px-2.5 py-1 text-[11px] font-semibold text-[#09090C] hover:bg-[#E34855]/90"
+                  >
+                    <Plus className="h-3 w-3" />
+                    New
+                  </button>
+                </div>
+                <div className="max-h-72 space-y-1 overflow-y-auto p-1.5">
+                  {groups.map((grp) => {
+                    const selected = grp.id === activeGroup.id;
+                    return (
+                      <button
+                        key={grp.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveGroupId(grp.id);
+                          setGroupMenuOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                          selected
+                            ? 'border border-[#E34855]/40 bg-[#761B2B]/25 text-[#F4F1F2]'
+                            : 'border border-transparent text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            {selected && (
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                            )}
+                            <p className="truncate text-xs font-semibold">{grp.name}</p>
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] text-[#71717A]">
+                            {grp.lastMessageText || grp.description || 'No messages yet'}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-mono text-[10px] text-[#A1A1AA] tabular-nums">
+                          {grp.memberIds.length}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Group Actions */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setInviteOpen((prev) => !prev)}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#F4F1F2] hover:border-[#E34855]/45 whitespace-nowrap"
+            >
+              <UserPlus className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
+              Add @username
+            </button>
+
+            {activeGroup.ownerId === user.uid ? (
+              !confirmDelete ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  aria-label="Delete group"
+                  title="Delete group"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] text-[#A1A1AA] hover:border-[#E34855]/45 hover:bg-[#761B2B]/25 hover:text-[#F4F1F2]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleLeaveOrDelete}
+                  className="min-h-[36px] rounded-xl bg-[#E34855] px-2.5 py-1.5 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90"
+                >
+                  Confirm
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={handleLeaveOrDelete}
+                aria-label="Leave group"
+                title="Leave group"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-white/[0.08] px-2.5 py-1.5 text-xs text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Leave
+              </button>
+            )}
+          </div>
+        </div>
+
+        {inviteOpen && (
+          <form onSubmit={handleInvite} className="flex gap-2">
+            <input
+              type="text"
+              value={inviteHandle}
+              onChange={(e) => setInviteHandle(e.target.value.toLowerCase())}
+              placeholder="Enter friend's exact @username"
+              className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#09090C] px-3 font-mono text-xs text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={inviteBusy || !inviteHandle.trim()}
+              className="h-10 rounded-xl bg-[#E34855] px-4 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50 whitespace-nowrap"
+            >
+              {inviteBusy ? 'Adding…' : 'Add'}
+            </button>
+          </form>
+        )}
+
+        {feedback && (
+          <p className={`text-xs ${feedback.type === 'ok' ? 'text-emerald-300' : 'text-[#E34855]'}`}>
+            {feedback.text}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  const renderRoomSlotPanel = (slot: 1 | 2) => {
+    if (!activeGroup) return null;
+    const roomDoc = slot === 2 ? roomSlot2 : roomSlot1;
+    const roomId: 'room_1' | 'room_2' = slot === 2 ? 'room_2' : 'room_1';
+    const isJoined =
+      activeRoomSession?.kind === 'group' &&
+      activeRoomSession.groupId === activeGroup.id &&
+      activeRoomSession.roomId === roomId;
+
+    return (
+      <RoomPlayerQueuePanel
+        target={{ kind: 'group', groupId: activeGroup.id, roomId }}
+        title={roomDoc?.name || `Music Room ${slot}`}
+        subtitle={`Private room ${slot} of 2 · ${activeGroup.name} members only`}
+        canRename={Boolean(user)}
+        onRename={(nextName) => renameGroupRoom(activeGroup.id, slot, nextName)}
+        currentTrack={roomDoc?.currentTrack ?? null}
+        isPlaying={Boolean(roomDoc?.isPlaying)}
+        queue={roomDoc?.queue ?? []}
+        isJoined={isJoined}
+        canControl={Boolean(user)}
+        onJoinOrLeave={() => {
+          if (isJoined) {
+            leaveRoom();
+            return;
+          }
+          return joinGroupRoom(activeGroup.id, slot);
+        }}
+      />
+    );
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">Social & Groups</h1>
           <p className="mt-1 max-w-2xl text-sm text-[#A1A1AA]">
-            Private chat groups where you can invite friends by their unique @username and share playable tracks in real time.
+            Private chat groups with 2 synchronized music rooms each, plus public live rooms open to listeners worldwide.
           </p>
         </div>
         {user && (
@@ -220,29 +648,55 @@ export function SocialScreen() {
         </div>
       )}
 
-      <div className="flex w-fit items-center gap-1 rounded-xl border border-white/[0.08] bg-[#121217] p-1">
-        {(
-          [
-            { id: 'groups', label: 'Chat Groups' },
-            { id: 'rooms', label: 'Listening Rooms' },
-            { id: 'activity', label: 'Live Activity' },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`min-h-[38px] rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
-              tab === item.id
-                ? 'border border-[#E34855]/40 bg-[#761B2B]/30 text-[#F4F1F2]'
-                : 'border border-transparent text-[#A1A1AA] hover:text-[#F4F1F2]'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+      {/* Primary Section Tabs */}
+      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-[#121217] p-1 w-fit">
+        <button
+          type="button"
+          onClick={() => setTab('groups')}
+          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+            tab === 'groups'
+              ? 'border border-[#E34855]/40 bg-[#761B2B]/30 text-[#F4F1F2]'
+              : 'border border-transparent text-[#A1A1AA] hover:text-[#F4F1F2]'
+          }`}
+        >
+          <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+          Chat Groups
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab('rooms')}
+          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+            tab === 'rooms'
+              ? 'border border-[#E34855]/40 bg-[#761B2B]/30 text-[#F4F1F2]'
+              : 'border border-transparent text-[#A1A1AA] hover:text-[#F4F1F2]'
+          }`}
+        >
+          <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+          Listening Rooms
+          {activeRoomSession?.kind === 'group' && (
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab('live')}
+          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+            tab === 'live'
+              ? 'border border-[#E34855]/40 bg-[#761B2B]/30 text-[#F4F1F2]'
+              : 'border border-transparent text-[#A1A1AA] hover:text-[#F4F1F2]'
+          }`}
+        >
+          <Globe className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+          Live Rooms
+          {liveRooms.some((r) => r.isPlaying) && (
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" aria-hidden="true" />
+          )}
+        </button>
       </div>
 
+      {/* TAB 1: PRIVATE CHAT GROUPS + 2 MUSIC ROOMS PER GROUP */}
       {tab === 'groups' && (
         !user ? (
           <section className="flex flex-col gap-5 rounded-2xl border border-white/[0.08] bg-[#121217] p-6 sm:flex-row sm:items-center sm:justify-between">
@@ -251,9 +705,9 @@ export function SocialScreen() {
                 <Users className="h-4.5 w-4.5" aria-hidden="true" />
                 <span className="text-xs font-semibold uppercase tracking-wider">Private Chat Groups</span>
               </div>
-              <h2 className="text-base font-semibold text-[#F4F1F2]">Log in to chat with friends</h2>
+              <h2 className="text-base font-semibold text-[#F4F1F2]">Log in to chat &amp; join private rooms</h2>
               <p className="max-w-xl text-sm leading-relaxed text-[#A1A1AA]">
-                Guest listening always stays open without logging in. Sign in with Google when you want a unique @username to create groups and message friends.
+                You can browse Public Live Rooms freely anytime. Sign in with Google when you want a unique @username for private chat groups and private music rooms.
               </p>
             </div>
             <button
@@ -267,299 +721,690 @@ export function SocialScreen() {
             </button>
           </section>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-            {/* Group List Column */}
-            <aside className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#121217] p-3">
-              <div className="mb-2 flex items-center justify-between px-2 py-1">
-                <span className="text-xs font-semibold text-[#F4F1F2]">Your Groups ({groups.length})</span>
-                <button
-                  type="button"
-                  onClick={openCreateModal}
-                  aria-label="Create new group"
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
+          <section className="flex min-h-[540px] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217]">
+            {renderGroupSwitcherHeader()}
 
-              {chatLoading ? (
-                <p className="px-2 py-6 text-center text-xs text-[#A1A1AA]">Loading groups…</p>
-              ) : groups.length === 0 ? (
-                <div className="space-y-3 px-2 py-8 text-center">
-                  <MessageSquare className="mx-auto h-6 w-6 text-[#71717A]" aria-hidden="true" />
-                  <p className="text-xs text-[#A1A1AA]">No chat groups yet.</p>
-                  <button
-                    type="button"
-                    onClick={openCreateModal}
-                    className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#F4F1F2] hover:border-[#E34855]/45"
-                  >
-                    <Plus className="h-3.5 w-3.5 text-[#E34855]" />
-                    Create group
-                  </button>
+            {!activeGroup ? (
+              <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+                <Users className="h-8 w-8 text-[#71717A]" aria-hidden="true" />
+                <p className="mt-3 text-sm font-medium text-[#F4F1F2]">Create a chat group to start</p>
+                <p className="mt-1 max-w-sm text-xs text-[#A1A1AA]">
+                  Every group includes private real-time chat plus 2 dedicated Music Rooms you can join anytime.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Group Chat & 2-Slot Music Rooms Navigation Strip */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#09090C]/70 px-4 py-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setGroupPaneView('chat')}
+                      className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                        groupPaneView === 'chat'
+                          ? 'bg-[#E34855] font-semibold text-[#09090C]'
+                          : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:text-[#F4F1F2]'
+                      }`}
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      Group Chat
+                    </button>
+
+                    {([1, 2] as const).map((slot) => {
+                      const roomKey: 'room_1' | 'room_2' = slot === 2 ? 'room_2' : 'room_1';
+                      const r = slot === 2 ? roomSlot2 : roomSlot1;
+                      const isLive = Boolean(r?.isPlaying);
+                      const isSynced =
+                        activeRoomSession?.kind === 'group' &&
+                        activeRoomSession.groupId === activeGroup.id &&
+                        activeRoomSession.roomId === roomKey;
+                      return (
+                        <button
+                          key={roomKey}
+                          type="button"
+                          onClick={() => {
+                            setGroupPaneView(roomKey);
+                            setRoomsTabSlot(slot);
+                          }}
+                          className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                            groupPaneView === roomKey
+                              ? 'border border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                              : isSynced
+                              ? 'border border-emerald-500/35 bg-[#19191F] text-emerald-300'
+                              : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:border-[#E34855]/45 hover:text-[#F4F1F2]'
+                          }`}
+                        >
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              isSynced || isLive ? 'bg-emerald-400' : 'bg-[#71717A]'
+                            }`}
+                          />
+                          <span className="truncate max-w-[140px]">
+                            {r?.name || `Music Room ${slot}`}
+                          </span>
+                          {r?.currentTrack && (
+                            <span className="hidden truncate text-[10px] text-[#A1A1AA] md:inline max-w-[110px]">
+                              · {r.currentTrack.title}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <span className="text-[11px] text-[#71717A]">
+                    2 private music rooms synced for members
+                  </span>
                 </div>
-              ) : (
-                <div className="space-y-1">
-                  {groups.map((grp) => {
-                    const selected = grp.id === activeGroup?.id;
-                    return (
+
+                {groupPaneView === 'chat' ? (
+                  <>
+                    {/* Chat Messages Stream */}
+                    <div className="flex-1 max-h-[54vh] space-y-3 overflow-y-auto p-4">
+                      {messagesLoading ? (
+                        <p className="py-8 text-center text-xs text-[#A1A1AA]">Loading messages…</p>
+                      ) : messages.length === 0 ? (
+                        <p className="py-10 text-center text-xs text-[#A1A1AA]">
+                          No messages yet. Say hello, share a song, or hop into Music Room 1 or 2 above!
+                        </p>
+                      ) : (
+                        messages.map((msg) => {
+                          const mine = msg.senderId === user.uid;
+                          return (
+                            <div
+                              key={msg.id}
+                              className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
+                            >
+                              <p className="mb-1 px-1 text-[10px] text-[#A1A1AA]">
+                                {mine ? 'You' : `${msg.senderName} (@${msg.senderUsername})`}
+                              </p>
+                              <div
+                                className={`max-w-[84%] space-y-2 rounded-2xl px-3.5 py-2.5 text-sm ${
+                                  mine
+                                    ? 'border border-[#E34855]/35 bg-[#761B2B]/35 text-[#F4F1F2]'
+                                    : 'border border-white/[0.08] bg-[#19191F] text-[#F4F1F2]'
+                                }`}
+                              >
+                                {msg.text && <p className="leading-relaxed break-words">{msg.text}</p>}
+
+                                {msg.sharedTrack && (
+                                  <button
+                                    type="button"
+                                    onClick={() => playTrack(sharedTrackToTrack(msg.sharedTrack!))}
+                                    className={`flex w-full items-center gap-3 rounded-xl border border-white/[0.08] p-2 text-left transition-colors ${
+                                      mine
+                                        ? 'bg-[#09090C]/60 hover:bg-[#09090C]/85'
+                                        : 'bg-[#121217] hover:bg-[#09090C]'
+                                    }`}
+                                  >
+                                    {msg.sharedTrack.artworkUrl ? (
+                                      <SafeImage
+                                        src={msg.sharedTrack.artworkUrl}
+                                        alt={msg.sharedTrack.title}
+                                        className="h-10 w-10 shrink-0 rounded-lg"
+                                      />
+                                    ) : (
+                                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#19191F] text-[#E34855]">
+                                        <Music2 className="h-4 w-4" />
+                                      </div>
+                                    )}
+                                    <div className="min-w-0 flex-1">
+                                      <p className="truncate text-xs font-semibold text-[#F4F1F2]">
+                                        {msg.sharedTrack.title}
+                                      </p>
+                                      <p className="truncate text-[11px] text-[#A1A1AA]">
+                                        {msg.sharedTrack.artist}
+                                      </p>
+                                    </div>
+                                    <Play className="h-4 w-4 shrink-0 text-[#E34855]" aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                      <div ref={scrollEndRef} />
+                    </div>
+
+                    {/* Composer */}
+                    <form
+                      onSubmit={(e) => handleSend(e)}
+                      className="flex items-center gap-2 border-t border-white/[0.08] bg-[#09090C] p-3"
+                    >
+                      {canSharePersonal && currentTrack && (
+                        <button
+                          type="button"
+                          onClick={() => handleSend(undefined, currentTrack)}
+                          disabled={sending}
+                          title={`Share "${currentTrack.title}"`}
+                          aria-label={`Share ${currentTrack.title}`}
+                          className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] px-3 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 hover:bg-[#19191F] disabled:opacity-40 whitespace-nowrap"
+                        >
+                          <Music2 className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
+                          <span className="hidden sm:inline">Share song</span>
+                        </button>
+                      )}
+
+                      <input
+                        type="text"
+                        value={messageInput}
+                        onChange={(e) => setMessageInput(e.target.value)}
+                        maxLength={1000}
+                        placeholder="Write a message…"
+                        className="h-11 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#121217] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+                      />
                       <button
-                        key={grp.id}
-                        type="button"
-                        onClick={() => setActiveGroupId(grp.id)}
-                        className={`w-full rounded-xl px-3 py-2.5 text-left transition-colors ${
-                          selected
-                            ? 'border-l-2 border-[#E34855] bg-[#19191F] text-[#F4F1F2]'
-                            : 'border-l-2 border-transparent text-[#A1A1AA] hover:bg-[#19191F]/60 hover:text-[#F4F1F2]'
+                        type="submit"
+                        disabled={sending || !messageInput.trim()}
+                        aria-label="Send message"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-40"
+                      >
+                        <Send className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </form>
+                  </>
+                ) : (
+                  <div className="p-4">
+                    {renderRoomSlotPanel(groupPaneView === 'room_2' ? 2 : 1)}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )
+      )}
+
+      {/* TAB 2: DEDICATED GROUP LISTENING ROOMS HUB (2 PRIVATE ROOMS PER GROUP) */}
+      {tab === 'rooms' && (
+        !user ? (
+          <section className="flex flex-col gap-5 rounded-2xl border border-white/[0.08] bg-[#121217] p-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-[#E34855]">
+                <Radio className="h-4.5 w-4.5" aria-hidden="true" />
+                <span className="text-xs font-semibold uppercase tracking-wider">Private Listening Rooms</span>
+              </div>
+              <h2 className="text-base font-semibold text-[#F4F1F2]">Log in to use group music rooms</h2>
+              <p className="max-w-xl text-sm leading-relaxed text-[#A1A1AA]">
+                Every private chat group includes 2 synchronized music rooms where members can queue tracks and listen together.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => signInWithGoogle().catch(() => undefined)}
+              disabled={authBusy}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#E34855] px-5 py-3 text-sm font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-50 whitespace-nowrap"
+            >
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              {authBusy ? 'Signing in…' : 'Log in / Sign up'}
+            </button>
+          </section>
+        ) : (
+          <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217]">
+            {renderGroupSwitcherHeader()}
+
+            {activeGroup && (
+              <div className="space-y-5 p-4">
+                {/* Side-by-Side Private Room Cards */}
+                <div className="grid gap-3 md:grid-cols-2">
+                  {([1, 2] as const).map((slot) => {
+                    const roomKey: 'room_1' | 'room_2' = slot === 2 ? 'room_2' : 'room_1';
+                    const r = slot === 2 ? roomSlot2 : roomSlot1;
+                    const isFocused = roomsTabSlot === slot;
+                    const isJoined =
+                      activeRoomSession?.kind === 'group' &&
+                      activeRoomSession.groupId === activeGroup.id &&
+                      activeRoomSession.roomId === roomKey;
+                    return (
+                      <div
+                        key={roomKey}
+                        onClick={() => setRoomsTabSlot(slot)}
+                        className={`cursor-pointer rounded-2xl border p-4 transition-colors ${
+                          isFocused
+                            ? 'border-[#E34855]/60 bg-[#09090C]'
+                            : 'border-white/[0.08] bg-[#09090C]/60 hover:border-white/20'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="truncate text-sm font-medium">{grp.name}</p>
-                          <span className="shrink-0 font-mono text-[10px] text-[#A1A1AA] tabular-nums">
-                            {grp.memberIds.length}
-                          </span>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`h-2 w-2 rounded-full ${
+                                  r?.isPlaying || isJoined ? 'bg-emerald-400' : 'bg-[#71717A]'
+                                }`}
+                              />
+                              <p className="truncate font-display text-sm font-bold text-[#F4F1F2]">
+                                {r?.name || `Music Room ${slot}`}
+                              </p>
+                              <span className="font-mono text-[10px] text-[#71717A]">
+                                #{slot}/2
+                              </span>
+                            </div>
+                            <p className="mt-1 truncate text-xs text-[#A1A1AA]">
+                              {r?.currentTrack
+                                ? `${r.currentTrack.title} — ${r.currentTrack.artist}`
+                                : 'Idle · pick or queue a track below'}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRoomsTabSlot(slot);
+                              if (isJoined) {
+                                leaveRoom();
+                              } else {
+                                joinGroupRoom(activeGroup.id, slot).catch(() => undefined);
+                              }
+                            }}
+                            className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              isJoined
+                                ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                : 'bg-[#E34855] text-[#09090C] hover:bg-[#E34855]/90'
+                            }`}
+                          >
+                            {isJoined ? 'Listening' : 'Join'}
+                          </button>
                         </div>
-                        <p className="mt-0.5 truncate text-xs text-[#71717A]">
-                          {grp.lastMessageText || grp.description || 'No messages yet'}
-                        </p>
-                      </button>
+
+                        <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#71717A]">
+                          <span>{r?.queue.length ?? 0} in queue</span>
+                          <span>{isFocused ? 'Selected below' : 'Click to open'}</span>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
-              )}
-            </aside>
 
-            {/* Active Group Chat Column */}
-            <section className="flex min-h-[460px] max-h-[68vh] flex-col rounded-2xl border border-white/[0.08] bg-[#121217]">
-              {!activeGroup ? (
-                <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-                  <Users className="h-8 w-8 text-[#71717A]" aria-hidden="true" />
-                  <p className="mt-3 text-sm font-medium text-[#F4F1F2]">Select or create a chat group</p>
-                  <p className="mt-1 max-w-sm text-xs text-[#A1A1AA]">
-                    Use the + button to start a group and invite friends by their unique @username.
-                  </p>
+                {/* Focused Room Controls & Queue Builder */}
+                {renderRoomSlotPanel(roomsTabSlot)}
+              </div>
+            )}
+          </section>
+        )
+      )}
+
+      {/* TAB 3: PUBLIC WORLDWIDE LIVE ROOMS (REPLACES OLD LIVE ACTIVITY) */}
+      {tab === 'live' && (
+        <div className="space-y-5">
+          {/* Header & Start Public Room CTA */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#121217] p-4">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                <h2 className="font-display text-base font-bold text-[#F4F1F2]">
+                  Worldwide Live Rooms
+                </h2>
+                <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                  {liveRooms.length} PUBLIC
+                </span>
+              </div>
+              <p className="text-xs text-[#A1A1AA]">
+                Anyone on Justice can tune in, queue songs, and chat together in public live rooms.
+              </p>
+            </div>
+
+            {user ? (
+              <button
+                type="button"
+                onClick={() => setCreateLiveOpen((prev) => !prev)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#E34855] px-4 py-2 text-xs font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 whitespace-nowrap"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {createLiveOpen ? 'Cancel' : 'Start Live Room'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => signInWithGoogle().catch(() => undefined)}
+                disabled={authBusy}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#E34855] px-4 py-2 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Sign in to Host or Chat
+              </button>
+            )}
+          </div>
+
+          {liveFeedback && (
+            <p role="alert" className="text-xs text-[#E34855]">
+              {liveFeedback}
+            </p>
+          )}
+
+          {/* Start New Public Live Room Form */}
+          {createLiveOpen && user && (
+            <form
+              onSubmit={handleCreateLiveRoom}
+              className="space-y-4 rounded-2xl border border-[#E34855]/35 bg-[#121217] p-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-[#F4F1F2]">
+                  Launch a Public Live Room
+                </h3>
+                <span className="text-[11px] text-[#A1A1AA]">Open worldwide</span>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={liveTitleInput}
+                  onChange={(e) => setLiveTitleInput(e.target.value)}
+                  maxLength={60}
+                  required
+                  placeholder="Room title (e.g. Midnight Hindi Lofi)"
+                  className="h-11 rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={liveDescInput}
+                  onChange={(e) => setLiveDescInput(e.target.value)}
+                  maxLength={200}
+                  placeholder="Vibe / note (optional)"
+                  className="h-11 rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+                />
+              </div>
+
+              {/* Optional starter song search */}
+              <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#09090C] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#A1A1AA]">
+                    Starter song (optional — or pick after opening)
+                  </span>
+                  {starterSelected && (
+                    <button
+                      type="button"
+                      onClick={() => setStarterSelected(null)}
+                      className="text-[11px] text-[#E34855] hover:underline"
+                    >
+                      Clear: {starterSelected.title}
+                    </button>
+                  )}
                 </div>
-              ) : (
-                <>
-                  {/* Chat Header */}
-                  <div className="space-y-3 border-b border-white/[0.08] p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <h2 className="truncate font-display text-lg font-bold text-[#F4F1F2]">
-                          {activeGroup.name}
-                        </h2>
-                        <p className="mt-0.5 truncate text-xs text-[#A1A1AA]">
-                          {activeGroup.memberIds.length} {activeGroup.memberIds.length === 1 ? 'member' : 'members'} ·{' '}
-                          {Object.values(activeGroup.memberUsernames)
-                            .map((u) => `@${u}`)
-                            .join(', ')}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
+                    <input
+                      type="text"
+                      value={starterQuery}
+                      onChange={(e) => setStarterQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleStarterSearch();
+                        }
+                      }}
+                      placeholder="Search first song to spin…"
+                      className="h-10 w-full rounded-lg border border-white/[0.08] bg-[#121217] pl-8 pr-3 text-xs text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleStarterSearch}
+                    disabled={starterSearching || !starterQuery.trim()}
+                    className="h-10 rounded-lg border border-white/[0.08] bg-[#19191F] px-3 text-xs font-medium text-[#F4F1F2] hover:border-[#E34855]/45 disabled:opacity-40"
+                  >
+                    {starterSearching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Search'}
+                  </button>
+                </div>
+                {starterResults.length > 0 && (
+                  <div className="max-h-36 space-y-1 overflow-y-auto pt-1">
+                    {starterResults.map((tr) => {
+                      const picked = starterSelected?.id === tr.id;
+                      return (
                         <button
+                          key={tr.id}
                           type="button"
-                          onClick={() => setInviteOpen((prev) => !prev)}
-                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#F4F1F2] hover:border-[#E34855]/45 whitespace-nowrap"
+                          onClick={() => setStarterSelected(tr)}
+                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs ${
+                            picked
+                              ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                              : 'border border-transparent hover:bg-[#19191F] text-[#F4F1F2]'
+                          }`}
                         >
-                          <UserPlus className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
-                          Add @username
+                          <span className="truncate font-medium">
+                            {tr.title} — {tr.artist}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-[#A1A1AA]">
+                            {picked ? 'Selected' : 'Pick'}
+                          </span>
                         </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
-                        {activeGroup.ownerId === user.uid ? (
-                          !confirmDelete ? (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDelete(true)}
-                              aria-label="Delete group"
-                              title="Delete group"
-                              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] text-[#A1A1AA] hover:border-[#E34855]/45 hover:bg-[#761B2B]/25 hover:text-[#F4F1F2]"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={handleLeaveOrDelete}
-                              className="min-h-[36px] rounded-lg bg-[#E34855] px-2.5 py-1.5 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90"
-                            >
-                              Confirm
-                            </button>
-                          )
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={handleLeaveOrDelete}
-                            aria-label="Leave group"
-                            title="Leave group"
-                            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-white/[0.08] px-2.5 py-1.5 text-xs text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]"
-                          >
-                            <LogOut className="h-3.5 w-3.5" />
-                            Leave
-                          </button>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={creatingLive || !liveTitleInput.trim()}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#E34855] px-5 py-2 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50"
+                >
+                  <Radio className="h-4 w-4" />
+                  {creatingLive ? 'Launching…' : 'Go Live'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Directory of Public Live Rooms */}
+          {liveRoomsLoading ? (
+            <div className="rounded-2xl border border-white/[0.08] bg-[#121217] px-6 py-10 text-center text-xs text-[#A1A1AA]">
+              Scanning active public rooms…
+            </div>
+          ) : liveRooms.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-white/[0.12] bg-[#121217] px-6 py-12 text-center">
+              <Globe className="mx-auto h-7 w-7 text-[#71717A]" aria-hidden="true" />
+              <p className="mt-3 text-sm font-semibold text-[#F4F1F2]">No public live rooms active right now</p>
+              <p className="mx-auto mt-1 max-w-md text-xs text-[#A1A1AA]">
+                Be the first to start a global room! Listeners everywhere can tune in to your queue and chat below.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {liveRooms.map((room) => {
+                const isSelected = selectedLiveRoom?.id === room.id;
+                const isSynced =
+                  activeRoomSession?.kind === 'live' && activeRoomSession.roomId === room.id;
+                return (
+                  <button
+                    key={room.id}
+                    type="button"
+                    onClick={() => handleSelectLiveRoom(room.id)}
+                    className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition-colors ${
+                      isSelected
+                        ? 'border-[#E34855]/60 bg-[#19191F]'
+                        : 'border-white/[0.08] bg-[#121217] hover:border-white/20 hover:bg-[#19191F]/70'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                              room.isPlaying ? 'bg-emerald-400' : 'bg-[#71717A]'
+                            }`}
+                          />
+                          <p className="truncate font-display text-sm font-bold text-[#F4F1F2]">
+                            {room.title}
+                          </p>
+                        </div>
+                        {isSynced && (
+                          <span className="shrink-0 rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                            TUNED IN
+                          </span>
                         )}
                       </div>
+                      <p className="truncate text-xs text-[#A1A1AA]">
+                        {room.currentTrack
+                          ? `${room.currentTrack.title} — ${room.currentTrack.artist}`
+                          : room.description || `Hosted by @${room.hostUsername}`}
+                      </p>
                     </div>
 
-                    {inviteOpen && (
-                      <form onSubmit={handleInvite} className="flex gap-2">
-                        <input
-                          type="text"
-                          value={inviteHandle}
-                          onChange={(e) => setInviteHandle(e.target.value.toLowerCase())}
-                          placeholder="Enter friend's exact @username"
-                          className="h-10 min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#09090C] px-3 font-mono text-xs text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
-                        />
-                        <button
-                          type="submit"
-                          disabled={inviteBusy || !inviteHandle.trim()}
-                          className="h-10 rounded-lg bg-[#E34855] px-4 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50 whitespace-nowrap"
+                    <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[11px] text-[#71717A]">
+                      <span>@{room.hostUsername}</span>
+                      <span>{room.queue.length} queued</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Active Live Room: Top Song Bar -> Collaborative Queue & Search -> Community Chat Below */}
+          {selectedLiveRoom && (
+            <div className="space-y-4">
+              <RoomPlayerQueuePanel
+                target={{ kind: 'live', roomId: selectedLiveRoom.id }}
+                title={selectedLiveRoom.title}
+                subtitle={`Public Live Room · hosted by @${selectedLiveRoom.hostUsername}${
+                  selectedLiveRoom.description ? ` · ${selectedLiveRoom.description}` : ''
+                }`}
+                canDelete={Boolean(user && selectedLiveRoom.hostId === user.uid)}
+                onDelete={() => deleteLiveRoom(selectedLiveRoom.id)}
+                currentTrack={selectedLiveRoom.currentTrack}
+                isPlaying={selectedLiveRoom.isPlaying}
+                queue={selectedLiveRoom.queue}
+                isJoined={
+                  activeRoomSession?.kind === 'live' &&
+                  activeRoomSession.roomId === selectedLiveRoom.id
+                }
+                canControl={Boolean(user)}
+                onJoinOrLeave={() => {
+                  const isJoined =
+                    activeRoomSession?.kind === 'live' &&
+                    activeRoomSession.roomId === selectedLiveRoom.id;
+                  if (isJoined) {
+                    leaveRoom();
+                    return;
+                  }
+                  return joinLiveRoom(selectedLiveRoom.id);
+                }}
+              />
+
+              {/* Community Chat Below */}
+              <section className="flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217]">
+                <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <MessageSquare className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                    <h3 className="text-xs font-semibold text-[#F4F1F2]">
+                      Room Chat · {selectedLiveRoom.title}
+                    </h3>
+                  </div>
+                  <span className="text-[11px] text-[#71717A]">
+                    Public stream chat
+                  </span>
+                </div>
+
+                <div className="max-h-72 min-h-[180px] space-y-2.5 overflow-y-auto p-4">
+                  {activeLiveMessagesLoading ? (
+                    <p className="py-6 text-center text-xs text-[#A1A1AA]">Loading room chat…</p>
+                  ) : activeLiveRoomMessages.length === 0 ? (
+                    <p className="py-8 text-center text-xs text-[#A1A1AA]">
+                      No chat messages in this live room yet. Say hi to fellow listeners!
+                    </p>
+                  ) : (
+                    activeLiveRoomMessages.map((msg) => {
+                      const mine = Boolean(user && msg.senderId === user.uid);
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
                         >
-                          {inviteBusy ? 'Adding…' : 'Add'}
-                        </button>
-                      </form>
-                    )}
-
-                    {feedback && (
-                      <p
-                        className={`text-xs ${
-                          feedback.type === 'ok' ? 'text-emerald-300' : 'text-[#E34855]'
-                        }`}
-                      >
-                        {feedback.text}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Messages Stream */}
-                  <div className="flex-1 space-y-3 overflow-y-auto p-4">
-                    {messagesLoading ? (
-                      <p className="py-8 text-center text-xs text-[#A1A1AA]">Loading messages…</p>
-                    ) : messages.length === 0 ? (
-                      <p className="py-10 text-center text-xs text-[#A1A1AA]">
-                        No messages yet. Say hello or share the song you are playing!
-                      </p>
-                    ) : (
-                      messages.map((msg) => {
-                        const mine = msg.senderId === user.uid;
-                        return (
+                          <p className="mb-0.5 px-1 text-[10px] text-[#A1A1AA]">
+                            {mine ? 'You' : `${msg.senderName} (@${msg.senderUsername})`}
+                          </p>
                           <div
-                            key={msg.id}
-                            className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
+                            className={`max-w-[85%] space-y-1.5 rounded-2xl px-3.5 py-2 text-xs sm:text-sm ${
+                              mine
+                                ? 'border border-[#E34855]/35 bg-[#761B2B]/35 text-[#F4F1F2]'
+                                : 'border border-white/[0.08] bg-[#19191F] text-[#F4F1F2]'
+                            }`}
                           >
-                            <p className="mb-1 px-1 text-[10px] text-[#A1A1AA]">
-                              {mine ? 'You' : `${msg.senderName} (@${msg.senderUsername})`}
-                            </p>
-                            <div
-                              className={`max-w-[82%] space-y-2 rounded-2xl px-3.5 py-2.5 text-sm ${
-                                mine
-                                  ? 'border border-[#E34855]/35 bg-[#761B2B]/35 text-[#F4F1F2]'
-                                  : 'border border-white/[0.08] bg-[#19191F] text-[#F4F1F2]'
-                              }`}
-                            >
-                              {msg.text && <p className="leading-relaxed break-words">{msg.text}</p>}
-
-                              {msg.sharedTrack && (
-                                <button
-                                  type="button"
-                                  onClick={() => playTrack(payloadToTrack(msg.sharedTrack!))}
-                                  className={`flex w-full items-center gap-3 rounded-xl border border-white/[0.08] p-2 text-left transition-colors ${
-                                    mine
-                                      ? 'bg-[#09090C]/60 hover:bg-[#09090C]/85'
-                                      : 'bg-[#121217] hover:bg-[#09090C]'
-                                  }`}
-                                >
-                                  {msg.sharedTrack.artworkUrl ? (
-                                    <SafeImage
-                                      src={msg.sharedTrack.artworkUrl}
-                                      alt={msg.sharedTrack.title}
-                                      className="h-10 w-10 shrink-0 rounded-lg"
-                                    />
-                                  ) : (
-                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#19191F] text-[#E34855]">
-                                      <Music2 className="h-4 w-4" />
-                                    </div>
-                                  )}
-                                  <div className="min-w-0 flex-1">
-                                    <p className="truncate text-xs font-semibold text-[#F4F1F2]">
-                                      {msg.sharedTrack.title}
-                                    </p>
-                                    <p className="truncate text-[11px] text-[#A1A1AA]">
-                                      {msg.sharedTrack.artist}
-                                    </p>
-                                  </div>
-                                  <Play className="h-4 w-4 shrink-0 text-[#E34855]" aria-hidden="true" />
-                                </button>
-                              )}
-                            </div>
+                            {msg.text && <p className="leading-relaxed break-words">{msg.text}</p>}
+                            {msg.sharedTrack && (
+                              <button
+                                type="button"
+                                onClick={() => playTrack(sharedTrackToTrack(msg.sharedTrack!))}
+                                className="flex w-full items-center gap-2.5 rounded-xl border border-white/[0.08] bg-[#09090C]/70 p-2 text-left hover:bg-[#09090C]"
+                              >
+                                <Music2 className="h-4 w-4 shrink-0 text-[#E34855]" />
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-xs font-semibold text-[#F4F1F2]">
+                                    {msg.sharedTrack.title}
+                                  </p>
+                                  <p className="truncate text-[10px] text-[#A1A1AA]">
+                                    {msg.sharedTrack.artist}
+                                  </p>
+                                </div>
+                                <Play className="h-3.5 w-3.5 shrink-0 text-[#E34855]" />
+                              </button>
+                            )}
                           </div>
-                        );
-                      })
-                    )}
-                    <div ref={scrollEndRef} />
-                  </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={liveScrollEndRef} />
+                </div>
 
-                  {/* Composer */}
+                {user ? (
                   <form
-                    onSubmit={(e) => handleSend(e)}
+                    onSubmit={(e) => handleSendLiveChat(e)}
                     className="flex items-center gap-2 border-t border-white/[0.08] bg-[#09090C] p-3"
                   >
-                    {currentTrack &&
-                      currentTrack.providerId !== 'local' &&
-                      !currentTrack.streamUrl?.startsWith('blob:') &&
-                      !currentTrack.isDemoSynth && (
+                    {canSharePersonal && currentTrack && (
                       <button
                         type="button"
-                        onClick={() => handleSend(undefined, currentTrack)}
-                        disabled={sending}
+                        onClick={() => handleSendLiveChat(undefined, currentTrack)}
+                        disabled={sendingLiveChat}
                         title={`Share "${currentTrack.title}"`}
-                        aria-label={`Share ${currentTrack.title}`}
-                        className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] px-3 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 hover:bg-[#19191F] disabled:opacity-40 whitespace-nowrap"
+                        className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] px-3 text-xs font-medium text-[#F4F1F2] hover:border-[#E34855]/45 whitespace-nowrap"
                       >
-                        <Music2 className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
+                        <Music2 className="h-3.5 w-3.5 text-[#E34855]" />
                         <span className="hidden sm:inline">Share song</span>
                       </button>
                     )}
 
                     <input
                       type="text"
-                      value={messageInput}
-                      onChange={(e) => setMessageInput(e.target.value)}
+                      value={liveChatInput}
+                      onChange={(e) => setLiveChatInput(e.target.value)}
                       maxLength={1000}
-                      placeholder="Write a message…"
+                      placeholder={`Chat inside ${selectedLiveRoom.title}…`}
                       className="h-11 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#121217] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
                     />
                     <button
                       type="submit"
-                      disabled={sending || !messageInput.trim()}
-                      aria-label="Send message"
+                      disabled={sendingLiveChat || !liveChatInput.trim()}
+                      aria-label="Send live room chat message"
                       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-40"
                     >
                       <Send className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </form>
-                </>
-              )}
-            </section>
-          </div>
-        )
-      )}
-
-      {tab === 'rooms' && (
-        <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-6">
-          <Radio className="h-5 w-5 text-[#E34855]" aria-hidden="true" />
-          <h2 className="mt-3 text-base font-semibold text-[#F4F1F2]">Synchronized listening rooms</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#A1A1AA]">
-            Rooms maintain shared-queue sessions respecting each music provider&apos;s playback license. In the meantime, you can share any playable song straight into a private Chat Group so everyone can listen with one tap.
-          </p>
-        </div>
-      )}
-
-      {tab === 'activity' && (
-        <div className="rounded-2xl border border-dashed border-white/[0.12] bg-[#121217] px-6 py-12 text-center">
-          <p className="text-sm font-medium text-[#F4F1F2]">No active presence sessions</p>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#A1A1AA]">
-            Live activity stays off by default for privacy. Enable sharing in Profile when you want friends in your groups to see what you&apos;re listening to.
-          </p>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#09090C] px-4 py-3 text-xs">
+                    <span className="text-[#A1A1AA]">
+                      Listening as guest. Sign in to add songs to the queue or chat below.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => signInWithGoogle().catch(() => undefined)}
+                      disabled={authBusy}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#E34855] px-3 py-1.5 text-xs font-semibold text-[#09090C]"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      Sign in
+                    </button>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
         </div>
       )}
     </div>

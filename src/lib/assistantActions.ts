@@ -1,11 +1,13 @@
 import type { ChatGroupSummary } from '../context/ChatContext';
 import type { AppScreen } from '../context/PlayerContext';
+import type { RoomTarget, SocialViewTab } from '../context/RoomsContext';
 import type {
   AssistantAction,
   AssistantActionResult,
   AssistantAppContext,
 } from '../types/assistant';
 import type { Track } from '../types/music';
+import type { ActiveRoomSession, GroupListeningRoom, LiveRoom } from '../types/social';
 import { fetchTrackById, pickBestTrackWithAI, searchCatalogue } from './api';
 
 export interface AssistantPlaylistRef {
@@ -51,7 +53,43 @@ export interface AssistantExecutorDeps {
   groups: ChatGroupSummary[];
   activeGroupId: string | null;
   setActiveGroupId: (id: string | null) => void;
+  createGroup?: (
+    name: string,
+    description: string,
+    usernames: string[]
+  ) => Promise<{ groupId: string; addedHandles: string[]; missingHandles: string[] }>;
+  addMemberByUsername?: (groupId: string, rawUsername: string) => Promise<{ username: string }>;
   sendGroupMessage: (groupId: string, text: string, track?: Track | null) => Promise<void>;
+  activeGroupRooms?: GroupListeningRoom[];
+  liveRooms?: LiveRoom[];
+  activeRoomSession?: ActiveRoomSession | null;
+  activeGroupRoomDoc?: GroupListeningRoom | null;
+  activeLiveRoomDoc?: LiveRoom | null;
+  joinGroupRoom?: (
+    groupId: string,
+    slot: 1 | 2,
+    opts?: { beforePlay?: () => Promise<void> | void }
+  ) => Promise<void>;
+  createLiveRoom?: (
+    input: { title: string; description?: string; initialTrack?: Track | null },
+    opts?: { beforePlay?: () => Promise<void> | void }
+  ) => Promise<string>;
+  joinLiveRoom?: (
+    roomId: string,
+    opts?: { beforePlay?: () => Promise<void> | void }
+  ) => Promise<void>;
+  leaveRoom?: () => void;
+  playTrackInRoom?: (target: RoomTarget, track: Track) => Promise<void>;
+  enqueueTrackInRoom?: (
+    target: RoomTarget,
+    track: Track,
+    opts?: { autoPlayIfIdle?: boolean }
+  ) => Promise<{ startedPlaying: boolean }>;
+  toggleRoomPlayPause?: (target: RoomTarget) => Promise<void>;
+  skipRoomNext?: (target: RoomTarget) => Promise<void>;
+  clearRoomQueue?: (target: RoomTarget) => Promise<void>;
+  sendLiveRoomMessage?: (roomId: string, text: string, track?: Track | null) => Promise<void>;
+  requestSocialTab?: (tab: SocialViewTab) => void;
   tasteSummary?: string;
   isSignedIn: boolean;
 }
@@ -64,6 +102,28 @@ export function buildAssistantAppContext(deps: AssistantExecutorDeps): Assistant
     .map((t) => `${t.title} — ${t.artist}`);
 
   const activeGroup = deps.groups.find((g) => g.id === deps.activeGroupId) ?? null;
+
+  let activeRoomSummary: AssistantAppContext['activeRoomSummary'] = null;
+  if (deps.activeRoomSession?.kind === 'group' && deps.activeGroupRoomDoc) {
+    const grp = deps.groups.find((g) => g.id === deps.activeGroupRoomDoc?.groupId);
+    activeRoomSummary = {
+      kind: 'group',
+      title: deps.activeGroupRoomDoc.name,
+      groupName: grp?.name,
+      slot: deps.activeGroupRoomDoc.slot,
+      currentTitle: deps.activeGroupRoomDoc.currentTrack?.title ?? null,
+      isPlaying: deps.activeGroupRoomDoc.isPlaying,
+      queueTitles: deps.activeGroupRoomDoc.queue.slice(0, 10).map((t) => t.title),
+    };
+  } else if (deps.activeRoomSession?.kind === 'live' && deps.activeLiveRoomDoc) {
+    activeRoomSummary = {
+      kind: 'live',
+      title: deps.activeLiveRoomDoc.title,
+      currentTitle: deps.activeLiveRoomDoc.currentTrack?.title ?? null,
+      isPlaying: deps.activeLiveRoomDoc.isPlaying,
+      queueTitles: deps.activeLiveRoomDoc.queue.slice(0, 10).map((t) => t.title),
+    };
+  }
 
   return {
     isPlaying: deps.isPlaying,
@@ -86,6 +146,14 @@ export function buildAssistantAppContext(deps: AssistantExecutorDeps): Assistant
     })),
     chatGroupNames: deps.groups.map((g) => g.name),
     activeGroupName: activeGroup?.name ?? null,
+    activeGroupRooms: (deps.activeGroupRooms ?? []).map((r) => ({
+      slot: r.slot,
+      name: r.name,
+      currentTitle: r.currentTrack?.title ?? null,
+      queueCount: r.queue.length,
+    })),
+    liveRoomNames: (deps.liveRooms ?? []).slice(0, 15).map((r) => r.title),
+    activeRoomSummary,
     activeScreen: deps.activeScreen,
   };
 }
@@ -532,6 +600,9 @@ export async function executeAssistantActions(
 ): Promise<AssistantActionResult[]> {
   const results: AssistantActionResult[] = [];
   let lastCreatedPlaylist: { id: string; title: string } | null = null;
+  let lastCreatedGroup: { id: string; name: string } | null = null;
+  let lastJoinedLiveRoomId: string | null = null;
+  let lastGroupSlot: 1 | 2 = 1;
   // Track live track-order & metadata edits across chained actions in the same assistant turn
   const liveTrackIdsByPlaylist = new Map<string, string[]>();
   const liveTrackCache: Record<string, Track> = { ...deps.trackCache };
@@ -543,6 +614,98 @@ export async function executeAssistantActions(
     mergedTitle: string;
     promptText: string;
   } | null = null;
+
+  const findLiveRoomByName = (roomTitle?: string): LiveRoom | null => {
+    const rooms = deps.liveRooms ?? [];
+    if (rooms.length === 0) return null;
+    if (roomTitle && roomTitle.trim()) {
+      const target = normalizeText(roomTitle);
+      const exactOrSub = rooms.find((r) => {
+        const norm = normalizeText(r.title);
+        return norm === target || norm.includes(target) || target.includes(norm);
+      });
+      if (exactOrSub) return exactOrSub;
+      return null;
+    }
+    if (deps.activeRoomSession?.kind === 'live') {
+      const active = rooms.find((r) => r.id === deps.activeRoomSession?.roomId);
+      if (active) return active;
+    }
+    if (lastJoinedLiveRoomId) {
+      const created = rooms.find((r) => r.id === lastJoinedLiveRoomId);
+      if (created) return created;
+    }
+    return rooms[0] ?? null;
+  };
+
+  const resolveGroupWithFallback = (groupName?: string): { id: string; name: string } | null => {
+    if (groupName && groupName.trim()) {
+      const target = normalizeText(groupName);
+      if (lastCreatedGroup) {
+        const createdNorm = normalizeText(lastCreatedGroup.name);
+        if (createdNorm === target || createdNorm.includes(target) || target.includes(createdNorm)) {
+          return lastCreatedGroup;
+        }
+      }
+      const found = findTargetGroup(deps, groupName);
+      if (found) return { id: found.id, name: found.name };
+      return null;
+    }
+    if (lastCreatedGroup) return lastCreatedGroup;
+    const found = findTargetGroup(deps);
+    return found ? { id: found.id, name: found.name } : null;
+  };
+
+  const resolveRoomTarget = (action: AssistantAction): RoomTarget | null => {
+    if (action.roomTarget === 'live_room') {
+      const room = findLiveRoomByName(action.roomTitle);
+      const roomId = room?.id ?? lastJoinedLiveRoomId ?? (deps.activeRoomSession?.kind === 'live' ? deps.activeRoomSession.roomId : null);
+      return roomId ? { kind: 'live', roomId } : null;
+    }
+    if (action.roomTarget === 'group_room') {
+      const grp = resolveGroupWithFallback(action.groupName);
+      if (!grp) return null;
+      const slot = action.roomSlot === 2 ? 2 : action.roomSlot === 1 ? 1 : lastGroupSlot;
+      return { kind: 'group', groupId: grp.id, roomId: slot === 2 ? 'room_2' : 'room_1' };
+    }
+    if (lastJoinedLiveRoomId) {
+      return { kind: 'live', roomId: lastJoinedLiveRoomId };
+    }
+    if (deps.activeRoomSession) {
+      return deps.activeRoomSession;
+    }
+    if (action.roomTitle) {
+      const liveMatch = findLiveRoomByName(action.roomTitle);
+      if (liveMatch) return { kind: 'live', roomId: liveMatch.id };
+    }
+    if (action.groupName || action.roomSlot) {
+      const grp = resolveGroupWithFallback(action.groupName);
+      if (grp) {
+        const slot = action.roomSlot === 2 ? 2 : 1;
+        return { kind: 'group', groupId: grp.id, roomId: slot === 2 ? 'room_2' : 'room_1' };
+      }
+    }
+    const activeGrp = resolveGroupWithFallback();
+    if (activeGrp) {
+      return { kind: 'group', groupId: activeGrp.id, roomId: lastGroupSlot === 2 ? 'room_2' : 'room_1' };
+    }
+    return null;
+  };
+
+  const resolveSongQueryToTrack = async (songQuery: string): Promise<Track | null> => {
+    const clean = songQuery.trim();
+    if (!clean) return null;
+    const { status, data } = await searchCatalogue<Track>(clean, 'tracks', 16, { provider: 'all' });
+    const tracks = status < 400 ? data.items ?? [] : [];
+    if (tracks.length === 0) return null;
+    const { track } = await selectSmartTrack(
+      tracks,
+      clean,
+      originalUserRequest || clean,
+      deps.tasteSummary
+    );
+    return track;
+  };
 
   const getActivePlaylists = (): AssistantPlaylistRef[] =>
     deps.playlists
@@ -800,6 +963,99 @@ export async function executeAssistantActions(
           break;
         }
 
+        case 'create_group': {
+          if (!deps.isSignedIn || !deps.createGroup) {
+            results.push({ id, type: action.type, status: 'error', summary: 'Sign in first to create a chat group.' });
+            break;
+          }
+          const groupTitle = (action.title ?? action.groupName ?? 'New Group').trim();
+          const handles = Array.isArray(action.usernames) ? action.usernames : [];
+          deps.onProgress?.(`Creating group "${groupTitle}"…`);
+          const res = await deps.createGroup(groupTitle, action.description ?? '', handles);
+          lastCreatedGroup = { id: res.groupId, name: groupTitle };
+          deps.setActiveGroupId(res.groupId);
+          deps.requestSocialTab?.('groups');
+          deps.setActiveScreen('social');
+          const detailParts = [`Created group "${groupTitle}" with 2 private music rooms`];
+          if (res.addedHandles.length > 0) {
+            detailParts.push(`added ${res.addedHandles.map((h) => `@${h}`).join(', ')}`);
+          }
+          if (res.missingHandles.length > 0) {
+            detailParts.push(`couldn't find ${res.missingHandles.map((h) => `@${h}`).join(', ')}`);
+          }
+          results.push({
+            id,
+            type: action.type,
+            status: 'success',
+            summary: detailParts.join(' · '),
+          });
+          break;
+        }
+
+        case 'add_group_member': {
+          if (!deps.isSignedIn || !deps.addMemberByUsername) {
+            results.push({ id, type: action.type, status: 'error', summary: 'Sign in first to invite friends.' });
+            break;
+          }
+          const target = resolveGroupWithFallback(action.groupName);
+          if (!target) {
+            deps.requestSocialTab?.('groups');
+            deps.setActiveScreen('social');
+            results.push({
+              id,
+              type: action.type,
+              status: 'info',
+              summary: action.groupName
+                ? `Couldn't find chat group "${action.groupName}".`
+                : 'No chat group found. Create a group first.',
+            });
+            break;
+          }
+          const handle = (action.username ?? '').trim();
+          if (!handle) {
+            results.push({ id, type: action.type, status: 'error', summary: 'No @username specified.' });
+            break;
+          }
+          const added = await deps.addMemberByUsername(target.id, handle);
+          deps.setActiveGroupId(target.id);
+          deps.requestSocialTab?.('groups');
+          deps.setActiveScreen('social');
+          results.push({
+            id,
+            type: action.type,
+            status: 'success',
+            summary: `Added @${added.username} to ${target.name}`,
+          });
+          break;
+        }
+
+        case 'switch_group': {
+          const target = resolveGroupWithFallback(action.groupName);
+          if (!target) {
+            deps.requestSocialTab?.('groups');
+            deps.setActiveScreen('social');
+            results.push({
+              id,
+              type: action.type,
+              status: 'info',
+              summary: action.groupName
+                ? `Couldn't find chat group "${action.groupName}".`
+                : 'You have no chat groups yet.',
+            });
+            break;
+          }
+          deps.setActiveGroupId(target.id);
+          deps.requestSocialTab?.('groups');
+          deps.setActiveScreen('social');
+          results.push({
+            id,
+            type: action.type,
+            status: 'success',
+            summary: `Switched to "${target.name}"`,
+          });
+          break;
+        }
+
         case 'send_group_message': {
           if (!deps.isSignedIn) {
             results.push({
@@ -810,8 +1066,9 @@ export async function executeAssistantActions(
             });
             break;
           }
-          const targetGroup = findTargetGroup(deps, action.groupName);
+          const targetGroup = resolveGroupWithFallback(action.groupName);
           if (!targetGroup) {
+            deps.requestSocialTab?.('groups');
             deps.setActiveScreen('social');
             results.push({
               id,
@@ -824,30 +1081,284 @@ export async function executeAssistantActions(
             break;
           }
           const text = (action.message ?? '').trim();
-          const attach =
+          let attach: Track | null = null;
+          if (action.query && action.query.trim()) {
+            deps.onProgress?.(`Finding "${action.query.trim()}" to share…`);
+            attach = await resolveSongQueryToTrack(action.query.trim());
+          } else if (
             action.shareCurrentTrack &&
             deps.currentTrack &&
             deps.currentTrack.providerId !== 'local' &&
             !deps.currentTrack.streamUrl?.startsWith('blob:') &&
             !deps.currentTrack.isDemoSynth
-              ? deps.currentTrack
-              : null;
+          ) {
+            attach = deps.currentTrack;
+          }
 
           if (!text && !attach) {
-            results.push({ id, type: action.type, status: 'error', summary: 'Message text was empty.' });
+            results.push({ id, type: action.type, status: 'error', summary: 'Message text or song was empty.' });
             break;
           }
 
           deps.setActiveGroupId(targetGroup.id);
+          deps.requestSocialTab?.('groups');
           deps.setActiveScreen('social');
           await deps.sendGroupMessage(targetGroup.id, text, attach);
           results.push({
             id,
             type: action.type,
             status: 'success',
-            summary: text
-              ? `Sent "${text}" to ${targetGroup.name}`
-              : `Shared "${attach?.title}" in ${targetGroup.name}`,
+            summary: attach && text
+              ? `Sent "${text}" with "${attach.title}" to ${targetGroup.name}`
+              : attach
+              ? `Shared "${attach.title}" in ${targetGroup.name}`
+              : `Sent "${text}" to ${targetGroup.name}`,
+          });
+          break;
+        }
+
+        case 'join_group_room': {
+          if (!deps.isSignedIn || !deps.joinGroupRoom) {
+            results.push({ id, type: action.type, status: 'error', summary: 'Sign in first to join a private group music room.' });
+            break;
+          }
+          const grp = resolveGroupWithFallback(action.groupName);
+          if (!grp) {
+            deps.requestSocialTab?.('rooms');
+            deps.setActiveScreen('social');
+            results.push({
+              id,
+              type: action.type,
+              status: 'info',
+              summary: action.groupName
+                ? `Couldn't find group "${action.groupName}".`
+                : 'No chat group found. Create a group first.',
+            });
+            break;
+          }
+          const slot: 1 | 2 = action.roomSlot === 2 ? 2 : 1;
+          lastGroupSlot = slot;
+          deps.setActiveGroupId(grp.id);
+          await deps.joinGroupRoom(grp.id, slot, { beforePlay: deps.onBeforeStartPlayback });
+          deps.requestSocialTab?.('groups');
+          deps.setActiveScreen('social');
+          results.push({
+            id,
+            type: action.type,
+            status: 'success',
+            summary: `Joined Music Room ${slot} in "${grp.name}"`,
+          });
+          break;
+        }
+
+        case 'create_live_room': {
+          if (!deps.isSignedIn || !deps.createLiveRoom) {
+            results.push({ id, type: action.type, status: 'error', summary: 'Sign in first to start a public live room.' });
+            break;
+          }
+          const title = (action.title ?? action.roomTitle ?? 'Community Radio').trim();
+          let initialTrack: Track | null = null;
+          if (action.query && action.query.trim()) {
+            deps.onProgress?.(`Finding "${action.query.trim()}" to start Live Room…`);
+            initialTrack = await resolveSongQueryToTrack(action.query.trim());
+          }
+          const roomId = await deps.createLiveRoom(
+            { title, description: action.description ?? '', initialTrack },
+            { beforePlay: deps.onBeforeStartPlayback }
+          );
+          lastJoinedLiveRoomId = roomId;
+          deps.requestSocialTab?.('live');
+          deps.setActiveScreen('social');
+          results.push({
+            id,
+            type: action.type,
+            status: 'success',
+            summary: initialTrack
+              ? `Started public Live Room "${title}" playing "${initialTrack.title}"`
+              : `Started public Live Room "${title}"`,
+          });
+          break;
+        }
+
+        case 'join_live_room': {
+          if (!deps.joinLiveRoom) {
+            results.push({ id, type: action.type, status: 'error', summary: 'Live rooms are unavailable here.' });
+            break;
+          }
+          const targetRoom = findLiveRoomByName(action.roomTitle);
+          if (!targetRoom) {
+            deps.requestSocialTab?.('live');
+            deps.setActiveScreen('social');
+            results.push({
+              id,
+              type: action.type,
+              status: 'info',
+              summary: action.roomTitle
+                ? `Couldn't find public Live Room "${action.roomTitle}". Opened Live Rooms.`
+                : 'No public Live Rooms are running yet — you can start one!',
+            });
+            break;
+          }
+          lastJoinedLiveRoomId = targetRoom.id;
+          await deps.joinLiveRoom(targetRoom.id, { beforePlay: deps.onBeforeStartPlayback });
+          deps.requestSocialTab?.('live');
+          deps.setActiveScreen('social');
+          results.push({
+            id,
+            type: action.type,
+            status: 'success',
+            summary: `Joined public Live Room "${targetRoom.title}"`,
+          });
+          break;
+        }
+
+        case 'add_to_room_queue': {
+          if (!deps.isSignedIn || !deps.enqueueTrackInRoom || !deps.playTrackInRoom) {
+            results.push({ id, type: action.type, status: 'error', summary: 'Sign in first to queue songs in a room.' });
+            break;
+          }
+          const target = resolveRoomTarget(action);
+          if (!target) {
+            deps.requestSocialTab?.('live');
+            deps.setActiveScreen('social');
+            results.push({
+              id,
+              type: action.type,
+              status: 'info',
+              summary: 'Join a Group Music Room or Public Live Room first to queue songs into it.',
+            });
+            break;
+          }
+          const songs =
+            Array.isArray(action.songs) && action.songs.length > 0
+              ? action.songs.map((s) => s.trim()).filter(Boolean)
+              : action.query?.trim()
+              ? [action.query.trim()]
+              : [];
+          if (songs.length === 0) {
+            results.push({ id, type: action.type, status: 'error', summary: 'No songs specified for the room.' });
+            break;
+          }
+
+          if (target.kind === 'group') {
+            await deps.joinGroupRoom?.(target.groupId, target.roomId === 'room_2' ? 2 : 1, {
+              beforePlay: deps.onBeforeStartPlayback,
+            });
+            deps.requestSocialTab?.('groups');
+          } else {
+            await deps.joinLiveRoom?.(target.roomId, { beforePlay: deps.onBeforeStartPlayback });
+            deps.requestSocialTab?.('live');
+          }
+          deps.setActiveScreen('social');
+
+          const addedNames: string[] = [];
+          const missedNames: string[] = [];
+          let firstPlayedNow = false;
+          for (let sIdx = 0; sIdx < songs.slice(0, 8).length; sIdx += 1) {
+            const q = songs[sIdx];
+            deps.onProgress?.(`Finding "${q}" for room…`);
+            const chosen = await resolveSongQueryToTrack(q);
+            if (!chosen) {
+              missedNames.push(q);
+              continue;
+            }
+            if (action.playNow && sIdx === 0) {
+              await deps.onBeforeStartPlayback?.();
+              await deps.playTrackInRoom(target, chosen);
+              firstPlayedNow = true;
+            } else {
+              const res = await deps.enqueueTrackInRoom(target, chosen);
+              if (res.startedPlaying) firstPlayedNow = true;
+            }
+            addedNames.push(`"${chosen.title}"`);
+          }
+
+          const parts: string[] = [];
+          if (addedNames.length > 0) {
+            parts.push(
+              firstPlayedNow && addedNames.length === 1
+                ? `Playing ${addedNames[0]} in room`
+                : `${firstPlayedNow ? 'Playing & queued' : 'Added to room queue'}: ${addedNames.join(', ')}`
+            );
+          }
+          if (missedNames.length > 0) {
+            parts.push(`couldn't find ${missedNames.join(', ')}`);
+          }
+          results.push({
+            id,
+            type: action.type,
+            status: addedNames.length > 0 ? 'success' : 'info',
+            summary: parts.join(' · ') || 'No songs queued.',
+          });
+          break;
+        }
+
+        case 'control_room_playback': {
+          if (action.command === 'leave') {
+            deps.leaveRoom?.();
+            results.push({ id, type: action.type, status: 'success', summary: 'Left listening room' });
+            break;
+          }
+          if (!deps.isSignedIn) {
+            results.push({ id, type: action.type, status: 'error', summary: 'Sign in first to control room playback.' });
+            break;
+          }
+          const target = resolveRoomTarget(action);
+          if (!target) {
+            results.push({ id, type: action.type, status: 'info', summary: 'Not connected to any listening room.' });
+            break;
+          }
+          if (action.command === 'next') {
+            await deps.skipRoomNext?.(target);
+            results.push({ id, type: action.type, status: 'success', summary: 'Skipped to next song in room' });
+          } else if (action.command === 'clear_queue') {
+            await deps.clearRoomQueue?.(target);
+            results.push({ id, type: action.type, status: 'success', summary: 'Cleared room upcoming queue' });
+          } else {
+            await deps.toggleRoomPlayPause?.(target);
+            results.push({
+              id,
+              type: action.type,
+              status: 'success',
+              summary: action.command === 'pause' ? 'Toggled pause in room' : 'Toggled playback in room',
+            });
+          }
+          break;
+        }
+
+        case 'send_live_room_message': {
+          if (!deps.isSignedIn || !deps.sendLiveRoomMessage) {
+            results.push({ id, type: action.type, status: 'error', summary: 'Sign in first to chat in a live room.' });
+            break;
+          }
+          const room = findLiveRoomByName(action.roomTitle);
+          if (!room) {
+            deps.requestSocialTab?.('live');
+            deps.setActiveScreen('social');
+            results.push({ id, type: action.type, status: 'info', summary: 'Join or pick a Live Room first.' });
+            break;
+          }
+          const text = (action.message ?? '').trim();
+          let attach: Track | null = null;
+          if (action.query && action.query.trim()) {
+            attach = await resolveSongQueryToTrack(action.query.trim());
+          } else if (action.shareCurrentTrack && deps.currentTrack) {
+            attach = deps.currentTrack;
+          }
+          if (!text && !attach) {
+            results.push({ id, type: action.type, status: 'error', summary: 'Message text was empty.' });
+            break;
+          }
+          await deps.sendLiveRoomMessage(room.id, text, attach);
+          deps.requestSocialTab?.('live');
+          deps.setActiveScreen('social');
+          results.push({
+            id,
+            type: action.type,
+            status: 'success',
+            summary: attach
+              ? `Posted in Live Room "${room.title}" with "${attach.title}"`
+              : `Posted "${text}" in Live Room "${room.title}"`,
           });
           break;
         }

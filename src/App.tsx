@@ -17,6 +17,7 @@ import { SocialScreen } from './components/screens/SocialScreen';
 import { PersistentYouTubeStage } from './components/YouTubeEmbedPlayer';
 import { ChatProvider } from './context/ChatContext';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
+import { RoomsProvider } from './context/RoomsContext';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 
 function AppShell() {
@@ -112,7 +113,9 @@ export default function App() {
   return (
     <PlayerProvider>
       <ChatProvider>
-        <AppShell />
+        <RoomsProvider>
+          <AppShell />
+        </RoomsProvider>
       </ChatProvider>
     </PlayerProvider>
   );

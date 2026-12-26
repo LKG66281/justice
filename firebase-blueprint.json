@@ -154,6 +154,68 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "groupId", "senderId", "senderName", "senderUsername", "text", "createdAt"]
+    },
+    "GroupListeningRoom": {
+      "title": "GroupListeningRoom",
+      "description": "Private synchronized music room (room_1 or room_2) belonging to a chat group, accessible only to group members.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["room_1", "room_2"] },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slot": { "type": "number", "description": "Room slot 1 or 2." },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "currentTrack": { "type": "object", "description": "Optional compact playable track currently loaded in the room." },
+        "isPlaying": { "type": "boolean" },
+        "positionSec": { "type": "number" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "queue": { "type": "array", "description": "Bounded collaborative queue of SharedTrack maps (max 25)." },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostUsername": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByUsername": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "groupId", "slot", "name", "isPlaying", "positionSec", "queue", "hostId", "hostUsername", "updatedBy", "updatedByUsername", "updatedAt"]
+    },
+    "LiveRoom": {
+      "title": "LiveRoom",
+      "description": "Public worldwide community listening room where anyone can listen, queue tracks collaboratively, and chat.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "hostUsername": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "currentTrack": { "type": "object", "description": "Optional currently playing track in the public live room." },
+        "isPlaying": { "type": "boolean" },
+        "positionSec": { "type": "number" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "queue": { "type": "array", "description": "Bounded collaborative queue of SharedTrack maps (max 25)." },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByUsername": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "description", "visibility", "hostId", "hostName", "hostUsername", "isPlaying", "positionSec", "queue", "updatedBy", "updatedByUsername", "createdAt", "updatedAt"]
+    },
+    "LiveRoomMessage": {
+      "title": "LiveRoomMessage",
+      "description": "Immutable public chat message or shared track card inside a worldwide live community room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "senderUsername": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "text": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "sharedTrack": { "type": "object", "description": "Optional compact playable track metadata shared in the live room chat." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "roomId", "senderId", "senderName", "senderUsername", "text", "createdAt"]
     }
   },
   "firestore": {
@@ -192,6 +254,18 @@
     "/chatGroups/{groupId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/GroupMessage" },
       "description": "Real-time immutable messages inside a private chat group, gated on parent membership."
+    },
+    "/chatGroups/{groupId}/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GroupListeningRoom" },
+      "description": "Two synchronized private listening rooms (room_1, room_2) per chat group, gated strictly on parent membership."
+    },
+    "/liveRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/LiveRoom" },
+      "description": "Public worldwide community listening rooms readable by anyone and collaboratively updated by verified users."
+    },
+    "/liveRooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/LiveRoomMessage" },
+      "description": "Immutable live community chat messages inside a public live room."
     }
   }
 }

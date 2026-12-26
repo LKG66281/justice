@@ -16,20 +16,10 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import type { Track } from '../types/music';
+import type { SharedTrackPayload } from '../types/social';
 import { useAuth } from './AuthContext';
 
-export interface SharedTrackPayload {
-  id: string;
-  title: string;
-  artist: string;
-  providerId: string;
-  providerTrackId: string;
-  availability: Track['availability'];
-  artworkUrl?: string;
-  durationSec: number;
-  streamUrl?: string;
-  isLive?: boolean;
-}
+export type { SharedTrackPayload };
 
 export interface ChatGroupSummary {
   id: string;
@@ -84,11 +74,11 @@ export function normalizeUsernameHandle(raw: string): string {
   return raw.trim().replace(/^@+/, '').toLowerCase();
 }
 
-function toSharedTrackPayload(track: Track): SharedTrackPayload {
+export function toSharedTrackPayload(track: Track): SharedTrackPayload {
   const payload: SharedTrackPayload = {
     id: track.id.slice(0, 160),
-    title: track.title.slice(0, 160),
-    artist: track.artist.slice(0, 120),
+    title: (track.title || 'Untitled').slice(0, 160),
+    artist: (track.artist || 'Unknown Artist').slice(0, 120),
     providerId: track.providerId.slice(0, 64),
     providerTrackId: track.providerTrackId.slice(0, 160),
     availability: track.availability,
@@ -111,6 +101,26 @@ function toSharedTrackPayload(track: Track): SharedTrackPayload {
     payload.isLive = track.isLive;
   }
   return payload;
+}
+
+export function sharedTrackToTrack(p: SharedTrackPayload): Track {
+  return {
+    id: p.id,
+    title: p.title,
+    artist: p.artist,
+    providerId: p.providerId,
+    providerTrackId: p.providerTrackId,
+    availability: p.availability,
+    artworkUrl: p.artworkUrl ?? '',
+    durationSec: p.durationSec,
+    streamUrl: p.streamUrl ?? '',
+    isLive: p.isLive,
+    album: '',
+    genre: '',
+    mood: '',
+    accentColor: '#E34855',
+    isDemoSynth: false,
+  };
 }
 
 export function ChatProvider({ children }: { children: React.ReactNode }) {
@@ -236,6 +246,27 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+
+        // Initialize 2 private synchronized music rooms for this group after parent doc exists
+        const roomBatch = writeBatch(db);
+        for (const slot of [1, 2] as const) {
+          const roomId = `room_${slot}`;
+          roomBatch.set(doc(db, 'chatGroups', groupId, 'rooms', roomId), {
+            id: roomId,
+            groupId,
+            slot,
+            name: `Music Room ${slot}`,
+            isPlaying: false,
+            positionSec: 0,
+            queue: [],
+            hostId: user.uid,
+            hostUsername: profile.username,
+            updatedBy: user.uid,
+            updatedByUsername: profile.username,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await roomBatch.commit().catch(() => undefined);
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, `chatGroups/${groupId}`);
       }
@@ -375,11 +406,15 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       if (!group || group.ownerId !== user.uid) return;
 
       try {
-        // Delete bounded recent messages first, then parent doc
-        const msgsSnap = await getDocs(query(collection(db, 'chatGroups', groupId, 'messages'), limit(100)));
-        if (!msgsSnap.empty) {
+        // Delete bounded recent messages and private music rooms first, then parent doc
+        const [msgsSnap, roomsSnap] = await Promise.all([
+          getDocs(query(collection(db, 'chatGroups', groupId, 'messages'), limit(100))),
+          getDocs(query(collection(db, 'chatGroups', groupId, 'rooms'), limit(5))),
+        ]);
+        if (!msgsSnap.empty || !roomsSnap.empty) {
           const batch = writeBatch(db);
           msgsSnap.docs.forEach((d) => batch.delete(d.ref));
+          roomsSnap.docs.forEach((d) => batch.delete(d.ref));
           await batch.commit();
         }
         await deleteDoc(doc(db, 'chatGroups', groupId));

@@ -11,6 +11,15 @@ export type AssistantActionType =
   | 'remove_liked'
   | 'like_current_track'
   | 'send_group_message'
+  | 'create_group'
+  | 'add_group_member'
+  | 'switch_group'
+  | 'join_group_room'
+  | 'create_live_room'
+  | 'join_live_room'
+  | 'add_to_room_queue'
+  | 'control_room_playback'
+  | 'send_live_room_message'
   | 'navigate'
   | 'create_playlist'
   | 'add_to_playlist'
@@ -42,9 +51,17 @@ export interface AssistantAction {
     | 'toggle_shuffle'
     | 'mute'
     | 'unmute'
-    | 'set_volume';
+    | 'set_volume'
+    | 'clear_queue'
+    | 'leave';
   value?: number;
   groupName?: string;
+  username?: string;
+  usernames?: string[];
+  roomSlot?: 1 | 2;
+  roomTitle?: string;
+  roomTarget?: 'active' | 'group_room' | 'live_room';
+  playNow?: boolean;
   message?: string;
   shareCurrentTrack?: boolean;
   screen?: Exclude<AppScreen, 'assistant'>;
@@ -87,5 +104,16 @@ export interface AssistantAppContext {
   playlistsSummary?: AssistantPlaylistSummary[];
   chatGroupNames: string[];
   activeGroupName: string | null;
+  activeGroupRooms?: Array<{ slot: 1 | 2; name: string; currentTitle: string | null; queueCount: number }>;
+  liveRoomNames?: string[];
+  activeRoomSummary?: {
+    kind: 'group' | 'live';
+    title: string;
+    groupName?: string;
+    slot?: 1 | 2;
+    currentTitle: string | null;
+    isPlaying: boolean;
+    queueTitles: string[];
+  } | null;
   activeScreen: string;
 }

@@ -1,159 +1,16 @@
 import { Router } from 'express';
 import { getGeminiClient, isGeminiConfigured } from '../gemini.ts';
-import { providerRegistry } from '../providers/registry.ts';
+import {
+  archiveProvider,
+  audiusProvider,
+  jamendoProvider,
+  providerRegistry,
+  radioProvider,
+  youtubeProvider,
+} from '../providers/registry.ts';
+import type { Track } from '../../src/types/music.ts';
 
 export const aiRouter = Router();
-
-const ASSISTANT_ACTION_SCHEMA = {
-  type: 'object',
-  properties: {
-    type: {
-      type: 'string',
-      enum: [
-        'search_and_play',
-        'search_only',
-        'add_to_queue',
-        'clear_queue',
-        'control_playback',
-        'check_liked',
-        'remove_liked',
-        'like_current_track',
-        'send_group_message',
-        'navigate',
-        'create_playlist',
-        'add_to_playlist',
-        'play_playlist',
-        'open_playlist',
-        'rename_playlist',
-        'delete_playlist',
-        'merge_playlists',
-        'remove_from_playlist',
-        'reorder_playlist',
-      ],
-    },
-    query: {
-      type: 'string',
-      description: 'REQUIRED field: song title/artist to search, queue, check, remove, OR the song name to move/swap in reorder_playlist (e.g. "Pee Loo", "Kesariya"). Use empty string "" when not targeting a song by name.',
-    },
-    provider: {
-      type: 'string',
-      enum: ['all', 'audius', 'jamendo', 'youtube', 'archive', 'radio'],
-    },
-    command: {
-      type: 'string',
-      enum: ['play', 'pause', 'next', 'previous', 'toggle_shuffle', 'mute', 'unmute', 'set_volume'],
-    },
-    value: {
-      type: 'number',
-      description: 'Optional volume percentage 0..100 for set_volume.',
-    },
-    groupName: {
-      type: 'string',
-      description: 'Chat group name to target when sending a message.',
-    },
-    message: {
-      type: 'string',
-      description: 'Exact message text to post in the chat group.',
-    },
-    shareCurrentTrack: {
-      type: 'boolean',
-      description: 'Set true to also attach the currently playing song to the chat message.',
-    },
-    screen: {
-      type: 'string',
-      enum: ['home', 'search', 'discover', 'library', 'social', 'profile'],
-    },
-    title: {
-      type: 'string',
-      description: 'REQUIRED for create_playlist (playlist name), rename_playlist (NEW playlist name), and merge_playlists (combined playlist name). Use empty string "" for other action types.',
-    },
-    description: {
-      type: 'string',
-      description: 'Optional playlist description for create_playlist or rename_playlist.',
-    },
-    playlistName: {
-      type: 'string',
-      description: 'Existing saved playlist title to target.',
-    },
-    songs: {
-      type: 'array',
-      items: { type: 'string' },
-      description: 'List of song titles (optionally with artist) to add or remove from the playlist.',
-    },
-    sourcePlaylists: {
-      type: 'array',
-      items: { type: 'string' },
-      description: 'Two or more saved playlist names to combine for merge_playlists.',
-    },
-    deleteSources: {
-      type: 'boolean',
-      description: 'For merge_playlists: true to delete source playlists after merging, false to keep them.',
-    },
-    reorderMode: {
-      type: 'string',
-      enum: ['move', 'swap', 'shuffle', 'reverse', 'move_first_to_last', 'move_last_to_first'],
-      description: 'Operation mode for reorder_playlist.',
-    },
-    fromPosition: {
-      type: 'integer',
-      description: '1-based track position in the playlist to move or swap (-1 means last/bottom song).',
-    },
-    toPosition: {
-      type: 'integer',
-      description: '1-based destination position in the playlist (-1 means last/bottom song, 1 means top/first).',
-    },
-    moveBy: {
-      type: 'integer',
-      description: 'Relative offset for reorder_playlist move mode (e.g., -1 moves up 1 slot, +1 moves down 1 slot).',
-    },
-  },
-  required: ['type', 'title', 'query'],
-};
-
-const ASSISTANT_SCHEMA = {
-  type: 'object',
-  properties: {
-    reply: {
-      type: 'string',
-      description: 'Concise, helpful natural-language response to the user.',
-    },
-    moods: {
-      type: 'array',
-      items: { type: 'string' },
-      description: 'Relevant mood descriptors identified from the user prompt.',
-    },
-    genres: {
-      type: 'array',
-      items: { type: 'string' },
-      description: 'Relevant musical genres or cultural styles mentioned or implied.',
-    },
-    searchQueries: {
-      type: 'array',
-      items: { type: 'string' },
-      description: 'Optional clickable search suggestions for discovery.',
-    },
-    actions: {
-      type: 'array',
-      items: ASSISTANT_ACTION_SCHEMA,
-      description: 'Ordered executable app actions to run right now in Justice when requested by the user.',
-    },
-    playlistDraft: {
-      type: 'object',
-      properties: {
-        title: { type: 'string' },
-        description: { type: 'string' },
-        targetEnergy: { type: 'string' },
-        recommendedTrackCount: { type: 'integer' },
-      },
-      required: ['title', 'description', 'targetEnergy', 'recommendedTrackCount'],
-    },
-    toolStatus: {
-      type: 'string',
-      description: 'Short factual note describing what actions were queued for execution.',
-    },
-  },
-  required: ['reply', 'moods', 'genres', 'searchQueries', 'actions', 'toolStatus'],
-};
 
 interface AssistantRequestBody {
   message?: string;
@@ -172,9 +29,689 @@ interface AssistantRequestBody {
     playlistsSummary?: Array<{ title: string; trackCount: number; tracks: string[] }>;
     chatGroupNames?: string[];
     activeGroupName?: string | null;
+    activeGroupRooms?: Array<{ slot: 1 | 2; name: string; currentTitle: string | null; queueCount: number }>;
+    liveRoomNames?: string[];
+    activeRoomSummary?: {
+      kind: 'group' | 'live';
+      title: string;
+      groupName?: string;
+      slot?: 1 | 2;
+      currentTitle: string | null;
+      isPlaying: boolean;
+      queueTitles: string[];
+    } | null;
     activeScreen?: string;
   };
   tasteSummary?: string;
+}
+
+const ASSISTANT_TOOLS = [
+  {
+    type: 'function' as const,
+    name: 'search_catalogue',
+    description:
+      'Search Justice music providers right now on the server to inspect real playable songs, artists, or live radio stations before replying or recommending.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Song title, artist, genre, or mood query.' },
+        provider: {
+          type: 'string',
+          enum: ['all', 'audius', 'jamendo', 'youtube', 'archive', 'radio'],
+        },
+        limit: { type: 'integer', description: 'Max number of results to inspect (1-10).' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'play_song',
+    description:
+      'Search for a specific song, artist, or mood and start playing the best match immediately (single song in queue).',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Song title and/or artist to search and play.' },
+        provider: {
+          type: 'string',
+          enum: ['all', 'audius', 'jamendo', 'youtube', 'archive', 'radio'],
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'search_songs',
+    description: 'Open the Search screen and show results for a query without auto-playing.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search query to display.' },
+        provider: {
+          type: 'string',
+          enum: ['all', 'audius', 'jamendo', 'youtube', 'archive', 'radio'],
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'queue_songs',
+    description:
+      'Search and add one or more songs to the personal playback queue. Use queue_songs_in_room instead when targeting a private group music room or public live room.',
+    parameters: {
+      type: 'object',
+      properties: {
+        songs: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'One or more song queries (title/artist) to add to the personal playback queue.',
+        },
+        provider: {
+          type: 'string',
+          enum: ['all', 'audius', 'jamendo', 'youtube', 'archive', 'radio'],
+        },
+      },
+      required: ['songs'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'clear_personal_queue',
+    description: 'Clear upcoming songs from the personal playback queue.',
+    parameters: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'control_playback',
+    description: 'Control global music playback state (play, pause, next, previous, shuffle, mute, unmute, volume).',
+    parameters: {
+      type: 'object',
+      properties: {
+        command: {
+          type: 'string',
+          enum: ['play', 'pause', 'next', 'previous', 'toggle_shuffle', 'mute', 'unmute', 'set_volume'],
+        },
+        value: { type: 'number', description: 'Volume percentage 0..100 when command is set_volume.' },
+      },
+      required: ['command'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'manage_liked_songs',
+    description: 'Check if a song is in Liked Songs, remove a song from Liked Songs, or toggle like on the current track.',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['check_liked', 'remove_liked', 'like_current_track'],
+        },
+        query: { type: 'string', description: 'Song title/artist for check_liked or remove_liked.' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'manage_playlist',
+    description:
+      'Create, play, open, rename, delete, merge, add songs to, remove songs from, or reorder songs inside saved playlists.',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: [
+            'create_playlist',
+            'add_to_playlist',
+            'play_playlist',
+            'open_playlist',
+            'rename_playlist',
+            'delete_playlist',
+            'merge_playlists',
+            'remove_from_playlist',
+            'reorder_playlist',
+          ],
+        },
+        playlistName: { type: 'string', description: 'Existing saved playlist title to target.' },
+        title: { type: 'string', description: 'New playlist title for create_playlist, rename_playlist, or merge_playlists.' },
+        description: { type: 'string', description: 'Optional playlist description.' },
+        songs: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Songs to add or remove.',
+        },
+        sourcePlaylists: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Two or more saved playlist names for merge_playlists.',
+        },
+        deleteSources: { type: 'boolean', description: 'For merge_playlists: delete originals after merge.' },
+        reorderMode: {
+          type: 'string',
+          enum: ['move', 'swap', 'shuffle', 'reverse', 'move_first_to_last', 'move_last_to_first'],
+        },
+        query: { type: 'string', description: 'Song title when moving or swapping by name.' },
+        fromPosition: { type: 'integer', description: '1-based source position (-1 = last).' },
+        toPosition: { type: 'integer', description: '1-based target position (-1 = last, 1 = top).' },
+        moveBy: { type: 'integer', description: 'Relative move offset (-1 = up, +1 = down).' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'create_chat_group',
+    description: 'Create a new private chat group (with 2 private music rooms included) and optionally invite friends by @username.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Name of the new chat group.' },
+        description: { type: 'string', description: 'Optional short description.' },
+        usernames: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional list of friend @usernames to add right away.',
+        },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'add_group_member',
+    description: 'Invite/add a friend by their @username to an existing private chat group.',
+    parameters: {
+      type: 'object',
+      properties: {
+        groupName: { type: 'string', description: 'Target chat group name (defaults to active group).' },
+        username: { type: 'string', description: 'Friend @username to add.' },
+      },
+      required: ['username'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'switch_group',
+    description: 'Open Social & Groups and switch the active chat group.',
+    parameters: {
+      type: 'object',
+      properties: {
+        groupName: { type: 'string', description: 'Name of the chat group to open.' },
+      },
+      required: ['groupName'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'send_group_message',
+    description:
+      'Send a text message, attach the currently playing song, or search & share a specific track card in a private chat group.',
+    parameters: {
+      type: 'object',
+      properties: {
+        groupName: { type: 'string', description: 'Chat group name (defaults to active or first group).' },
+        message: { type: 'string', description: 'Message text to send.' },
+        shareCurrentTrack: { type: 'boolean', description: 'Attach the currently playing song.' },
+        query: { type: 'string', description: 'Optional song title/artist to search and attach as a playable track card.' },
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'join_group_room',
+    description:
+      'Open and join Music Room 1 or Music Room 2 inside a private chat group to listen in sync with group members.',
+    parameters: {
+      type: 'object',
+      properties: {
+        groupName: { type: 'string', description: 'Target chat group name (defaults to active/first group).' },
+        roomSlot: { type: 'integer', enum: [1, 2], description: 'Which private music room to join (1 or 2).' },
+      },
+      required: ['roomSlot'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'create_live_room',
+    description:
+      'Start a new public worldwide Live Room in Social & Groups where anyone in the world can join, chat, and queue music.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Public live room title.' },
+        description: { type: 'string', description: 'Optional description or vibe.' },
+        query: { type: 'string', description: 'Optional first song to search and start playing in the room.' },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'join_live_room',
+    description: 'Join an active public worldwide Live Room by title and tune into its synced audio stream.',
+    parameters: {
+      type: 'object',
+      properties: {
+        roomTitle: { type: 'string', description: 'Name/title of the public live room (or omit for active/top room).' },
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'queue_songs_in_room',
+    description:
+      'Search for song(s) and add them to a shared listening room queue (or play immediately inside the room). Supports private Group Music Room 1/2 and Public Live Rooms.',
+    parameters: {
+      type: 'object',
+      properties: {
+        songs: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Song titles/artists to search and queue into the room.',
+        },
+        roomTarget: {
+          type: 'string',
+          enum: ['active', 'group_room', 'live_room'],
+          description: 'Use "active" for whichever room the user is currently in, "group_room" for a chat group room, or "live_room" for a public live room.',
+        },
+        groupName: { type: 'string', description: 'Chat group name when roomTarget is group_room.' },
+        roomSlot: { type: 'integer', enum: [1, 2], description: 'Private group music room slot (1 or 2).' },
+        roomTitle: { type: 'string', description: 'Public live room title when roomTarget is live_room.' },
+        playNow: { type: 'boolean', description: 'True to start playing the first song immediately in that room; false to append to its queue.' },
+      },
+      required: ['songs'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'control_room',
+    description: 'Control playback in the active/target listening room (play, pause, next, clear_queue, leave).',
+    parameters: {
+      type: 'object',
+      properties: {
+        command: {
+          type: 'string',
+          enum: ['play', 'pause', 'next', 'clear_queue', 'leave'],
+        },
+        roomTarget: { type: 'string', enum: ['active', 'group_room', 'live_room'] },
+        groupName: { type: 'string' },
+        roomSlot: { type: 'integer', enum: [1, 2] },
+        roomTitle: { type: 'string' },
+      },
+      required: ['command'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'send_live_room_message',
+    description: 'Post a chat message (and optional current or searched song) inside a public Live Room.',
+    parameters: {
+      type: 'object',
+      properties: {
+        roomTitle: { type: 'string', description: 'Public live room title (defaults to active live room).' },
+        message: { type: 'string', description: 'Chat text to send.' },
+        shareCurrentTrack: { type: 'boolean' },
+        query: { type: 'string', description: 'Optional song title to search and attach.' },
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'navigate_to',
+    description: 'Navigate to a screen in Justice.',
+    parameters: {
+      type: 'object',
+      properties: {
+        screen: {
+          type: 'string',
+          enum: ['home', 'search', 'discover', 'library', 'social', 'profile'],
+        },
+      },
+      required: ['screen'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'suggest_playlist_draft',
+    description: 'Present a clickable Save Draft playlist card when the user asks for a mood/vibe playlist concept.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        description: { type: 'string' },
+        targetEnergy: { type: 'string' },
+        recommendedTrackCount: { type: 'integer' },
+      },
+      required: ['title', 'description', 'targetEnergy', 'recommendedTrackCount'],
+    },
+  },
+];
+
+async function runServerCatalogueSearch(query: string, provider = 'all', limit = 6) {
+  const cleanQuery = query.trim().slice(0, 120);
+  if (!cleanQuery) return { items: [] };
+  const safeLimit = Math.max(1, Math.min(10, Math.round(limit)));
+
+  if (provider !== 'all') {
+    const adapter = providerRegistry.getById(provider);
+    if (!adapter || !adapter.isConfigured()) return { items: [] };
+    const result = await adapter.searchTracks(cleanQuery, safeLimit, 1);
+    return {
+      items: result.items.slice(0, safeLimit).map((t) => ({
+        title: t.title,
+        artist: t.artist,
+        providerId: t.providerId,
+        genre: t.genre || undefined,
+        durationSec: t.durationSec,
+        isLive: Boolean(t.isLive),
+      })),
+    };
+  }
+
+  const jobs: Array<Promise<{ items: Track[] }>> = [
+    audiusProvider.searchTracks(cleanQuery, 4, 1),
+    archiveProvider.searchTracks(cleanQuery, 3, 1),
+    radioProvider.searchTracks(cleanQuery, 2, 1),
+  ];
+  if (jamendoProvider.isConfigured()) jobs.push(jamendoProvider.searchTracks(cleanQuery, 3, 1));
+  if (youtubeProvider.isConfigured()) jobs.push(youtubeProvider.searchTracks(cleanQuery, 4, 1));
+
+  const settled = await Promise.allSettled(jobs);
+  const collected: Track[] = [];
+  for (const s of settled) {
+    if (s.status === 'fulfilled') collected.push(...s.value.items);
+  }
+  return {
+    items: collected.slice(0, safeLimit).map((t) => ({
+      title: t.title,
+      artist: t.artist,
+      providerId: t.providerId,
+      genre: t.genre || undefined,
+      durationSec: t.durationSec,
+      isLive: Boolean(t.isLive),
+    })),
+  };
+}
+
+function mapToolCallToClientActions(
+  name: string,
+  args: Record<string, unknown>,
+  collectedActions: Array<Record<string, unknown>>,
+  state: { playlistDraft?: Record<string, unknown>; searchQueries: string[] }
+) {
+  switch (name) {
+    case 'play_song':
+      if (typeof args.query === 'string' && args.query.trim()) {
+        collectedActions.push({
+          type: 'search_and_play',
+          query: args.query.trim(),
+          ...(typeof args.provider === 'string' ? { provider: args.provider } : {}),
+        });
+      }
+      break;
+
+    case 'search_songs':
+      if (typeof args.query === 'string' && args.query.trim()) {
+        state.searchQueries.push(args.query.trim());
+        collectedActions.push({
+          type: 'search_only',
+          query: args.query.trim(),
+          ...(typeof args.provider === 'string' ? { provider: args.provider } : {}),
+        });
+      }
+      break;
+
+    case 'queue_songs': {
+      const songs = Array.isArray(args.songs)
+        ? args.songs.map((s) => String(s).trim()).filter(Boolean)
+        : [];
+      for (const s of songs.slice(0, 8)) {
+        collectedActions.push({
+          type: 'add_to_queue',
+          query: s,
+          ...(typeof args.provider === 'string' ? { provider: args.provider } : {}),
+        });
+      }
+      break;
+    }
+
+    case 'clear_personal_queue':
+      collectedActions.push({ type: 'clear_queue' });
+      break;
+
+    case 'control_playback':
+      if (typeof args.command === 'string') {
+        collectedActions.push({
+          type: 'control_playback',
+          command: args.command,
+          ...(typeof args.value === 'number' ? { value: args.value } : {}),
+        });
+      }
+      break;
+
+    case 'manage_liked_songs': {
+      const action = String(args.action ?? '');
+      if (action === 'check_liked' || action === 'remove_liked' || action === 'like_current_track') {
+        collectedActions.push({
+          type: action,
+          ...(typeof args.query === 'string' && args.query.trim() ? { query: args.query.trim() } : {}),
+        });
+      }
+      break;
+    }
+
+    case 'manage_playlist': {
+      const action = String(args.action ?? '');
+      const allowed = new Set([
+        'create_playlist',
+        'add_to_playlist',
+        'play_playlist',
+        'open_playlist',
+        'rename_playlist',
+        'delete_playlist',
+        'merge_playlists',
+        'remove_from_playlist',
+        'reorder_playlist',
+      ]);
+      if (allowed.has(action)) {
+        collectedActions.push({
+          type: action,
+          ...(typeof args.playlistName === 'string' && args.playlistName.trim()
+            ? { playlistName: args.playlistName.trim() }
+            : {}),
+          ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
+          ...(typeof args.description === 'string' && args.description.trim()
+            ? { description: args.description.trim() }
+            : {}),
+          ...(Array.isArray(args.songs) ? { songs: args.songs.map(String) } : {}),
+          ...(Array.isArray(args.sourcePlaylists) ? { sourcePlaylists: args.sourcePlaylists.map(String) } : {}),
+          ...(typeof args.deleteSources === 'boolean' ? { deleteSources: args.deleteSources } : {}),
+          ...(typeof args.reorderMode === 'string' ? { reorderMode: args.reorderMode } : {}),
+          ...(typeof args.query === 'string' && args.query.trim() ? { query: args.query.trim() } : {}),
+          ...(typeof args.fromPosition === 'number' ? { fromPosition: args.fromPosition } : {}),
+          ...(typeof args.toPosition === 'number' ? { toPosition: args.toPosition } : {}),
+          ...(typeof args.moveBy === 'number' ? { moveBy: args.moveBy } : {}),
+        });
+      }
+      break;
+    }
+
+    case 'create_chat_group':
+      collectedActions.push({
+        type: 'create_group',
+        title: typeof args.name === 'string' ? args.name.trim() : 'New Group',
+        ...(typeof args.description === 'string' ? { description: args.description.trim() } : {}),
+        ...(Array.isArray(args.usernames) ? { usernames: args.usernames.map(String) } : {}),
+      });
+      break;
+
+    case 'add_group_member':
+      collectedActions.push({
+        type: 'add_group_member',
+        ...(typeof args.groupName === 'string' && args.groupName.trim()
+          ? { groupName: args.groupName.trim() }
+          : {}),
+        username: typeof args.username === 'string' ? args.username.trim() : '',
+      });
+      break;
+
+    case 'switch_group':
+      if (typeof args.groupName === 'string' && args.groupName.trim()) {
+        collectedActions.push({ type: 'switch_group', groupName: args.groupName.trim() });
+      }
+      break;
+
+    case 'send_group_message':
+      collectedActions.push({
+        type: 'send_group_message',
+        ...(typeof args.groupName === 'string' && args.groupName.trim()
+          ? { groupName: args.groupName.trim() }
+          : {}),
+        ...(typeof args.message === 'string' ? { message: args.message.trim() } : {}),
+        ...(typeof args.shareCurrentTrack === 'boolean' ? { shareCurrentTrack: args.shareCurrentTrack } : {}),
+        ...(typeof args.query === 'string' && args.query.trim() ? { query: args.query.trim() } : {}),
+      });
+      break;
+
+    case 'join_group_room':
+      collectedActions.push({
+        type: 'join_group_room',
+        ...(typeof args.groupName === 'string' && args.groupName.trim()
+          ? { groupName: args.groupName.trim() }
+          : {}),
+        roomSlot: Number(args.roomSlot) === 2 ? 2 : 1,
+      });
+      break;
+
+    case 'create_live_room':
+      collectedActions.push({
+        type: 'create_live_room',
+        title: typeof args.title === 'string' && args.title.trim() ? args.title.trim() : 'Community Radio',
+        ...(typeof args.description === 'string' ? { description: args.description.trim() } : {}),
+        ...(typeof args.query === 'string' && args.query.trim() ? { query: args.query.trim() } : {}),
+      });
+      break;
+
+    case 'join_live_room':
+      collectedActions.push({
+        type: 'join_live_room',
+        ...(typeof args.roomTitle === 'string' && args.roomTitle.trim()
+          ? { roomTitle: args.roomTitle.trim() }
+          : {}),
+      });
+      break;
+
+    case 'queue_songs_in_room':
+      collectedActions.push({
+        type: 'add_to_room_queue',
+        songs: Array.isArray(args.songs) ? args.songs.map(String).filter(Boolean) : [],
+        roomTarget:
+          args.roomTarget === 'group_room' || args.roomTarget === 'live_room'
+            ? args.roomTarget
+            : 'active',
+        ...(typeof args.groupName === 'string' && args.groupName.trim()
+          ? { groupName: args.groupName.trim() }
+          : {}),
+        ...(Number(args.roomSlot) === 1 || Number(args.roomSlot) === 2
+          ? { roomSlot: Number(args.roomSlot) as 1 | 2 }
+          : {}),
+        ...(typeof args.roomTitle === 'string' && args.roomTitle.trim()
+          ? { roomTitle: args.roomTitle.trim() }
+          : {}),
+        playNow: Boolean(args.playNow),
+      });
+      break;
+
+    case 'control_room':
+      collectedActions.push({
+        type: 'control_room_playback',
+        command: typeof args.command === 'string' ? args.command : 'play',
+        roomTarget:
+          args.roomTarget === 'group_room' || args.roomTarget === 'live_room'
+            ? args.roomTarget
+            : 'active',
+        ...(typeof args.groupName === 'string' && args.groupName.trim()
+          ? { groupName: args.groupName.trim() }
+          : {}),
+        ...(Number(args.roomSlot) === 1 || Number(args.roomSlot) === 2
+          ? { roomSlot: Number(args.roomSlot) as 1 | 2 }
+          : {}),
+        ...(typeof args.roomTitle === 'string' && args.roomTitle.trim()
+          ? { roomTitle: args.roomTitle.trim() }
+          : {}),
+      });
+      break;
+
+    case 'send_live_room_message':
+      collectedActions.push({
+        type: 'send_live_room_message',
+        ...(typeof args.roomTitle === 'string' && args.roomTitle.trim()
+          ? { roomTitle: args.roomTitle.trim() }
+          : {}),
+        ...(typeof args.message === 'string' ? { message: args.message.trim() } : {}),
+        ...(typeof args.shareCurrentTrack === 'boolean' ? { shareCurrentTrack: args.shareCurrentTrack } : {}),
+        ...(typeof args.query === 'string' && args.query.trim() ? { query: args.query.trim() } : {}),
+      });
+      break;
+
+    case 'navigate_to':
+      if (typeof args.screen === 'string') {
+        collectedActions.push({ type: 'navigate', screen: args.screen });
+      }
+      break;
+
+    case 'suggest_playlist_draft':
+      state.playlistDraft = {
+        title: String(args.title ?? 'Justice Mix'),
+        description: String(args.description ?? 'Curated listening session'),
+        targetEnergy: String(args.targetEnergy ?? 'Balanced'),
+        recommendedTrackCount: Math.max(3, Math.min(40, Number(args.recommendedTrackCount ?? 10) || 10)),
+      };
+      break;
+
+    default:
+      break;
+  }
+}
+
+function summarizeQueuedActionsFallback(actions: Array<Record<string, unknown>>): string {
+  if (actions.length === 0) return 'Done.';
+  const first = actions[0];
+  switch (first.type) {
+    case 'search_and_play':
+      return `Playing "${String(first.query ?? 'song')}".`;
+    case 'play_playlist':
+      return first.playlistName ? `Playing playlist "${String(first.playlistName)}".` : 'Playing your playlist.';
+    case 'create_group':
+      return `Creating chat group "${String(first.title ?? 'New Group')}".`;
+    case 'add_group_member':
+      return `Adding @${String(first.username ?? '').replace(/^@+/, '')} to the group.`;
+    case 'join_group_room':
+      return `Joining Music Room ${String(first.roomSlot ?? 1)}.`;
+    case 'create_live_room':
+      return `Starting public Live Room "${String(first.title ?? 'Live Room')}".`;
+    case 'join_live_room':
+      return `Tuning into Live Room.`;
+    case 'add_to_room_queue': {
+      const count = Array.isArray(first.songs) ? first.songs.length : 1;
+      return `Queueing ${count} ${count === 1 ? 'song' : 'songs'} into the room.`;
+    }
+    case 'send_group_message':
+      return `Posting to group chat.`;
+    case 'send_live_room_message':
+      return `Posting to Live Room chat.`;
+    default:
+      return 'Running that right now.';
+  }
 }
 
 aiRouter.post('/ai/assistant', async (req, res) => {
@@ -214,46 +751,22 @@ aiRouter.post('/ai/assistant', async (req, res) => {
   const ctx = body.playerContext ?? { isPlaying: false, currentTitle: null, isDemoSynth: false };
 
   const systemInstruction = [
-    'You are Gemini, the interactive in-app music assistant & controller inside Justice, a social music streaming app.',
-    'You CAN execute real app actions immediately by returning items in the `actions` array. The Justice client runs them right after your reply and displays exact real results.',
-    'Available actions:',
-    '- search_and_play { query, provider? }: searches the live music catalogue and starts playing the best match.',
-    '- search_only { query, provider? }: opens Search and runs the query without auto-playing.',
-    '- add_to_queue { query, provider? }: searches and appends the top matching song to the queue.',
-    '- clear_queue {}: clears upcoming tracks from the queue.',
-    '- control_playback { command: play|pause|next|previous|toggle_shuffle|mute|unmute|set_volume, value?: 0..100 }.',
-    '- check_liked { query }: navigates to Library and checks whether the song is in Liked Songs.',
-    '- remove_liked { query }: navigates to Library, checks whether the song is in Liked Songs, and removes it if present.',
-    '- like_current_track {}: toggles like on the currently playing song.',
-    '- send_group_message { groupName?, message, shareCurrentTrack? }: opens Social & Groups, selects the matching group (or active/first group if groupName omitted), and posts the real message.',
-    '- navigate { screen: home|search|discover|library|social|profile }.',
-    '- create_playlist { title, description, songs? }: creates a new playlist AND searches/picks/adds every song listed in `songs`.',
-    '- add_to_playlist { playlistName?, songs }: finds an existing playlist by title (or most recent) AND searches/picks/adds every song listed in `songs`.',
-    '- play_playlist { playlistName? }: plays a playlist saved inside the user\'s Library / device. Omit `playlistName` if the user says "play my playlist" or "play the playlist" without naming one.',
-    '- open_playlist { playlistName? }: opens Library and expands the specified saved playlist so the user can view/manage its songs.',
-    '- rename_playlist { playlistName, title, description? }: renames saved playlist `playlistName` to the NEW name `title`.',
-    '- delete_playlist { playlistName }: permanently deletes a saved playlist from Library.',
-    '- merge_playlists { sourcePlaylists, title, deleteSources? }: combines two or more saved playlists into one playlist named `title`. Set `deleteSources: true` only if the user asks to remove/delete the old playlists.',
-    '- remove_from_playlist { playlistName?, songs }: removes specified song title(s) or position(s) (e.g. "1", "last") from a saved playlist.',
-    '- reorder_playlist { playlistName?, reorderMode, query?, fromPosition?, toPosition?, moveBy? }: reorders songs INSIDE a saved playlist. Modes: `move` (uses `query` or 1-based `fromPosition` [-1 = last], plus `toPosition` [1 = top, -1 = bottom] or relative `moveBy` [-1 = up, +1 = down]), `swap` (swaps 1-based `fromPosition` and `toPosition`, or `query` with `toPosition`), `move_first_to_last`, `move_last_to_first`, `shuffle` (shuffles song order inside the playlist), `reverse`.',
-    'Rules:',
-    '- Whenever the user asks to DO something (search and play, pause, skip, volume, clear queue, check/remove liked song, send chat message, create/add/open/rename/delete/merge/remove/reorder/shuffle a playlist, play a saved playlist, open a screen), ALWAYS emit the corresponding action(s) in `actions` — never just tell the user to click manually!',
-    '- CRITICAL: When the user says "play the playlist", "play my playlist", "play a playlist", or names a playlist in `playlistNames`, ALWAYS emit `play_playlist` — NEVER emit `search_and_play` or `search_only` for saved playlists!',
-    '- CRITICAL: When the user says "put the first song at the bottom", emit `reorder_playlist { reorderMode: "move_first_to_last" }`. When they say "put the second song on top", emit `reorder_playlist { reorderMode: "move", fromPosition: 2, toPosition: 1 }`. When they say "move <song> to the first/4th position", emit `reorder_playlist { playlistName, reorderMode: "move", query: "<song>", toPosition: 1 }` (or `toPosition: 4`). Always use 1-based `toPosition` (1 = top/first, 4 = fourth place shifting others below, -1 = bottom). When they say "move song 1 to second place", emit `move` with `fromPosition: 1, toPosition: 2`. When they say "swap first and second", emit `swap` with `fromPosition: 1, toPosition: 2`. When they say "move <song> up/down", emit `move` with `query: "<song>", moveBy: -1` (up) or `+1` (down). When they say "shuffle songs in my playlist", emit `reorder_playlist { reorderMode: "shuffle" }` (NOT `toggle_shuffle` unless they mean global player shuffle!).',
-    '- CRITICAL: When the user says "add <song> and put it at position N", emit `add_to_playlist { playlistName, songs: ["<song>"] }` followed by `reorder_playlist { playlistName, reorderMode: "move", query: "<song>", toPosition: N }`.',
-    '- CRITICAL: If the user says "merge A and B into C and add song X", emit `merge_playlists { sourcePlaylists: ["A", "B"], title: "C", deleteSources: false }` followed by `add_to_playlist { playlistName: "C", songs: ["X"] }` (the app will ask the user whether to delete A and B after merging).',
-    '- CRITICAL: If the user asks for multiple playlist edits in one sentence (e.g. "move the first song to the bottom and second song to top"), emit each step in order in `actions`.',
-    '- CRITICAL: If the user says "rename X to Y", emit `rename_playlist { playlistName: "X", title: "Y" }`. If the user says "merge A and B into C", emit `merge_playlists { sourcePlaylists: ["A", "B"], title: "C" }`.',
-    '- CRITICAL: If the user says "make a playlist named X and add song A, song B, song C", emit `create_playlist` with `title: "X"`, `description`, AND `songs: ["song A", "song B", "song C"]` so every requested song is searched and inserted!',
-    '- Multiple actions can be chained in order when the user asks for several steps.',
-    '- If the user only asks for recommendations or conversation without asking you to execute an action, return `actions: []`.',
-    '- Be honest: say you are running the requested action rather than inventing fake song URLs or claiming unverified outcomes.',
+    'You are the interactive music & social controller inside Justice.',
+    'You control the app directly via function tool calls. Whenever the user asks to perform ANY action (play, queue, search, control playback, edit playlists, create/switch chat groups, add @username members, join private Group Music Room 1 or 2, start or join Public Live Rooms, add songs to room queues, or chat in groups/live rooms), ALWAYS invoke the appropriate function tool(s) instead of telling the user to do it manually.',
+    'Critical Rules:',
+    '- Saved playlists: If user says "play my playlist", "play the playlist", or names a playlist in `playlistNames`, call `manage_playlist` with `action: "play_playlist"` (NEVER `play_song`).',
+    '- Playlist ordering: Handle "put first song at bottom" (`move_first_to_last`), "move X to position N" (`reorderMode: "move"`), "swap X and Y" (`reorderMode: "swap"`), "shuffle playlist" (`reorderMode: "shuffle"`).',
+    '- Social chat groups: Each group has 2 private music rooms (`roomSlot: 1` or `2`). Use `create_chat_group`, `add_group_member`, `switch_group`, `send_group_message`, and `join_group_room` cleanly.',
+    '- Sending a song in group chat or live room chat: pass `query` (e.g. "Kesariya") or `shareCurrentTrack: true` so Justice attaches a playable track card.',
+    '- Public Live Rooms (`liveRoomNames`): Open worldwide music rooms with synced playback, collaborative queue, and chat. Use `create_live_room`, `join_live_room`, `queue_songs_in_room`, `control_room`, and `send_live_room_message`.',
+    '- Queue routing: If the user specifies a room ("in room 1", "in live room") OR `activeRoomSummary` is non-null and they say "add X to queue" / "queue X" / "skip song in the room", use `queue_songs_in_room` / `control_room`. Otherwise use `queue_songs` / `control_playback` for personal playback.',
+    '- Discovery vs Action: Use `search_catalogue` ONLY when you need to inspect real available songs before recommending/replying; otherwise call action tools directly in parallel or sequence.',
+    '- Keep spoken/written replies concise, plain prose, zero markdown tables or emojis.',
     `- Connected music provider(s): ${providerSummary}.`,
     `- Live Justice state: ${JSON.stringify(ctx)}.`,
     ...(typeof body.tasteSummary === 'string' && body.tasteSummary.trim()
       ? [`- Listener taste profile (higher = listened more): ${body.tasteSummary.trim().slice(0, 300)}.`]
       : []),
-    '- Keep replies warm, crisp, and plain prose (no markdown clutter).',
   ].join('\n');
 
   const safeHistory = Array.isArray(body.history)
@@ -264,55 +777,92 @@ aiRouter.post('/ai/assistant', async (req, res) => {
         .join('\n')
     : '';
 
-  const prompt = safeHistory ? `Recent context:\n${safeHistory}\n\nLatest user request:\n${message}` : message;
+  const initialPrompt = safeHistory ? `Recent context:\n${safeHistory}\n\nLatest user request:\n${message}` : message;
 
   try {
     const ai = getGeminiClient();
-    const interaction = await ai.interactions.create({
+    const collectedActions: Array<Record<string, unknown>> = [];
+    const draftState: { playlistDraft?: Record<string, unknown>; searchQueries: string[] } = {
+      searchQueries: [],
+    };
+
+    let interaction = await ai.interactions.create({
       model: 'gemini-3.5-flash-lite',
-      input: prompt,
+      input: initialPrompt,
       system_instruction: systemInstruction,
+      tools: ASSISTANT_TOOLS,
       generation_config: {
         thinking_level: 'minimal',
       },
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: ASSISTANT_SCHEMA,
-      },
     });
 
-    const raw = interaction.output_text?.trim();
-    if (!raw) {
-      res.status(502).json({ error: 'Gemini returned an empty response.' });
-      return;
+    // Run up to 3 tool hops whenever the model invokes server-side search_catalogue
+    for (let hop = 0; hop < 3; hop += 1) {
+      const calls = (interaction.steps ?? []).filter(
+        (step): step is Extract<typeof step, { type: 'function_call' }> => step.type === 'function_call'
+      );
+      if (calls.length === 0) break;
+
+      let invokedServerSearch = false;
+      const resultSteps = await Promise.all(
+        calls.map(async (call) => {
+          const args = (call.arguments ?? {}) as Record<string, unknown>;
+          if (call.name === 'search_catalogue') {
+            invokedServerSearch = true;
+            const searchRes = await runServerCatalogueSearch(
+              String(args.query ?? ''),
+              typeof args.provider === 'string' ? args.provider : 'all',
+              typeof args.limit === 'number' ? args.limit : 6
+            );
+            return {
+              type: 'function_result' as const,
+              call_id: call.id,
+              name: call.name,
+              result: JSON.stringify(searchRes),
+            };
+          }
+
+          mapToolCallToClientActions(call.name, args, collectedActions, draftState);
+          return {
+            type: 'function_result' as const,
+            call_id: call.id,
+            name: call.name,
+            result: JSON.stringify({ status: 'queued_for_client', tool: call.name }),
+          };
+        })
+      );
+
+      // Skip extra continuation round-trip when no server lookup needs interpreting (keeps voice latency instant)
+      if (!invokedServerSearch) {
+        break;
+      }
+
+      interaction = await ai.interactions.create({
+        model: 'gemini-3.5-flash-lite',
+        previous_interaction_id: interaction.id,
+        input: resultSteps,
+        system_instruction: systemInstruction,
+        tools: ASSISTANT_TOOLS,
+        generation_config: {
+          thinking_level: 'minimal',
+        },
+      });
     }
 
-    const parsed = JSON.parse(raw);
-    const normalizedActions = Array.isArray(parsed.actions)
-      ? parsed.actions.slice(0, 8).map((act: Record<string, unknown>) => {
-          const next = { ...act };
-          if (typeof next.title === 'string' && !next.title.trim()) {
-            delete next.title;
-          }
-          if (typeof next.query === 'string' && !next.query.trim()) {
-            delete next.query;
-          }
-          if (next.type !== 'reorder_playlist') {
-            delete next.reorderMode;
-            delete next.fromPosition;
-            delete next.toPosition;
-            delete next.moveBy;
-          } else if (next.moveBy === 0 && typeof next.toPosition === 'number') {
-            delete next.moveBy;
-          }
-          return next;
-        })
-      : [];
+    const reply =
+      interaction.output_text?.trim() || summarizeQueuedActionsFallback(collectedActions);
+
     res.json({
-      ...parsed,
-      actions: normalizedActions,
+      reply,
+      moods: [],
+      genres: [],
+      searchQueries: Array.from(new Set(draftState.searchQueries)).slice(0, 4),
+      actions: collectedActions.slice(0, 10),
+      ...(draftState.playlistDraft ? { playlistDraft: draftState.playlistDraft } : {}),
+      toolStatus:
+        collectedActions.length > 0
+          ? `Executing ${collectedActions.length} action${collectedActions.length === 1 ? '' : 's'}.`
+          : 'Ready.',
       providerConnected: activeProviders.length > 0,
     });
   } catch (err) {
@@ -441,4 +991,3 @@ aiRouter.post('/ai/pick-track', async (req, res) => {
     res.json({ chosenIndex: 0, reason: 'Best available match.' });
   }
 });
-

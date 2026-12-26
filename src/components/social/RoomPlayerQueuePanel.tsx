@@ -1,0 +1,514 @@
+import {
+  ArrowDown,
+  ArrowUp,
+  Headphones,
+  ListMusic,
+  Loader2,
+  Music2,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Search,
+  SkipForward,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useState } from 'react';
+import { sharedTrackToTrack } from '../../context/ChatContext';
+import { usePlayer } from '../../context/PlayerContext';
+import { type RoomTarget, useRooms } from '../../context/RoomsContext';
+import { searchCatalogue } from '../../lib/api';
+import type { Track } from '../../types/music';
+import type { SharedTrackPayload } from '../../types/social';
+import { SafeImage } from '../SafeImage';
+
+interface RoomPlayerQueuePanelProps {
+  target: RoomTarget;
+  title: string;
+  subtitle?: string;
+  canRename?: boolean;
+  onRename?: (nextName: string) => Promise<void>;
+  canDelete?: boolean;
+  onDelete?: () => Promise<void>;
+  currentTrack: SharedTrackPayload | null;
+  isPlaying: boolean;
+  queue: SharedTrackPayload[];
+  isJoined: boolean;
+  canControl: boolean;
+  onJoinOrLeave: () => Promise<void> | void;
+  onBeforePlay?: () => Promise<void> | void;
+}
+
+export function RoomPlayerQueuePanel({
+  target,
+  title,
+  subtitle,
+  canRename,
+  onRename,
+  canDelete,
+  onDelete,
+  currentTrack,
+  isPlaying,
+  queue,
+  isJoined,
+  canControl,
+  onJoinOrLeave,
+  onBeforePlay,
+}: RoomPlayerQueuePanelProps) {
+  const { currentTrack: personalTrack } = usePlayer();
+  const {
+    playTrackInRoom,
+    enqueueTrackInRoom,
+    removeTrackFromRoomQueue,
+    moveRoomQueueItem,
+    clearRoomQueue,
+    toggleRoomPlayPause,
+    skipRoomNext,
+  } = useRooms();
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchResults, setSearchResults] = useState<Track[]>([]);
+  const [searchEmpty, setSearchEmpty] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(title);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q || searching) return;
+    setSearching(true);
+    setErrorText(null);
+    setSearchEmpty(false);
+    try {
+      const { status, data } = await searchCatalogue<Track>(q, 'tracks', 8, { provider: 'all' });
+      if (status >= 400) throw new Error(data.error || 'Search failed.');
+      const items = (data.items ?? []).filter(
+        (t) => t.providerId !== 'local' && !t.streamUrl?.startsWith('blob:') && !t.isDemoSynth
+      );
+      setSearchResults(items);
+      setSearchEmpty(items.length === 0);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Unable to search songs.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const handlePlayTrack = async (track: Track) => {
+    if (!canControl || busyAction) return;
+    setBusyAction(`play_${track.id}`);
+    setErrorText(null);
+    try {
+      if (!isJoined) {
+        await onJoinOrLeave();
+      }
+      await onBeforePlay?.();
+      await playTrackInRoom(target, track);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Could not start track.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleQueueTrack = async (track: Track) => {
+    if (!canControl || busyAction) return;
+    setBusyAction(`queue_${track.id}`);
+    setErrorText(null);
+    try {
+      await enqueueTrackInRoom(target, track);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Could not add song to queue.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSaveName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onRename || !nameDraft.trim()) {
+      setEditingName(false);
+      return;
+    }
+    try {
+      await onRename(nameDraft.trim());
+      setEditingName(false);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Could not rename room.');
+    }
+  };
+
+  const canSharePersonal = Boolean(
+    personalTrack &&
+      personalTrack.providerId !== 'local' &&
+      !personalTrack.streamUrl?.startsWith('blob:') &&
+      !personalTrack.isDemoSynth
+  );
+
+  return (
+    <div className="space-y-4">
+      {/* Top Synced Song Bar */}
+      <div className="rounded-2xl border border-white/[0.08] bg-[#09090C] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+          <div className="min-w-0 flex-1">
+            {editingName ? (
+              <form onSubmit={handleSaveName} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  maxLength={60}
+                  autoFocus
+                  className="h-9 w-full max-w-xs rounded-lg border border-[#E34855]/50 bg-[#121217] px-2.5 text-sm font-semibold text-[#F4F1F2] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="h-9 rounded-lg bg-[#E34855] px-3 text-xs font-semibold text-[#09090C]"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingName(false)}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] text-[#A1A1AA] hover:text-[#F4F1F2]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </form>
+            ) : (
+              <div className="flex items-center gap-2">
+                <span
+                  className={`inline-flex h-2.5 w-2.5 shrink-0 rounded-full ${
+                    isPlaying
+                      ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.65)]'
+                      : 'bg-[#71717A]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <h3 className="truncate font-display text-base font-bold text-[#F4F1F2]">{title}</h3>
+                {canRename && onRename && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNameDraft(title);
+                      setEditingName(true);
+                    }}
+                    aria-label="Rename room"
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-[#71717A] hover:bg-[#19191F] hover:text-[#F4F1F2]"
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </button>
+                )}
+                {isPlaying && (
+                  <span className="rounded-md border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                    LIVE
+                  </span>
+                )}
+              </div>
+            )}
+            {subtitle && <p className="mt-0.5 truncate text-xs text-[#A1A1AA]">{subtitle}</p>}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onJoinOrLeave()}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                isJoined
+                  ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                  : 'bg-[#E34855] text-[#09090C] hover:bg-[#E34855]/90'
+              }`}
+            >
+              <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+              {isJoined ? 'Synced · Leave' : 'Listen Live'}
+            </button>
+
+            {canDelete && onDelete && (
+              !confirmDelete ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  aria-label="Delete live room"
+                  title="End & delete room"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] text-[#A1A1AA] hover:border-[#E34855]/45 hover:bg-[#761B2B]/25 hover:text-[#F4F1F2]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    onDelete();
+                  }}
+                  className="min-h-[36px] rounded-xl bg-[#E34855] px-3 py-1.5 text-xs font-semibold text-[#09090C]"
+                >
+                  End Room
+                </button>
+              )
+            )}
+          </div>
+        </div>
+
+        {/* Currently Playing Row */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            {currentTrack?.artworkUrl ? (
+              <SafeImage
+                src={currentTrack.artworkUrl}
+                alt={currentTrack.title}
+                className="h-12 w-12 shrink-0 rounded-xl border border-white/[0.08]"
+              />
+            ) : (
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#19191F] text-[#E34855]">
+                <Music2 className="h-5 w-5" />
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-[#F4F1F2]">
+                {currentTrack ? currentTrack.title : 'Nothing playing right now'}
+              </p>
+              <p className="truncate text-xs text-[#A1A1AA]">
+                {currentTrack
+                  ? `${currentTrack.artist} · ${currentTrack.providerId}`
+                  : canControl
+                  ? 'Search below or ask Justice AI to drop the first track'
+                  : 'Waiting for listeners to queue a song'}
+              </p>
+            </div>
+          </div>
+
+          {canControl && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!isJoined) await onJoinOrLeave();
+                  await onBeforePlay?.();
+                  await toggleRoomPlayPause(target);
+                }}
+                disabled={!currentTrack && queue.length === 0}
+                aria-label={isPlaying ? 'Pause room' : 'Play room'}
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-40"
+              >
+                {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => skipRoomNext(target)}
+                disabled={queue.length === 0 && !currentTrack}
+                aria-label="Skip to next song in room"
+                title="Next in room queue"
+                className="flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] px-3 text-xs font-medium text-[#F4F1F2] hover:border-[#E34855]/45 disabled:opacity-40"
+              >
+                <SkipForward className="h-3.5 w-3.5 text-[#E34855]" />
+                <span className="hidden sm:inline">Next</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {errorText && (
+        <p role="alert" className="text-xs text-[#E34855]">
+          {errorText}
+        </p>
+      )}
+
+      {/* Search & Add Song to Room Queue */}
+      {canControl && (
+        <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#121217] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#F4F1F2]">Add any song to this room</span>
+            {canSharePersonal && personalTrack && (
+              <button
+                type="button"
+                onClick={() => handleQueueTrack(personalTrack)}
+                disabled={Boolean(busyAction)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-2.5 py-1.5 text-[11px] font-medium text-[#F4F1F2] hover:border-[#E34855]/45"
+              >
+                <Plus className="h-3 w-3 text-[#E34855]" />
+                Queue &ldquo;{personalTrack.title.slice(0, 26)}&rdquo;
+              </button>
+            )}
+          </div>
+
+          <form onSubmit={handleSearch} className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search song or artist to play or queue…"
+                className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] pl-9 pr-3 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={searching || !searchQuery.trim()}
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E34855] px-4 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50"
+            >
+              {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Find'}
+            </button>
+          </form>
+
+          {searchEmpty && (
+            <p className="text-xs text-[#A1A1AA]">No streamable results matched that search.</p>
+          )}
+
+          {searchResults.length > 0 && (
+            <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-medium text-[#A1A1AA]">Search Results</span>
+                <button
+                  type="button"
+                  onClick={() => setSearchResults([])}
+                  className="text-[11px] text-[#71717A] hover:text-[#F4F1F2]"
+                >
+                  Clear
+                </button>
+              </div>
+              {searchResults.map((tr) => (
+                <div
+                  key={tr.id}
+                  className="flex items-center gap-2.5 rounded-xl border border-white/[0.06] bg-[#09090C] p-2"
+                >
+                  {tr.artworkUrl ? (
+                    <SafeImage src={tr.artworkUrl} alt={tr.title} className="h-9 w-9 shrink-0 rounded-lg" />
+                  ) : (
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#19191F] text-[#E34855]">
+                      <Music2 className="h-4 w-4" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-[#F4F1F2]">{tr.title}</p>
+                    <p className="truncate text-[11px] text-[#A1A1AA]">
+                      {tr.artist} · {tr.providerId}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handlePlayTrack(tr)}
+                      disabled={Boolean(busyAction)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#19191F] px-2.5 text-[11px] font-medium text-[#F4F1F2] hover:border-[#E34855]/50"
+                    >
+                      <Play className="h-3 w-3 text-[#E34855]" />
+                      Play
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleQueueTrack(tr)}
+                      disabled={Boolean(busyAction)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#E34855] px-2.5 text-[11px] font-semibold text-[#09090C] hover:bg-[#E34855]/90"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Queue
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Room Queue List */}
+      <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-4">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ListMusic className="h-4 w-4 text-[#E34855]" aria-hidden="true" />
+            <h4 className="text-xs font-semibold text-[#F4F1F2]">
+              Room Queue ({queue.length})
+            </h4>
+          </div>
+          {canControl && queue.length > 0 && (
+            <button
+              type="button"
+              onClick={() => clearRoomQueue(target)}
+              className="text-[11px] font-medium text-[#A1A1AA] hover:text-[#E34855]"
+            >
+              Clear queue
+            </button>
+          )}
+        </div>
+
+        {queue.length === 0 ? (
+          <p className="py-3 text-xs text-[#A1A1AA]">
+            Queue is empty. Search above or ask the AI assistant to add tracks here.
+          </p>
+        ) : (
+          <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
+            {queue.map((item, idx) => (
+              <div
+                key={`${item.id}_${idx}`}
+                className="flex items-center gap-2.5 rounded-xl border border-white/[0.06] bg-[#09090C] px-2.5 py-2"
+              >
+                <span className="w-5 text-center font-mono text-[11px] text-[#71717A] tabular-nums">
+                  {idx + 1}
+                </span>
+                {item.artworkUrl ? (
+                  <SafeImage src={item.artworkUrl} alt={item.title} className="h-8 w-8 shrink-0 rounded-md" />
+                ) : (
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#19191F] text-[#E34855]">
+                    <Music2 className="h-3.5 w-3.5" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-medium text-[#F4F1F2]">{item.title}</p>
+                  <p className="truncate text-[11px] text-[#A1A1AA]">{item.artist}</p>
+                </div>
+
+                {canControl && (
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handlePlayTrack(sharedTrackToTrack(item))}
+                      aria-label={`Play ${item.title} now`}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#E34855] hover:bg-[#19191F]"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveRoomQueueItem(target, idx, idx - 1)}
+                      disabled={idx === 0}
+                      aria-label="Move up"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] disabled:opacity-30"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveRoomQueueItem(target, idx, idx + 1)}
+                      disabled={idx === queue.length - 1}
+                      aria-label="Move down"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] disabled:opacity-30"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeTrackFromRoomQueue(target, idx)}
+                      aria-label="Remove from queue"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#E34855]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
