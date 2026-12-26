@@ -35,7 +35,13 @@ import {
   type AssistantPlaylistRef,
 } from '../lib/assistantActions';
 import { formatTasteSummaryForAI, getTopTasteCategories } from '../lib/tasteProfile';
-import { isSpeechSynthesisSupported, speakReply, stopSpeaking } from '../lib/voiceAssistant';
+import {
+  isMobileDevice,
+  isSpeechSynthesisSupported,
+  speakPhraseWait,
+  speakReply,
+  stopSpeaking,
+} from '../lib/voiceAssistant';
 import type { AssistantActionResult } from '../types/assistant';
 import { RobotMascot } from './RobotMascot';
 
@@ -203,8 +209,10 @@ export function FloatingAIChat({
   onToggleRef.current = onToggle;
   isOpenRef.current = isOpen;
 
-  const notifyVoiceDoneRef = useRef<() => void>(() => undefined);
-  const setSpeakingStateRef = useRef<(s: boolean) => void>(() => undefined);
+  const notifyVoiceDoneRef = useRef<(options?: { keepMicOff?: boolean }) => void>(() => undefined);
+  const setSpeakingStateRef = useRef<
+    (s: boolean, options?: { keepMicOff?: boolean }) => void
+  >(() => undefined);
   const setThinkingRef = useRef<() => void>(() => undefined);
   const setSearchingRef = useRef<() => void>(() => undefined);
   const startFollowUpRef = useRef<
@@ -238,6 +246,19 @@ export function FloatingAIChat({
       setPendingPlaylistChoice(null);
       stopSpeaking();
 
+      const mobile = isMobileDevice();
+      const willAttemptPlay = chosen.trackIds.length > 0;
+      if (willAttemptPlay) {
+        flashRobotStatus('Playing the song…', 3500);
+        if (voiceReplyRef.current && isSpeechSynthesisSupported()) {
+          setSpeakingStateRef.current(true);
+          await speakPhraseWait('Playing the song', {
+            maxWaitMs: 1400,
+            onStart: () => setSpeakingStateRef.current(true),
+          });
+        }
+      }
+
       const outcome = await playSavedPlaylist(chosen, executorDepsRef.current);
       const text =
         reason === 'random'
@@ -260,7 +281,10 @@ export function FloatingAIChat({
         },
       ]);
       flashRobotStatus(outcome.message, 4500);
-      if (voiceReplyRef.current && isSpeechSynthesisSupported()) {
+      if (outcome.played) {
+        // Never re-open the mic right as playback starts on mobile or read the full song title over music
+        notifyVoiceDoneRef.current({ keepMicOff: mobile });
+      } else if (voiceReplyRef.current && isSpeechSynthesisSupported()) {
         setSpeakingStateRef.current(true);
         speakReply(
           outcome.message,
@@ -532,9 +556,38 @@ export function FloatingAIChat({
       ]);
       setLoading(false);
 
-      const willPlayTrack = Boolean(
-        response.actions?.some((a) => a.type === 'search_and_play' || a.type === 'play_playlist')
+      const willSearchAndPlay = Boolean(
+        response.actions?.some((a) => a.type === 'search_and_play')
       );
+      const playPlaylistAction = response.actions?.find((a) => a.type === 'play_playlist');
+      const willPlayPlaylist = Boolean(playPlaylistAction);
+      const savedPlaylists = executorDepsRef.current.playlists ?? [];
+      const matchingNamedPlaylists = playPlaylistAction?.playlistName
+        ? savedPlaylists.filter((p) =>
+            p.title.toLowerCase().includes(playPlaylistAction.playlistName!.trim().toLowerCase())
+          )
+        : [];
+      const willLikelyPlayPlaylistNow = Boolean(
+        playPlaylistAction &&
+          (savedPlaylists.length === 1 || matchingNamedPlaylists.length === 1) &&
+          (savedPlaylists.length === 1 ? savedPlaylists[0].trackIds.length > 0 : matchingNamedPlaylists[0].trackIds.length > 0)
+      );
+      const willPlayTrack = willSearchAndPlay || willPlayPlaylist;
+      const shouldAnnounceBeforePlay = willSearchAndPlay || willLikelyPlayPlaylistNow;
+      const mobile = isMobileDevice();
+
+      let announcedPlaying = false;
+      if (shouldAnnounceBeforePlay) {
+        flashRobotStatus('Playing the song…', 3500);
+        if (voiceReplyRef.current && isSpeechSynthesisSupported()) {
+          announcedPlaying = true;
+          setSpeakingStateRef.current(true);
+          await speakPhraseWait('Playing the song', {
+            maxWaitMs: 1400,
+            onStart: () => setSpeakingStateRef.current(true),
+          });
+        }
+      }
 
       let askedPlaylistChoice = false;
       let askedMergeDelete = false;
@@ -576,13 +629,35 @@ export function FloatingAIChat({
         flashRobotStatus(narration, 5500);
       }
 
+      const didStartPlayback = actionResults.some(
+        (r) =>
+          (r.type === 'search_and_play' || r.type === 'play_playlist') && r.status === 'success'
+      );
+
+      if (didStartPlayback) {
+        // Never re-open the mic right as music starts on mobile, and don't read the full song title aloud
+        if (!announcedPlaying && voiceReplyRef.current && isSpeechSynthesisSupported() && !mobile) {
+          setSpeakingStateRef.current(true);
+          speakReply(
+            'Playing the song',
+            () => setSpeakingStateRef.current(true),
+            () => setSpeakingStateRef.current(false)
+          );
+        } else {
+          notifyVoiceDoneRef.current({ keepMicOff: mobile });
+        }
+        return;
+      }
+
+      if (willPlayTrack && announcedPlaying && !actionResults.some((r) => r.status === 'error')) {
+        notifyVoiceDoneRef.current();
+        return;
+      }
+
       if (voiceReplyRef.current && isSpeechSynthesisSupported() && narration) {
-        const spokenText = willPlayTrack
-          ? narration.slice(0, 120)
-          : narration.slice(0, 260);
         setSpeakingStateRef.current(true);
         speakReply(
-          spokenText,
+          narration.slice(0, 260),
           () => setSpeakingStateRef.current(true),
           () => setSpeakingStateRef.current(false)
         );
@@ -629,6 +704,19 @@ export function FloatingAIChat({
   setThinkingRef.current = voice.setThinking;
   setSearchingRef.current = voice.setSearching;
   startFollowUpRef.current = voice.startFollowUpListening;
+
+  // On mobile phones, keep the background wake-word mic paused while music plays so the OS audio session doesn't stop playback
+  useEffect(() => {
+    if (!isMobileDevice()) return;
+    if (player.isPlaying) {
+      voice.suspendForPlayback();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      voice.resumeFromPlayback();
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [player.isPlaying, voice.suspendForPlayback, voice.resumeFromPlayback]);
 
   useEffect(() => {
     if (isOpen) {
@@ -732,6 +820,8 @@ export function FloatingAIChat({
                     ? 'Thinking…'
                     : voice.mode === 'armed'
                     ? `Say ${voice.wakeWords.slice(0, 2).map((w) => `"${w}"`).join(' / ')} anytime`
+                    : isMobileDevice() && voice.wakeWordEnabled && player.isPlaying && voice.mode === 'off'
+                    ? 'Mic paused while music plays'
                     : topTaste.length > 0
                     ? `Controls Justice · ${topTaste.map((t) => t.label).join(', ')}`
                     : 'Voice & text control for Justice'}

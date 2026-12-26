@@ -56,6 +56,7 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
   const activeEmptyTimeoutMsRef = useRef(EMPTY_LISTENING_TIMEOUT_MS);
   const onEmptyTimeoutRef = useRef<(() => void) | null>(null);
   const permissionDeniedRef = useRef(false);
+  const playbackSuspendedRef = useRef(false);
   const isUnmountedRef = useRef(false);
 
   const onWakeRef = useRef(onWakeDetected);
@@ -109,7 +110,7 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
     }
   }, []);
 
-  const returnToStandby = useCallback(() => {
+  const returnToStandby = useCallback((options?: { keepMicOff?: boolean }) => {
     clearTimers();
     commandTextRef.current = '';
     baseCommandRef.current = '';
@@ -119,13 +120,20 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
     activeEmptyTimeoutMsRef.current = EMPTY_LISTENING_TIMEOUT_MS;
     onEmptyTimeoutRef.current = null;
     setLiveTranscript('');
+    const shouldStayOff = Boolean(options?.keepMicOff) || playbackSuspendedRef.current;
+    if (shouldStayOff) {
+      clearRestartTimer();
+      stopRecognitionInstance();
+      setSyncedMode('off');
+      return;
+    }
     if (wakeEnabledRef.current && !permissionDeniedRef.current) {
       setSyncedMode('armed');
     } else {
       setSyncedMode('off');
       stopRecognitionInstance();
     }
-  }, [clearTimers, setSyncedMode, stopRecognitionInstance]);
+  }, [clearRestartTimer, clearTimers, setSyncedMode, stopRecognitionInstance]);
 
   const submitCommand = useCallback(
     (raw?: string) => {
@@ -338,10 +346,15 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
         }
 
         // If armed for wake words, restart background wake listening automatically!
-        if (modeRef.current === 'armed' && wakeEnabledRef.current) {
+        if (modeRef.current === 'armed' && wakeEnabledRef.current && !playbackSuspendedRef.current) {
           clearRestartTimer();
           restartTimerRef.current = window.setTimeout(() => {
-            if (modeRef.current === 'armed' && wakeEnabledRef.current && !permissionDeniedRef.current) {
+            if (
+              modeRef.current === 'armed' &&
+              wakeEnabledRef.current &&
+              !permissionDeniedRef.current &&
+              !playbackSuspendedRef.current
+            ) {
               startRecognitionLoop('armed');
             }
           }, 260);
@@ -370,7 +383,7 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
 
     if (wakeWordEnabled) {
       permissionDeniedRef.current = false;
-      if (modeRef.current === 'off') {
+      if (modeRef.current === 'off' && !playbackSuspendedRef.current) {
         setSyncedMode('armed');
         startRecognitionLoop('armed');
       }
@@ -428,9 +441,12 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
         // Ignore
       }
       if (next) {
-        setSyncedMode('armed');
-        startRecognitionLoop('armed');
+        if (!playbackSuspendedRef.current) {
+          setSyncedMode('armed');
+          startRecognitionLoop('armed');
+        }
       } else {
+        playbackSuspendedRef.current = false;
         clearTimers();
         clearRestartTimer();
         stopRecognitionInstance();
@@ -524,26 +540,50 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
     }
   }, [returnToStandby, startRecognitionLoop]);
 
-  const notifyProcessingDone = useCallback(() => {
-    if (modeRef.current === 'thinking' || modeRef.current === 'searching' || modeRef.current === 'speaking') {
-      returnToStandby();
-      if (wakeEnabledRef.current && !permissionDeniedRef.current) {
-        startRecognitionLoop('armed');
+  const notifyProcessingDone = useCallback(
+    (options?: { keepMicOff?: boolean }) => {
+      if (options?.keepMicOff) {
+        playbackSuspendedRef.current = true;
       }
-    }
-  }, [returnToStandby, startRecognitionLoop]);
+      if (modeRef.current === 'thinking' || modeRef.current === 'searching' || modeRef.current === 'speaking') {
+        const stayOff = Boolean(options?.keepMicOff) || playbackSuspendedRef.current;
+        returnToStandby({ keepMicOff: stayOff });
+        if (!stayOff && wakeEnabledRef.current && !permissionDeniedRef.current) {
+          startRecognitionLoop('armed');
+        }
+      }
+    },
+    [returnToStandby, startRecognitionLoop]
+  );
 
   const setSpeakingState = useCallback(
-    (speaking: boolean) => {
+    (speaking: boolean, options?: { keepMicOff?: boolean }) => {
       if (speaking) {
         stopRecognitionInstance();
         setSyncedMode('speaking');
       } else {
-        notifyProcessingDone();
+        notifyProcessingDone(options);
       }
     },
     [notifyProcessingDone, setSyncedMode, stopRecognitionInstance]
   );
+
+  const suspendForPlayback = useCallback(() => {
+    playbackSuspendedRef.current = true;
+    if (modeRef.current === 'armed') {
+      clearRestartTimer();
+      stopRecognitionInstance();
+      setSyncedMode('off');
+    }
+  }, [clearRestartTimer, setSyncedMode, stopRecognitionInstance]);
+
+  const resumeFromPlayback = useCallback(() => {
+    playbackSuspendedRef.current = false;
+    if (modeRef.current === 'off' && wakeEnabledRef.current && !permissionDeniedRef.current) {
+      setSyncedMode('armed');
+      startRecognitionLoop('armed');
+    }
+  }, [setSyncedMode, startRecognitionLoop]);
 
   return {
     supported,
@@ -570,5 +610,7 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
     },
     setSpeakingState,
     notifyProcessingDone,
+    suspendForPlayback,
+    resumeFromPlayback,
   };
 }

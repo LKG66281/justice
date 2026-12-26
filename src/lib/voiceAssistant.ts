@@ -130,6 +130,14 @@ export function isSpeechSynthesisSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
 
+export function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return (
+    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -351,4 +359,29 @@ export function speakReply(text: string, onStart?: () => void, onEnd?: () => voi
   } catch {
     onEnd?.();
   }
+}
+
+/**
+ * Speaks a short confirmation phrase and resolves when finished or after maxWaitMs,
+ * so mobile browsers never stall waiting for speechSynthesis onend events.
+ */
+export function speakPhraseWait(
+  text: string,
+  options?: { maxWaitMs?: number; onStart?: () => void }
+): Promise<void> {
+  if (!isSpeechSynthesisSupported()) {
+    return Promise.resolve();
+  }
+  const maxWaitMs = options?.maxWaitMs ?? 1500;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, maxWaitMs);
+    speakReply(text, options?.onStart, finish);
+  });
 }
