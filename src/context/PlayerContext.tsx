@@ -1,0 +1,1376 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { fetchTrackById } from '../lib/api';
+import { SonaAudioEngine } from '../lib/audioEngine';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { AUDIO_ENGINE_DEMO_TRACKS, EQ_PRESETS } from '../lib/mediaAssets';
+import {
+  applyTasteSignal,
+  createEmptyTasteProfile,
+  loadLocalTasteProfile,
+  normalizeTasteProfile,
+  saveLocalTasteProfile,
+  type TasteProfileData,
+} from '../lib/tasteProfile';
+import { YouTubePlayerController } from '../lib/youtubeController';
+import type { EqPresetId, EqSettings, Playlist, RepeatMode, Track } from '../types/music';
+import type { ListeningEvent } from '../types/recommendations';
+import { useAuth } from './AuthContext';
+
+export type AppScreen = 'home' | 'search' | 'discover' | 'assistant' | 'library' | 'social' | 'profile' | 'about';
+export type PlayerPanelTab = 'now' | 'queue' | 'audio';
+
+interface PlayerContextValue {
+  activeScreen: AppScreen;
+  setActiveScreen: (screen: AppScreen) => void;
+  searchSeedQuery: string;
+  setSearchSeedQuery: (q: string) => void;
+  focusedPlaylistId: string | null;
+  setFocusedPlaylistId: (id: string | null) => void;
+
+  // Player state
+  currentTrack: Track | null;
+  queue: Track[];
+  isPlaying: boolean;
+  isBuffering: boolean;
+  bufferedPercent: number;
+  positionSec: number;
+  durationSec: number;
+  volume: number;
+  isMuted: boolean;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  playbackRate: number;
+  eq: EqSettings;
+  sleepTimerSecLeft: number | null;
+  isFullPlayerOpen: boolean;
+  setFullPlayerOpen: (open: boolean) => void;
+  playerPanel: PlayerPanelTab;
+  setPlayerPanel: (panel: PlayerPanelTab) => void;
+  attachYouTubeIframe: (el: HTMLIFrameElement | null) => void;
+  playerError: string | null;
+  clearPlayerError: () => void;
+
+  // Library & synced state (Firestore when signed in, localStorage when guest)
+  isCloudSynced: boolean;
+  likedIds: string[];
+  playlists: Playlist[];
+  recentEvents: ListeningEvent[];
+  tasteProfile: TasteProfileData;
+  trackCache: Record<string, Track>;
+  rememberTrack: (track: Track) => void;
+
+  // Actions
+  playTrack: (track: Track, newQueue?: Track[]) => void;
+  closeEmbedTrack: () => void;
+  togglePlayPause: () => void;
+  nextTrack: () => void;
+  prevTrack: () => void;
+  seek: (sec: number) => void;
+  setVolume: (vol: number) => void;
+  toggleMute: () => void;
+  toggleShuffle: () => void;
+  cycleRepeat: () => void;
+  setPlaybackRate: (rate: number) => void;
+  setEqPreset: (preset: EqPresetId) => void;
+  updateEqBand: (band: 'bassDb' | 'midDb' | 'trebleDb', value: number) => void;
+  setSleepTimer: (minutes: number | null) => void;
+
+  addToQueue: (track: Track) => void;
+  removeFromQueue: (trackId: string) => void;
+  reorderQueue: (fromIndex: number, toIndex: number) => void;
+  clearQueue: () => void;
+  toggleLike: (track: Track) => void;
+  removeLikedById: (trackId: string) => void;
+  createPlaylist: (title: string, description: string, source?: Playlist['source']) => Playlist;
+  renamePlaylist: (playlistId: string, newTitle: string, newDescription?: string) => void;
+  deletePlaylist: (playlistId: string) => void;
+  addTrackToPlaylist: (playlistId: string, track: Track) => void;
+  removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
+  reorderPlaylistTracks: (playlistId: string, nextTrackIds: string[]) => void;
+  mergePlaylists: (sourceIds: string[], targetTitle: string, deleteSources?: boolean) => Playlist | null;
+  recordEvent: (
+    event: Omit<ListeningEvent, 'id' | 'userId' | 'timestamp'>,
+    tasteHint?: { title?: string; isLive?: boolean }
+  ) => void;
+  clearListeningEvents: () => void;
+  resetTasteProfile: () => void;
+  getFrequencyData: (target: Uint8Array<ArrayBuffer>) => boolean;
+
+  accentColor: string;
+  demoTracks: Track[];
+}
+
+const STORAGE_KEYS = {
+  liked: 'sona_local_liked_v1',
+  playlists: 'sona_local_playlists_v1',
+  events: 'sona_local_events_v1',
+  trackCache: 'sona_track_meta_cache_v1',
+};
+
+function readStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+const PlayerContext = createContext<PlayerContextValue | null>(null);
+
+export function PlayerProvider({ children }: { children: React.ReactNode }) {
+  const { user, authReady, eqPresetPref, updatePreferences } = useAuth();
+  const uid = user?.uid ?? null;
+  const isCloudSynced = Boolean(uid);
+
+  const [activeScreen, setActiveScreen] = useState<AppScreen>('home');
+  const [searchSeedQuery, setSearchSeedQuery] = useState('');
+  const [focusedPlaylistId, setFocusedPlaylistId] = useState<string | null>(null);
+
+  const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
+  const [queue, setQueue] = useState<Track[]>([]);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [bufferedPercent, setBufferedPercent] = useState(0);
+  const [positionSec, setPositionSec] = useState(0);
+  const [durationSec, setDurationSec] = useState(0);
+  const [volume, setVolumeState] = useState(0.72);
+  const [isMuted, setIsMuted] = useState(false);
+  const [shuffle, setShuffle] = useState(false);
+  const [repeat, setRepeat] = useState<RepeatMode>('off');
+  const [playbackRate, setPlaybackRateState] = useState(1);
+  const [eq, setEq] = useState<EqSettings>({ preset: 'flat', bassDb: 0, midDb: 0, trebleDb: 0 });
+  const [sleepTimerSecLeft, setSleepTimerSecLeft] = useState<number | null>(null);
+  const [isFullPlayerOpen, setFullPlayerOpen] = useState(false);
+  const [playerPanel, setPlayerPanel] = useState<PlayerPanelTab>('now');
+  const [playerError, setPlayerError] = useState<string | null>(null);
+
+  const [likedIds, setLikedIds] = useState<string[]>(() => readStorage<string[]>(STORAGE_KEYS.liked, []));
+  const [playlists, setPlaylists] = useState<Playlist[]>(() => readStorage<Playlist[]>(STORAGE_KEYS.playlists, []));
+  const [recentEvents, setRecentEvents] = useState<ListeningEvent[]>(() =>
+    readStorage<ListeningEvent[]>(STORAGE_KEYS.events, [])
+  );
+  const [tasteProfile, setTasteProfile] = useState<TasteProfileData>(() => loadLocalTasteProfile());
+  const [trackCache, setTrackCache] = useState<Record<string, Track>>(() =>
+    readStorage<Record<string, Track>>(STORAGE_KEYS.trackCache, {})
+  );
+  const tasteSaveTimerRef = useRef<number | null>(null);
+  const pendingTasteRef = useRef<TasteProfileData | null>(null);
+
+  const rememberTrack = useCallback((track: Track) => {
+    setTrackCache((prev) => {
+      if (prev[track.id]?.streamUrl === track.streamUrl && prev[track.id]?.title === track.title) return prev;
+      const next = { ...prev, [track.id]: track };
+      const keys = Object.keys(next);
+      if (keys.length > 200) {
+        delete next[keys[0]];
+      }
+      try {
+        localStorage.setItem(STORAGE_KEYS.trackCache, JSON.stringify(next));
+      } catch {
+        // Ignore quota
+      }
+      return next;
+    });
+  }, []);
+
+  const engineRef = useRef<SonaAudioEngine | null>(null);
+  const ytRef = useRef<YouTubePlayerController | null>(null);
+  const stateRef = useRef({ currentTrack, queue, shuffle, repeat, positionSec, uid });
+  stateRef.current = { currentTrack, queue, shuffle, repeat, positionSec, uid };
+
+  // Load persisted EQ preset from Firestore preferences when signed in
+  useEffect(() => {
+    if (!uid) return;
+    const presetValues = EQ_PRESETS[eqPresetPref] ?? EQ_PRESETS.flat;
+    const nextEq: EqSettings = {
+      preset: eqPresetPref,
+      bassDb: presetValues.bassDb,
+      midDb: presetValues.midDb,
+      trebleDb: presetValues.trebleDb,
+    };
+    setEq(nextEq);
+    engineRef.current?.applyEq(nextEq);
+  }, [uid, eqPresetPref]);
+
+  // Load cloud library once per sign-in (bounded one-time reads to stay quota-friendly)
+  useEffect(() => {
+    if (!authReady) return;
+    if (!uid) {
+      setLikedIds(readStorage<string[]>(STORAGE_KEYS.liked, []));
+      setPlaylists(readStorage<Playlist[]>(STORAGE_KEYS.playlists, []));
+      setRecentEvents(readStorage<ListeningEvent[]>(STORAGE_KEYS.events, []));
+      setTasteProfile(loadLocalTasteProfile());
+      return;
+    }
+
+    let cancelled = false;
+    const loadCloudData = async () => {
+      try {
+        const [plSnap, likedSnap, evtSnap, tasteSnap] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, 'users', uid, 'playlists'),
+              where('ownerId', '==', uid),
+              orderBy('updatedAt', 'desc'),
+              limit(50)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, 'users', uid, 'likedTracks'),
+              where('userId', '==', uid),
+              limit(100)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, 'users', uid, 'listeningEvents'),
+              where('userId', '==', uid),
+              orderBy('timestamp', 'desc'),
+              limit(60)
+            )
+          ),
+          getDoc(doc(db, 'tasteProfiles', uid)).catch(() => null),
+        ]);
+
+        if (cancelled) return;
+
+        if (tasteSnap && tasteSnap.exists()) {
+          setTasteProfile(normalizeTasteProfile(tasteSnap.data()));
+        } else {
+          // Initialize from empty cloud taste profile so guest history doesn't silently overwrite account
+          setTasteProfile(createEmptyTasteProfile());
+        }
+
+        setPlaylists(
+          plSnap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: data.id,
+              ownerId: data.ownerId,
+              title: data.title,
+              description: data.description ?? '',
+              isPublic: Boolean(data.isPublic),
+              source: (data.source as Playlist['source']) ?? 'user',
+              trackIds: Array.isArray(data.trackIds) ? data.trackIds : [],
+              createdAt: data.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
+              updatedAt: data.updatedAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
+            };
+          })
+        );
+
+        const likedTrackDocs = likedSnap.docs.map((d) => d.data());
+        const nextLikedIds = likedTrackDocs.map((d) => String(d.trackId));
+        setLikedIds(nextLikedIds);
+
+        // Hydrate any liked tracks missing from local trackCache so Favourites display cleanly across devices/reloads
+        const cachedNow = readStorage<Record<string, Track>>(STORAGE_KEYS.trackCache, {});
+        const demoIdSet = new Set(AUDIO_ENGINE_DEMO_TRACKS.map((t) => t.id));
+        const toHydrate = likedTrackDocs
+          .map((d) => {
+            const fullId = String(d.trackId ?? '');
+            if (!fullId || cachedNow[fullId] || demoIdSet.has(fullId)) return null;
+            const rawProvider = String(d.providerId ?? '').trim();
+            if (!rawProvider || rawProvider === 'local_file' || rawProvider === 'local' || rawProvider === 'demo') {
+              return null;
+            }
+            const prefixMatch = fullId.match(/^(youtube|yt|audius|jamendo|archive|radio|itunes)_(.+)$/);
+            const providerId =
+              rawProvider ||
+              (prefixMatch ? (prefixMatch[1] === 'yt' ? 'youtube' : prefixMatch[1]) : '');
+            const providerTrackId = prefixMatch ? prefixMatch[2] : fullId;
+            if (!providerId || !providerTrackId) return null;
+            return { fullId, providerId, providerTrackId };
+          })
+          .filter((item): item is { fullId: string; providerId: string; providerTrackId: string } => Boolean(item))
+          .slice(0, 20);
+
+        if (toHydrate.length > 0) {
+          Promise.allSettled(
+            toHydrate.map((item) => fetchTrackById(item.providerId, item.providerTrackId))
+          ).then((settled) => {
+            if (cancelled) return;
+            settled.forEach((res) => {
+              if (res.status === 'fulfilled' && res.value) {
+                rememberTrack(res.value);
+              }
+            });
+          }).catch(() => undefined);
+        }
+
+        setRecentEvents(
+          evtSnap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: data.id,
+              userId: data.userId,
+              providerId: data.providerId,
+              trackId: data.trackId,
+              eventType: data.eventType,
+              progressSec: data.progressSec,
+              durationSec: data.durationSec,
+              genre: data.genre,
+              artist: data.artist,
+              mood: data.mood,
+              query: data.query,
+              timestamp: data.timestamp?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
+            };
+          })
+        );
+      } catch (error) {
+        if (!cancelled) {
+          handleFirestoreError(error, OperationType.LIST, `users/${uid}`);
+        }
+      }
+    };
+
+    loadCloudData().catch(() => {
+      if (!cancelled) {
+        setPlayerError('Could not load your synced library from Firestore.');
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, uid]);
+
+  // Persist guest mode changes locally
+  useEffect(() => {
+    if (uid) return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.liked, JSON.stringify(likedIds));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [likedIds, uid]);
+
+  useEffect(() => {
+    if (uid) return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.playlists, JSON.stringify(playlists));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [playlists, uid]);
+
+  useEffect(() => {
+    if (uid) return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.events, JSON.stringify(recentEvents.slice(0, 120)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [recentEvents, uid]);
+
+  useEffect(() => {
+    if (uid) return;
+    saveLocalTasteProfile(tasteProfile);
+  }, [tasteProfile, uid]);
+
+  useEffect(() => {
+    return () => {
+      if (tasteSaveTimerRef.current !== null) {
+        window.clearTimeout(tasteSaveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleCloudTasteSave = useCallback((activeUid: string, nextProfile: TasteProfileData) => {
+    pendingTasteRef.current = nextProfile;
+    if (tasteSaveTimerRef.current !== null) {
+      window.clearTimeout(tasteSaveTimerRef.current);
+    }
+    tasteSaveTimerRef.current = window.setTimeout(() => {
+      const payload = pendingTasteRef.current;
+      tasteSaveTimerRef.current = null;
+      if (!payload) return;
+      setDoc(doc(db, 'tasteProfiles', activeUid), {
+        userId: activeUid,
+        scores: payload.scores,
+        totalSignals: payload.totalSignals,
+        updatedAt: serverTimestamp(),
+      }).catch((error) => {
+        try {
+          handleFirestoreError(error, OperationType.WRITE, `tasteProfiles/${activeUid}`);
+        } catch {
+          // Logged cleanly
+        }
+      });
+    }, 1500);
+  }, []);
+
+  const recordEvent = useCallback(
+    (
+      event: Omit<ListeningEvent, 'id' | 'userId' | 'timestamp'>,
+      tasteHint?: { title?: string; isLive?: boolean }
+    ) => {
+      const activeUid = stateRef.current.uid;
+      const id = `evt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const entry: ListeningEvent = {
+        ...event,
+        id,
+        userId: activeUid ?? 'local_preview',
+        timestamp: new Date().toISOString(),
+      };
+      setRecentEvents((prev) => [entry, ...prev].slice(0, 120));
+
+      // Update compact 12-category music taste variables
+      setTasteProfile((prev) => {
+        const { next, changed } = applyTasteSignal(prev, event.eventType, {
+          title: tasteHint?.title,
+          isLive: tasteHint?.isLive,
+          providerId: event.providerId,
+          genre: event.genre,
+          artist: event.artist,
+          mood: event.mood,
+          query: event.query,
+        });
+        if (!changed) return prev;
+        if (activeUid) {
+          scheduleCloudTasteSave(activeUid, next);
+        }
+        return next;
+      });
+
+      if (activeUid) {
+        const docData: Record<string, unknown> = {
+          id,
+          userId: activeUid,
+          providerId: event.providerId.slice(0, 64),
+          trackId: event.trackId.slice(0, 160),
+          eventType: event.eventType,
+          timestamp: serverTimestamp(),
+        };
+        if (typeof event.progressSec === 'number' && Number.isFinite(event.progressSec)) {
+          docData.progressSec = Math.max(0, Math.min(86400, event.progressSec));
+        }
+        if (typeof event.durationSec === 'number' && Number.isFinite(event.durationSec)) {
+          docData.durationSec = Math.max(0, Math.min(86400, event.durationSec));
+        }
+        if (event.genre) docData.genre = event.genre.slice(0, 60);
+        if (event.artist) docData.artist = event.artist.slice(0, 120);
+        if (event.mood) docData.mood = event.mood.slice(0, 40);
+        if (event.query) docData.query = event.query.slice(0, 160);
+
+        setDoc(doc(db, 'users', activeUid, 'listeningEvents', id), docData).catch((error) => {
+          try {
+            handleFirestoreError(error, OperationType.CREATE, `users/${activeUid}/listeningEvents/${id}`);
+          } catch {
+            // Already logged cleanly
+          }
+        });
+      }
+    },
+    [scheduleCloudTasteSave]
+  );
+
+  const handleTrackEnd = useCallback(() => {
+    const { currentTrack: track, queue: q, shuffle: shuf, repeat: rep } = stateRef.current;
+    if (track) {
+      recordEvent(
+        {
+          providerId: track.providerId,
+          trackId: track.id,
+          eventType: 'track_completed',
+          durationSec: track.durationSec,
+          progressSec: track.durationSec,
+          genre: track.genre,
+          artist: track.artist,
+          mood: track.mood,
+        },
+        { title: track.title, isLive: track.isLive }
+      );
+    }
+
+    if (!track || q.length === 0) {
+      setIsPlaying(false);
+      return;
+    }
+
+    if (rep === 'one') {
+      setPositionSec(0);
+      if (track.availability === 'embed_only') {
+        ytRef.current?.seek(0);
+        ytRef.current?.play();
+      } else {
+        engineRef.current?.loadAndPlay(track, 0);
+      }
+      setIsPlaying(true);
+      return;
+    }
+
+    const startNext = (next: Track) => {
+      setCurrentTrack(next);
+      setPositionSec(0);
+      setDurationSec(next.durationSec);
+      if (next.availability === 'embed_only') {
+        engineRef.current?.pause();
+      } else {
+        ytRef.current?.stop();
+        engineRef.current?.loadAndPlay(next, 0);
+      }
+      setIsPlaying(true);
+    };
+
+    const idx = q.findIndex((t) => t.id === track.id);
+    if (shuf && q.length > 1) {
+      const candidates = q.filter((t) => t.id !== track.id);
+      startNext(candidates[Math.floor(Math.random() * candidates.length)]);
+      return;
+    }
+
+    if (idx >= 0 && idx < q.length - 1) {
+      startNext(q[idx + 1]);
+      return;
+    }
+
+    if (rep === 'all') {
+      startNext(q[0]);
+      return;
+    }
+
+    setIsPlaying(false);
+  }, [recordEvent]);
+
+  useEffect(() => {
+    const engine = new SonaAudioEngine({
+      onTimeUpdate: (pos, dur) => {
+        if (stateRef.current.currentTrack?.availability === 'embed_only') return;
+        setPositionSec(pos);
+        if (dur > 0) setDurationSec(dur);
+      },
+      onBufferUpdate: (pct, buffering) => {
+        if (stateRef.current.currentTrack?.availability === 'embed_only') return;
+        setBufferedPercent(pct);
+        setIsBuffering(buffering);
+      },
+      onEnded: () => {
+        if (stateRef.current.currentTrack?.availability === 'embed_only') return;
+        handleTrackEnd();
+      },
+      onError: (msg) => {
+        if (stateRef.current.currentTrack?.availability === 'embed_only') return;
+        setPlayerError(msg);
+        setIsPlaying(false);
+        setIsBuffering(false);
+      },
+    });
+    engineRef.current = engine;
+
+    const yt = new YouTubePlayerController({
+      onStateChange: (state) => {
+        if (stateRef.current.currentTrack?.availability !== 'embed_only') return;
+        if (state === 'playing') {
+          setIsPlaying(true);
+          setIsBuffering(false);
+        } else if (state === 'buffering') {
+          setIsBuffering(true);
+        } else if (state === 'paused') {
+          setIsPlaying(false);
+          setIsBuffering(false);
+        } else if (state === 'ended') {
+          setIsBuffering(false);
+          handleTrackEnd();
+        }
+      },
+      onTimeUpdate: (pos, dur) => {
+        if (stateRef.current.currentTrack?.availability !== 'embed_only') return;
+        setPositionSec(pos);
+        if (dur > 0) setDurationSec(dur);
+      },
+      onBufferUpdate: (pct, buffering) => {
+        if (stateRef.current.currentTrack?.availability !== 'embed_only') return;
+        setBufferedPercent(pct);
+        setIsBuffering(buffering);
+      },
+      onError: (msg) => {
+        if (stateRef.current.currentTrack?.availability !== 'embed_only') return;
+        setPlayerError(msg);
+        setIsPlaying(false);
+        setIsBuffering(false);
+      },
+    });
+    ytRef.current = yt;
+
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+      yt.dispose();
+      ytRef.current = null;
+    };
+  }, [handleTrackEnd]);
+
+  const attachYouTubeIframe = useCallback((el: HTMLIFrameElement | null) => {
+    ytRef.current?.attachIframe(el);
+  }, []);
+
+  useEffect(() => {
+    if (sleepTimerSecLeft === null) return;
+    if (sleepTimerSecLeft <= 0) {
+      engineRef.current?.pause();
+      ytRef.current?.pause();
+      setIsPlaying(false);
+      setSleepTimerSecLeft(null);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setSleepTimerSecLeft((prev) => (prev === null ? null : Math.max(0, prev - 1)));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [sleepTimerSecLeft]);
+
+  const closeEmbedTrack = useCallback(() => {
+    engineRef.current?.pause();
+    ytRef.current?.stop();
+    setIsPlaying(false);
+    setIsBuffering(false);
+    setBufferedPercent(0);
+    setCurrentTrack(null);
+    setFullPlayerOpen(false);
+  }, []);
+
+  const playTrack = useCallback(
+    (track: Track, newQueue?: Track[]) => {
+      setPlayerError(null);
+      rememberTrack(track);
+      if (newQueue) {
+        newQueue.forEach(rememberTrack);
+        setQueue(newQueue);
+      } else {
+        setQueue((prev) => (prev.some((t) => t.id === track.id) ? prev : [...prev, track]));
+      }
+      setCurrentTrack(track);
+      setPositionSec(0);
+      setDurationSec(track.durationSec);
+      setBufferedPercent(track.isDemoSynth ? 100 : 0);
+      setIsBuffering(!track.isDemoSynth);
+
+      if (track.availability === 'embed_only') {
+        engineRef.current?.pause();
+        setIsPlaying(true);
+      } else {
+        ytRef.current?.stop();
+        engineRef.current?.loadAndPlay(track, 0);
+        setIsPlaying(true);
+      }
+
+      recordEvent(
+        {
+          providerId: track.providerId,
+          trackId: track.id,
+          eventType: 'track_started',
+          durationSec: track.durationSec,
+          progressSec: 0,
+          genre: track.genre,
+          artist: track.artist,
+          mood: track.mood,
+        },
+        { title: track.title, isLive: track.isLive }
+      );
+    },
+    [recordEvent, rememberTrack]
+  );
+
+  const togglePlayPause = useCallback(() => {
+    if (!currentTrack) return;
+    setPlayerError(null);
+    if (currentTrack.availability === 'embed_only') {
+      if (isPlaying) {
+        ytRef.current?.pause();
+        setIsPlaying(false);
+      } else {
+        ytRef.current?.play();
+        setIsPlaying(true);
+      }
+      return;
+    }
+    if (isPlaying) {
+      engineRef.current?.pause();
+      setIsPlaying(false);
+    } else {
+      engineRef.current?.resume();
+      setIsPlaying(true);
+    }
+  }, [currentTrack, isPlaying]);
+
+  const nextTrack = useCallback(() => {
+    const { currentTrack: track, queue: q, shuffle: shuf, positionSec: pos } = stateRef.current;
+    if (!track || q.length === 0) return;
+
+    if (pos > 2 && pos < track.durationSec * 0.75) {
+      recordEvent(
+        {
+          providerId: track.providerId,
+          trackId: track.id,
+          eventType: 'track_skipped',
+          progressSec: pos,
+          durationSec: track.durationSec,
+          genre: track.genre,
+          artist: track.artist,
+          mood: track.mood,
+        },
+        { title: track.title, isLive: track.isLive }
+      );
+    }
+
+    if (shuf && q.length > 1) {
+      const others = q.filter((t) => t.id !== track.id);
+      playTrack(others[Math.floor(Math.random() * others.length)]);
+      return;
+    }
+
+    const idx = q.findIndex((t) => t.id === track.id);
+    const next = q[(idx + 1) % q.length];
+    playTrack(next);
+  }, [playTrack, recordEvent]);
+
+  const prevTrack = useCallback(() => {
+    const { currentTrack: track, queue: q, positionSec: pos } = stateRef.current;
+    if (!track) return;
+    if (pos > 4 || q.length <= 1) {
+      if (track.availability === 'embed_only') {
+        ytRef.current?.seek(0);
+      } else {
+        engineRef.current?.seek(0);
+      }
+      setPositionSec(0);
+      return;
+    }
+    const idx = q.findIndex((t) => t.id === track.id);
+    const prev = q[(idx - 1 + q.length) % q.length];
+    playTrack(prev);
+  }, [playTrack]);
+
+  const seek = useCallback((sec: number) => {
+    if (stateRef.current.currentTrack?.availability === 'embed_only') {
+      ytRef.current?.seek(sec);
+    } else {
+      engineRef.current?.seek(sec);
+    }
+    setPositionSec(sec);
+  }, []);
+
+  const setVolume = useCallback((vol: number) => {
+    const clamped = Math.max(0, Math.min(1, vol));
+    setVolumeState(clamped);
+    setIsMuted(clamped === 0);
+    engineRef.current?.setVolume(clamped);
+    ytRef.current?.setVolume(clamped);
+    ytRef.current?.setMuted(clamped === 0);
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setIsMuted((prev) => {
+      const next = !prev;
+      const targetVol = next ? 0 : volume || 0.72;
+      engineRef.current?.setVolume(targetVol);
+      ytRef.current?.setMuted(next);
+      if (!next) ytRef.current?.setVolume(volume || 0.72);
+      return next;
+    });
+  }, [volume]);
+
+  const toggleShuffle = useCallback(() => setShuffle((prev) => !prev), []);
+
+  const cycleRepeat = useCallback(() => {
+    setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'));
+  }, []);
+
+  const setPlaybackRate = useCallback((rate: number) => {
+    setPlaybackRateState(rate);
+    engineRef.current?.setPlaybackRate(rate);
+  }, []);
+
+  const setEqPreset = useCallback(
+    (preset: EqPresetId) => {
+      const values = EQ_PRESETS[preset];
+      const next: EqSettings = {
+        preset,
+        bassDb: values.bassDb,
+        midDb: values.midDb,
+        trebleDb: values.trebleDb,
+      };
+      setEq(next);
+      engineRef.current?.applyEq(next);
+      if (stateRef.current.uid) {
+        updatePreferences({ eqPreset: preset }).catch(() => undefined);
+      }
+    },
+    [updatePreferences]
+  );
+
+  const updateEqBand = useCallback((band: 'bassDb' | 'midDb' | 'trebleDb', value: number) => {
+    setEq((prev) => {
+      const next: EqSettings = { ...prev, [band]: Math.max(-12, Math.min(12, value)) };
+      engineRef.current?.applyEq(next);
+      return next;
+    });
+  }, []);
+
+  const setSleepTimer = useCallback((minutes: number | null) => {
+    setSleepTimerSecLeft(minutes === null ? null : Math.max(1, minutes) * 60);
+  }, []);
+
+  const addToQueue = useCallback((track: Track) => {
+    rememberTrack(track);
+    setQueue((prev) => (prev.some((t) => t.id === track.id) ? prev : [...prev, track]));
+  }, [rememberTrack]);
+
+  const removeFromQueue = useCallback((trackId: string) => {
+    setQueue((prev) => prev.filter((t) => t.id !== trackId));
+  }, []);
+
+  const reorderQueue = useCallback((fromIndex: number, toIndex: number) => {
+    setQueue((prev) => {
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= prev.length ||
+        toIndex >= prev.length
+      ) {
+        return prev;
+      }
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  }, []);
+
+  const clearQueue = useCallback(() => {
+    setQueue((prev) => (stateRef.current.currentTrack ? [stateRef.current.currentTrack] : prev.slice(0, 0)));
+  }, []);
+
+  const toggleLike = useCallback(
+    (track: Track) => {
+      rememberTrack(track);
+      const activeUid = stateRef.current.uid;
+      setLikedIds((prev) => {
+        const exists = prev.includes(track.id);
+        recordEvent(
+          {
+            providerId: track.providerId,
+            trackId: track.id,
+            eventType: exists ? 'track_disliked' : 'track_liked',
+            genre: track.genre,
+            artist: track.artist,
+            mood: track.mood,
+          },
+          { title: track.title, isLive: track.isLive }
+        );
+
+        if (activeUid) {
+          const ref = doc(db, 'users', activeUid, 'likedTracks', track.id);
+          if (exists) {
+            deleteDoc(ref).catch((error) => {
+              try {
+                handleFirestoreError(error, OperationType.DELETE, `users/${activeUid}/likedTracks/${track.id}`);
+              } catch {
+                // Logged cleanly
+              }
+            });
+          } else {
+            setDoc(ref, {
+              trackId: track.id,
+              providerId: track.providerId.slice(0, 64),
+              userId: activeUid,
+              title: track.title.slice(0, 160),
+              artist: track.artist.slice(0, 120),
+              genre: (track.genre ?? '').slice(0, 60),
+              mood: (track.mood ?? '').slice(0, 40),
+              createdAt: serverTimestamp(),
+            }).catch((error) => {
+              try {
+                handleFirestoreError(error, OperationType.CREATE, `users/${activeUid}/likedTracks/${track.id}`);
+              } catch {
+                // Logged cleanly
+              }
+            });
+          }
+        }
+
+        return exists ? prev.filter((id) => id !== track.id) : [track.id, ...prev];
+      });
+    },
+    [recordEvent, rememberTrack]
+  );
+
+  const removeLikedById = useCallback((trackId: string) => {
+    const activeUid = stateRef.current.uid;
+    setLikedIds((prev) => prev.filter((id) => id !== trackId));
+    if (activeUid) {
+      deleteDoc(doc(db, 'users', activeUid, 'likedTracks', trackId)).catch((error) => {
+        try {
+          handleFirestoreError(error, OperationType.DELETE, `users/${activeUid}/likedTracks/${trackId}`);
+        } catch {
+          // Logged cleanly
+        }
+      });
+    }
+  }, []);
+
+  const createPlaylist = useCallback(
+    (title: string, description: string, source: Playlist['source'] = 'user'): Playlist => {
+      const activeUid = stateRef.current.uid;
+      const now = new Date().toISOString();
+      const id = `pl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const created: Playlist = {
+        id,
+        title: (title.trim() || 'Untitled Playlist').slice(0, 80),
+        description: description.trim().slice(0, 300),
+        ownerId: activeUid ?? 'local_preview',
+        isPublic: false,
+        createdAt: now,
+        updatedAt: now,
+        trackIds: [],
+        source,
+      };
+      setPlaylists((prev) => [created, ...prev]);
+
+      if (activeUid) {
+        setDoc(doc(db, 'users', activeUid, 'playlists', id), {
+          id,
+          ownerId: activeUid,
+          title: created.title,
+          description: created.description,
+          isPublic: false,
+          source,
+          trackIds: [],
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }).catch((error) => {
+          try {
+            handleFirestoreError(error, OperationType.CREATE, `users/${activeUid}/playlists/${id}`);
+          } catch {
+            // Logged cleanly
+          }
+        });
+      }
+
+      return created;
+    },
+    []
+  );
+
+  const deletePlaylist = useCallback((playlistId: string) => {
+    const activeUid = stateRef.current.uid;
+    setPlaylists((prev) => prev.filter((p) => p.id !== playlistId));
+    if (activeUid) {
+      deleteDoc(doc(db, 'users', activeUid, 'playlists', playlistId)).catch((error) => {
+        try {
+          handleFirestoreError(error, OperationType.DELETE, `users/${activeUid}/playlists/${playlistId}`);
+        } catch {
+          // Logged cleanly
+        }
+      });
+    }
+  }, []);
+
+  const addTrackToPlaylist = useCallback(
+    (playlistId: string, track: Track) => {
+      rememberTrack(track);
+      const activeUid = stateRef.current.uid;
+      setPlaylists((prev) =>
+        prev.map((p) => {
+          if (p.id !== playlistId || p.trackIds.includes(track.id) || p.trackIds.length >= 100) return p;
+          const nextIds = [...p.trackIds, track.id];
+          if (activeUid) {
+            updateDoc(doc(db, 'users', activeUid, 'playlists', playlistId), {
+              trackIds: nextIds,
+              updatedAt: serverTimestamp(),
+            }).catch((error) => {
+              try {
+                handleFirestoreError(error, OperationType.UPDATE, `users/${activeUid}/playlists/${playlistId}`);
+              } catch {
+                // Logged cleanly
+              }
+            });
+          }
+          return { ...p, trackIds: nextIds, updatedAt: new Date().toISOString() };
+        })
+      );
+      recordEvent(
+        {
+          providerId: track.providerId,
+          trackId: track.id,
+          eventType: 'playlist_added',
+          genre: track.genre,
+          artist: track.artist,
+          mood: track.mood,
+        },
+        { title: track.title, isLive: track.isLive }
+      );
+    },
+    [recordEvent, rememberTrack]
+  );
+
+  const renamePlaylist = useCallback((playlistId: string, newTitle: string, newDescription?: string) => {
+    const activeUid = stateRef.current.uid;
+    const cleanTitle = (newTitle.trim() || 'Untitled Playlist').slice(0, 80);
+    const hasDesc = typeof newDescription === 'string';
+    const cleanDesc = hasDesc ? newDescription.trim().slice(0, 300) : undefined;
+    setPlaylists((prev) =>
+      prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        const updated = {
+          ...p,
+          title: cleanTitle,
+          ...(hasDesc ? { description: cleanDesc ?? '' } : {}),
+          updatedAt: new Date().toISOString(),
+        };
+        if (activeUid) {
+          updateDoc(doc(db, 'users', activeUid, 'playlists', playlistId), {
+            title: cleanTitle,
+            ...(hasDesc ? { description: cleanDesc ?? '' } : {}),
+            updatedAt: serverTimestamp(),
+          }).catch((error) => {
+            try {
+              handleFirestoreError(error, OperationType.UPDATE, `users/${activeUid}/playlists/${playlistId}`);
+            } catch {
+              // Logged cleanly
+            }
+          });
+        }
+        return updated;
+      })
+    );
+  }, []);
+
+  const reorderPlaylistTracks = useCallback((playlistId: string, nextTrackIds: string[]) => {
+    const activeUid = stateRef.current.uid;
+    const cleanIds = Array.from(new Set(nextTrackIds.filter(Boolean))).slice(0, 100);
+    setPlaylists((prev) =>
+      prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        if (activeUid) {
+          updateDoc(doc(db, 'users', activeUid, 'playlists', playlistId), {
+            trackIds: cleanIds,
+            updatedAt: serverTimestamp(),
+          }).catch((error) => {
+            try {
+              handleFirestoreError(error, OperationType.UPDATE, `users/${activeUid}/playlists/${playlistId}`);
+            } catch {
+              // Logged cleanly
+            }
+          });
+        }
+        return { ...p, trackIds: cleanIds, updatedAt: new Date().toISOString() };
+      })
+    );
+  }, []);
+
+  const mergePlaylists = useCallback(
+    (sourceIds: string[], targetTitle: string, deleteSources = false): Playlist | null => {
+      const uniqueSourceIds = Array.from(new Set(sourceIds));
+      if (uniqueSourceIds.length === 0) return null;
+      const activeUid = stateRef.current.uid;
+      const now = new Date().toISOString();
+      const newId = `pl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      let createdPlaylist: Playlist | null = null;
+
+      setPlaylists((prev) => {
+        const sources = uniqueSourceIds
+          .map((sid) => prev.find((p) => p.id === sid))
+          .filter((p): p is Playlist => Boolean(p));
+        if (sources.length === 0) return prev;
+
+        const mergedTrackIds = Array.from(
+          new Set(sources.flatMap((s) => s.trackIds))
+        ).slice(0, 100);
+
+        const title = (targetTitle.trim() || `${sources[0].title} Mix`).slice(0, 80);
+        const description = `Merged from ${sources.map((s) => s.title).join(', ')}`.slice(0, 300);
+
+        const created: Playlist = {
+          id: newId,
+          title,
+          description,
+          ownerId: activeUid ?? 'local_preview',
+          isPublic: false,
+          createdAt: now,
+          updatedAt: now,
+          trackIds: mergedTrackIds,
+          source: 'ai_draft',
+        };
+        createdPlaylist = created;
+
+        if (activeUid) {
+          setDoc(doc(db, 'users', activeUid, 'playlists', newId), {
+            id: newId,
+            ownerId: activeUid,
+            title: created.title,
+            description: created.description,
+            isPublic: false,
+            source: 'ai_draft',
+            trackIds: mergedTrackIds,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          }).catch((error) => {
+            try {
+              handleFirestoreError(error, OperationType.CREATE, `users/${activeUid}/playlists/${newId}`);
+            } catch {
+              // Logged cleanly
+            }
+          });
+
+          if (deleteSources) {
+            sources.forEach((src) => {
+              deleteDoc(doc(db, 'users', activeUid, 'playlists', src.id)).catch((error) => {
+                try {
+                  handleFirestoreError(error, OperationType.DELETE, `users/${activeUid}/playlists/${src.id}`);
+                } catch {
+                  // Logged cleanly
+                }
+              });
+            });
+          }
+        }
+
+        const remaining = deleteSources
+          ? prev.filter((p) => !uniqueSourceIds.includes(p.id))
+          : prev;
+        return [created, ...remaining];
+      });
+
+      return createdPlaylist;
+    },
+    []
+  );
+
+  const removeTrackFromPlaylist = useCallback((playlistId: string, trackId: string) => {
+    const activeUid = stateRef.current.uid;
+    setPlaylists((prev) =>
+      prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        const nextIds = p.trackIds.filter((id) => id !== trackId);
+        if (activeUid) {
+          updateDoc(doc(db, 'users', activeUid, 'playlists', playlistId), {
+            trackIds: nextIds,
+            updatedAt: serverTimestamp(),
+          }).catch((error) => {
+            try {
+              handleFirestoreError(error, OperationType.UPDATE, `users/${activeUid}/playlists/${playlistId}`);
+            } catch {
+              // Logged cleanly
+            }
+          });
+        }
+        return { ...p, trackIds: nextIds, updatedAt: new Date().toISOString() };
+      })
+    );
+  }, []);
+
+  const resetTasteProfile = useCallback(() => {
+    const activeUid = stateRef.current.uid;
+    const empty = createEmptyTasteProfile();
+    setTasteProfile(empty);
+    if (tasteSaveTimerRef.current !== null) {
+      window.clearTimeout(tasteSaveTimerRef.current);
+      tasteSaveTimerRef.current = null;
+    }
+    if (activeUid) {
+      setDoc(doc(db, 'tasteProfiles', activeUid), {
+        userId: activeUid,
+        scores: empty.scores,
+        totalSignals: 0,
+        updatedAt: serverTimestamp(),
+      }).catch((error) => {
+        try {
+          handleFirestoreError(error, OperationType.WRITE, `tasteProfiles/${activeUid}`);
+        } catch {
+          // Logged cleanly
+        }
+      });
+    } else {
+      saveLocalTasteProfile(empty);
+    }
+  }, []);
+
+  const clearListeningEvents = useCallback(() => {
+    const activeUid = stateRef.current.uid;
+    const toDelete = [...recentEvents];
+    setRecentEvents([]);
+    resetTasteProfile();
+    if (activeUid && toDelete.length > 0) {
+      const batch = writeBatch(db);
+      toDelete.slice(0, 100).forEach((evt) => {
+        batch.delete(doc(db, 'users', activeUid, 'listeningEvents', evt.id));
+      });
+      batch.commit().catch((error) => {
+        try {
+          handleFirestoreError(error, OperationType.DELETE, `users/${activeUid}/listeningEvents`);
+        } catch {
+          // Logged cleanly
+        }
+      });
+    }
+  }, [recentEvents, resetTasteProfile]);
+
+  const getFrequencyData = useCallback((target: Uint8Array<ArrayBuffer>) => {
+    return engineRef.current?.getFrequencyData(target) ?? false;
+  }, []);
+
+  const clearPlayerError = useCallback(() => setPlayerError(null), []);
+  const accentColor = currentTrack?.accentColor ?? '#e85d3f';
+
+  const value = useMemo<PlayerContextValue>(
+    () => ({
+      activeScreen,
+      setActiveScreen,
+      searchSeedQuery,
+      setSearchSeedQuery,
+      focusedPlaylistId,
+      setFocusedPlaylistId,
+      currentTrack,
+      queue,
+      isPlaying,
+      isBuffering,
+      bufferedPercent,
+      positionSec,
+      durationSec,
+      volume,
+      isMuted,
+      shuffle,
+      repeat,
+      playbackRate,
+      eq,
+      sleepTimerSecLeft,
+      isFullPlayerOpen,
+      setFullPlayerOpen,
+      playerPanel,
+      setPlayerPanel,
+      attachYouTubeIframe,
+      playerError,
+      clearPlayerError,
+      isCloudSynced,
+      likedIds,
+      playlists,
+      recentEvents,
+      tasteProfile,
+      trackCache,
+      rememberTrack,
+      playTrack,
+      closeEmbedTrack,
+      togglePlayPause,
+      nextTrack,
+      prevTrack,
+      seek,
+      setVolume,
+      toggleMute,
+      toggleShuffle,
+      cycleRepeat,
+      setPlaybackRate,
+      setEqPreset,
+      updateEqBand,
+      setSleepTimer,
+      addToQueue,
+      removeFromQueue,
+      reorderQueue,
+      clearQueue,
+      toggleLike,
+      removeLikedById,
+      createPlaylist,
+      renamePlaylist,
+      deletePlaylist,
+      addTrackToPlaylist,
+      removeTrackFromPlaylist,
+      reorderPlaylistTracks,
+      mergePlaylists,
+      recordEvent,
+      clearListeningEvents,
+      resetTasteProfile,
+      getFrequencyData,
+      accentColor,
+      demoTracks: AUDIO_ENGINE_DEMO_TRACKS,
+    }),
+    [
+      activeScreen,
+      searchSeedQuery,
+      focusedPlaylistId,
+      currentTrack,
+      queue,
+      isPlaying,
+      isBuffering,
+      bufferedPercent,
+      positionSec,
+      durationSec,
+      volume,
+      isMuted,
+      shuffle,
+      repeat,
+      playbackRate,
+      eq,
+      sleepTimerSecLeft,
+      isFullPlayerOpen,
+      playerPanel,
+      attachYouTubeIframe,
+      playerError,
+      clearPlayerError,
+      isCloudSynced,
+      likedIds,
+      playlists,
+      recentEvents,
+      tasteProfile,
+      trackCache,
+      rememberTrack,
+      playTrack,
+      closeEmbedTrack,
+      togglePlayPause,
+      nextTrack,
+      prevTrack,
+      seek,
+      setVolume,
+      toggleMute,
+      toggleShuffle,
+      cycleRepeat,
+      setPlaybackRate,
+      setEqPreset,
+      updateEqBand,
+      setSleepTimer,
+      addToQueue,
+      removeFromQueue,
+      reorderQueue,
+      clearQueue,
+      toggleLike,
+      removeLikedById,
+      createPlaylist,
+      renamePlaylist,
+      deletePlaylist,
+      addTrackToPlaylist,
+      removeTrackFromPlaylist,
+      reorderPlaylistTracks,
+      mergePlaylists,
+      recordEvent,
+      clearListeningEvents,
+      resetTasteProfile,
+      getFrequencyData,
+      accentColor,
+    ]
+  );
+
+  return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
+}
+
+export function usePlayer(): PlayerContextValue {
+  const ctx = useContext(PlayerContext);
+  if (!ctx) throw new Error('usePlayer must be used inside PlayerProvider.');
+  return ctx;
+}

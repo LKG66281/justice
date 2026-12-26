@@ -1,0 +1,91 @@
+import type { AppScreen } from '../context/PlayerContext';
+import type { CatalogueProviderFilter } from '../lib/api';
+
+export type AssistantActionType =
+  | 'search_and_play'
+  | 'search_only'
+  | 'add_to_queue'
+  | 'clear_queue'
+  | 'control_playback'
+  | 'check_liked'
+  | 'remove_liked'
+  | 'like_current_track'
+  | 'send_group_message'
+  | 'navigate'
+  | 'create_playlist'
+  | 'add_to_playlist'
+  | 'play_playlist'
+  | 'open_playlist'
+  | 'rename_playlist'
+  | 'delete_playlist'
+  | 'merge_playlists'
+  | 'remove_from_playlist'
+  | 'reorder_playlist';
+
+export type PlaylistReorderMode =
+  | 'move'
+  | 'swap'
+  | 'shuffle'
+  | 'reverse'
+  | 'move_first_to_last'
+  | 'move_last_to_first';
+
+export interface AssistantAction {
+  type: AssistantActionType;
+  query?: string;
+  provider?: CatalogueProviderFilter;
+  command?:
+    | 'play'
+    | 'pause'
+    | 'next'
+    | 'previous'
+    | 'toggle_shuffle'
+    | 'mute'
+    | 'unmute'
+    | 'set_volume';
+  value?: number;
+  groupName?: string;
+  message?: string;
+  shareCurrentTrack?: boolean;
+  screen?: Exclude<AppScreen, 'assistant'>;
+  title?: string;
+  description?: string;
+  playlistName?: string;
+  songs?: string[];
+  sourcePlaylists?: string[];
+  deleteSources?: boolean;
+  reorderMode?: PlaylistReorderMode;
+  fromPosition?: number;
+  toPosition?: number;
+  moveBy?: number;
+}
+
+export interface AssistantActionResult {
+  id: string;
+  type: AssistantActionType;
+  status: 'success' | 'info' | 'error';
+  summary: string;
+}
+
+export interface AssistantPlaylistSummary {
+  title: string;
+  trackCount: number;
+  tracks: string[];
+}
+
+export interface AssistantAppContext {
+  isPlaying: boolean;
+  currentTitle: string | null;
+  currentArtist: string | null;
+  isDemoSynth: boolean;
+  volumePercent: number;
+  queueCount: number;
+  queueTitles: string[];
+  likedCount: number;
+  likedTitles: string[];
+  playlistNames?: string[];
+  playlistsSummary?: AssistantPlaylistSummary[];
+  chatGroupNames: string[];
+  activeGroupName: string | null;
+  activeScreen: string;
+}

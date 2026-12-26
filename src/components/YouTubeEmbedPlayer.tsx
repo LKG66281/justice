@@ -1,0 +1,113 @@
+import { ExternalLink, Maximize2, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { usePlayer } from '../context/PlayerContext';
+
+const VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+
+/**
+ * Single persistent official YouTube embedded player.
+ * Mounted once at app-shell level ONLY while a YouTube track is active.
+ * Never unmounts when switching app pages, opening/closing FullPlayer, or switching to Queue/Sound,
+ * so pause, resume, seeking, and queue reordering never restart playback.
+ */
+export function PersistentYouTubeStage() {
+  const {
+    currentTrack,
+    isFullPlayerOpen,
+    playerPanel,
+    playerError,
+    setFullPlayerOpen,
+    closeEmbedTrack,
+    attachYouTubeIframe,
+  } = usePlayer();
+
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const videoId = currentTrack?.availability === 'embed_only' ? currentTrack.providerTrackId : null;
+
+  useEffect(() => {
+    if (!videoId || !VIDEO_ID_RE.test(videoId)) {
+      attachYouTubeIframe(null);
+      return;
+    }
+    attachYouTubeIframe(iframeRef.current);
+    return () => {
+      attachYouTubeIframe(null);
+    };
+  }, [videoId, attachYouTubeIframe]);
+
+  if (!videoId || !VIDEO_ID_RE.test(videoId)) {
+    return null;
+  }
+
+  const showExpanded = isFullPlayerOpen && playerPanel === 'now';
+  const embedSrc = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&autoplay=1&playsinline=1&rel=0&controls=1`;
+  const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+
+  const positionClass = showExpanded
+    ? 'fixed left-1/2 top-[76px] z-[60] aspect-video w-[min(92vw,720px)] -translate-x-1/2 overflow-hidden rounded-2xl border border-white/12 bg-black shadow-2xl shadow-black/75 transition-all duration-300'
+    : isFullPlayerOpen
+    ? // Queue / Sound tab inside FullPlayer: compact visible preview above the backdrop
+      'fixed bottom-5 right-4 z-[60] aspect-video w-[184px] overflow-hidden rounded-xl border border-white/15 bg-black shadow-2xl shadow-black/75 transition-all duration-300 sm:bottom-6 sm:right-6 sm:w-[236px]'
+    : // Minimized across the app: clean compact corner preview directly above the unified MiniPlayer bar
+      'fixed bottom-[122px] right-3 z-40 aspect-video w-[196px] overflow-hidden rounded-xl border border-white/14 bg-black shadow-xl shadow-black/70 transition-all duration-300 md:bottom-[76px] md:right-5 md:w-[240px]';
+
+  return (
+    <div className={positionClass}>
+      {playerError ? (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#141419] px-4 text-center">
+          {currentTrack?.artworkUrl && (
+            <img
+              src={currentTrack.artworkUrl}
+              alt={currentTrack.title}
+              className="h-10 w-16 rounded object-cover opacity-80"
+            />
+          )}
+          <p className="line-clamp-2 text-[11px] leading-snug text-zinc-200">{playerError}</p>
+          <a
+            href={watchUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-lg bg-[#e85d3f] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#d85033]"
+          >
+            Open on YouTube
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+          </a>
+        </div>
+      ) : (
+        <iframe
+          key={videoId}
+          ref={iframeRef}
+          src={embedSrc}
+          title={currentTrack?.title ?? 'YouTube player'}
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+          onLoad={() => attachYouTubeIframe(iframeRef.current)}
+          className="h-full w-full border-0 bg-black"
+        />
+      )}
+
+      {/* Subtle corner actions when minimized so you can expand or close cleanly without a heavy header bar */}
+      {!showExpanded && (
+        <div className="pointer-events-none absolute right-1.5 top-1.5 flex items-center gap-1 opacity-90">
+          <button
+            type="button"
+            onClick={() => setFullPlayerOpen(true)}
+            aria-label="Expand video player"
+            className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-zinc-100 backdrop-blur hover:bg-black/90"
+          >
+            <Maximize2 className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={closeEmbedTrack}
+            aria-label="Close video player"
+            className="pointer-events-auto flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-zinc-100 backdrop-blur hover:bg-black/90"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

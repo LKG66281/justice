@@ -1,0 +1,354 @@
+// Browser Web Speech API helpers for Justice custom wake words (max 5, English + Hinglish) and voice commands.
+
+export interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: {
+    length: number;
+    [index: number]: {
+      isFinal: boolean;
+      length: number;
+      [index: number]: {
+        transcript: string;
+        confidence: number;
+      };
+    };
+  };
+}
+
+export interface SpeechRecognitionErrorEventLike {
+  error: string;
+  message?: string;
+}
+
+export interface SpeechRecognitionLike {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  maxAlternatives?: number;
+  onstart: (() => void) | null;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+export type WakeLanguageCode = 'en-IN' | 'en-US';
+
+export interface WakeWordConfig {
+  words: string[];
+  lang: WakeLanguageCode;
+}
+
+export const MAX_WAKE_WORDS = 5;
+export const DEFAULT_WAKE_WORDS = ['hey justice', 'justice'];
+export const DEFAULT_WAKE_LANG: WakeLanguageCode = 'en-IN';
+export const WAKE_CONFIG_STORAGE_KEY = 'justice_wake_config_v1';
+export const WAKE_CONFIG_EVENT = 'justice-wake-config-changed';
+
+export const WAKE_LANGUAGE_OPTIONS: Array<{ id: WakeLanguageCode; label: string; hint: string }> = [
+  { id: 'en-IN', label: 'English + Hinglish', hint: 'Best for English, “bhai”, and Hindi song titles' },
+  { id: 'en-US', label: 'English (US)', hint: 'Standard US English recognition' },
+];
+
+export function sanitizeWakePhrase(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s'-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 32);
+}
+
+export function loadWakeWordConfig(): WakeWordConfig {
+  if (typeof window === 'undefined') {
+    return { words: [...DEFAULT_WAKE_WORDS], lang: DEFAULT_WAKE_LANG };
+  }
+  try {
+    const raw = localStorage.getItem(WAKE_CONFIG_STORAGE_KEY);
+    if (!raw) return { words: [...DEFAULT_WAKE_WORDS], lang: DEFAULT_WAKE_LANG };
+    const parsed = JSON.parse(raw) as Partial<WakeWordConfig>;
+    const cleaned = Array.isArray(parsed.words)
+      ? Array.from(
+          new Set(
+            parsed.words
+              .map((w) => sanitizeWakePhrase(String(w)))
+              .filter((w) => w.length >= 2)
+          )
+        ).slice(0, MAX_WAKE_WORDS)
+      : [...DEFAULT_WAKE_WORDS];
+    const lang: WakeLanguageCode = parsed.lang === 'en-US' ? 'en-US' : 'en-IN';
+    return {
+      words: cleaned.length > 0 ? cleaned : [...DEFAULT_WAKE_WORDS],
+      lang,
+    };
+  } catch {
+    return { words: [...DEFAULT_WAKE_WORDS], lang: DEFAULT_WAKE_LANG };
+  }
+}
+
+export function saveWakeWordConfig(config: WakeWordConfig): WakeWordConfig {
+  const cleaned = Array.from(
+    new Set(
+      config.words
+        .map((w) => sanitizeWakePhrase(w))
+        .filter((w) => w.length >= 2)
+    )
+  ).slice(0, MAX_WAKE_WORDS);
+  const next: WakeWordConfig = {
+    words: cleaned.length > 0 ? cleaned : [...DEFAULT_WAKE_WORDS],
+    lang: config.lang === 'en-US' ? 'en-US' : 'en-IN',
+  };
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(WAKE_CONFIG_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore quota
+    }
+    window.dispatchEvent(new CustomEvent(WAKE_CONFIG_EVENT, { detail: next }));
+  }
+  return next;
+}
+
+export function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
+
+export function isSpeechRecognitionSupported(): boolean {
+  return Boolean(getSpeechRecognitionCtor());
+}
+
+export function isSpeechSynthesisSupported(): boolean {
+  return typeof window !== 'undefined' && 'speechSynthesis' in window;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function expandPhraseVariants(phrase: string): string[] {
+  const clean = sanitizeWakePhrase(phrase);
+  if (!clean) return [];
+  const variants = new Set<string>([clean]);
+
+  // Forgiving STT variants for Justice and common Hinglish words
+  if (/\bjustice\b/.test(clean)) {
+    variants.add(clean.replace(/\bjustice\b/g, 'just us'));
+    variants.add(clean.replace(/\bjustice\b/g, 'just is'));
+    variants.add(clean.replace(/\bjustice\b/g, 'just it'));
+    variants.add(clean.replace(/\bjustice\b/g, 'justit'));
+  }
+  if (/\bbhai\b/.test(clean)) {
+    variants.add(clean.replace(/\bbhai\b/g, 'bhaai'));
+    variants.add(clean.replace(/\bbhai\b/g, 'bhay'));
+    variants.add(clean.replace(/\bbhai\b/g, 'bhai'));
+  }
+  if (/\bsuno\b/.test(clean)) {
+    variants.add(clean.replace(/\bsuno\b/g, 'sunno'));
+  }
+  if (/\bhey\b/.test(clean)) {
+    variants.add(clean.replace(/\bhey\b/g, 'hay'));
+  }
+  return Array.from(variants);
+}
+
+/**
+ * Matches any of the listener's custom wake words (up to 5, English & Hinglish).
+ * Returns matched flag, which phrase matched, and any command spoken right after it.
+ */
+export function detectWakeWord(
+  transcript: string,
+  customWords?: string[]
+): { matched: boolean; matchedWord: string; commandAfter: string } {
+  const normalized = transcript.trim();
+  if (!normalized) return { matched: false, matchedWord: '', commandAfter: '' };
+
+  const phrases = (customWords && customWords.length > 0 ? customWords : DEFAULT_WAKE_WORDS)
+    .slice(0, MAX_WAKE_WORDS)
+    .filter((w) => w.trim().length >= 2);
+
+  // Check longer multi-word phrases first so "hey bhai" wins over "bhai"
+  const sorted = [...phrases].sort((a, b) => b.length - a.length);
+
+  for (const phrase of sorted) {
+    const variants = expandPhraseVariants(phrase);
+    for (const variant of variants) {
+      const pattern = variant
+        .split(' ')
+        .map((part) => escapeRegex(part))
+        .join('\\s*');
+      const regex = new RegExp(`(?:^|[\\s,.;!?])${pattern}(?:[\\s,.;!?]+|$)`, 'i');
+      const match = regex.exec(normalized);
+      if (match) {
+        const after = normalized.slice(match.index + match[0].length).trim();
+        return { matched: true, matchedWord: phrase, commandAfter: after };
+      }
+    }
+  }
+
+  return { matched: false, matchedWord: '', commandAfter: '' };
+}
+
+/**
+ * Plays a gentle, short Web Audio chime for wake / send / cancel feedback.
+ */
+let chimeCtx: AudioContext | null = null;
+
+function getChimeContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const Ctor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    if (!chimeCtx) chimeCtx = new Ctor();
+    if (chimeCtx.state === 'suspended') {
+      chimeCtx.resume().catch(() => undefined);
+    }
+    return chimeCtx;
+  } catch {
+    return null;
+  }
+}
+
+export function playVoiceChime(kind: 'wake' | 'send' | 'cancel'): void {
+  const ctx = getChimeContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const playTone = (freq: number, start: number, dur: number, peak = 0.08) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(peak, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  };
+
+  try {
+    if (kind === 'wake') {
+      playTone(523.25, now, 0.14, 0.09);
+      playTone(783.99, now + 0.09, 0.22, 0.09);
+    } else if (kind === 'send') {
+      playTone(659.25, now, 0.12, 0.07);
+      playTone(987.77, now + 0.07, 0.18, 0.06);
+    } else {
+      playTone(392.0, now, 0.16, 0.05);
+      playTone(293.66, now + 0.08, 0.18, 0.04);
+    }
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+/**
+ * Cute soft rubbery boing sound when the robot bounces off the floor or walls.
+ */
+export function playBounceSound(intensity = 0.6): void {
+  const ctx = getChimeContext();
+  if (!ctx) return;
+
+  const k = Math.max(0.18, Math.min(1, intensity));
+  const now = ctx.currentTime;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const baseFreq = 190 + (1 - k) * 90;
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, now + 0.055);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, now + 0.13);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.09 * k, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+/**
+ * Subtle playful rising chirp when the robot is tossed upward quickly.
+ */
+export function playThrowSound(): void {
+  const ctx = getChimeContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(590, now + 0.11);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.045, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+export function stopSpeaking(): void {
+  if (!isSpeechSynthesisSupported()) return;
+  try {
+    window.speechSynthesis.cancel();
+  } catch {
+    // Ignore
+  }
+}
+
+export function speakReply(text: string, onStart?: () => void, onEnd?: () => void): void {
+  if (!isSpeechSynthesisSupported()) {
+    onEnd?.();
+    return;
+  }
+  const clean = text.replace(/[*_`#>\[\]]+/g, '').replace(/\s+/g, ' ').trim();
+  if (!clean) {
+    onEnd?.();
+    return;
+  }
+
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(clean.slice(0, 320));
+    utterance.rate = 1.04;
+    utterance.pitch = 1.02;
+    utterance.volume = 0.92;
+
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find((v) => /en[-_](IN|US|GB)/i.test(v.lang) && /Google|Samantha|Karen|Natural/i.test(v.name)) ||
+      voices.find((v) => /^en/i.test(v.lang));
+    if (preferred) utterance.voice = preferred;
+
+    utterance.onstart = () => onStart?.();
+    utterance.onend = () => onEnd?.();
+    utterance.onerror = () => onEnd?.();
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    onEnd?.();
+  }
+}

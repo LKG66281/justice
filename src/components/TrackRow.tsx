@@ -1,0 +1,169 @@
+import { Heart, ListPlus, Pause, Play, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { usePlayer } from '../context/PlayerContext';
+import { formatDuration } from '../lib/format';
+import type { Track } from '../types/music';
+import { SafeImage } from './SafeImage';
+
+interface TrackRowProps {
+  track: Track;
+  queueContext?: Track[];
+  onRemoved?: () => void;
+}
+
+export function TrackRow({ track, queueContext }: TrackRowProps) {
+  const {
+    currentTrack,
+    isPlaying,
+    likedIds,
+    playlists,
+    playTrack,
+    togglePlayPause,
+    toggleLike,
+    addToQueue,
+    addTrackToPlaylist,
+  } = usePlayer();
+
+  const [showPicker, setShowPicker] = useState(false);
+  const [queuedNotice, setQueuedNotice] = useState(false);
+
+  const active = currentTrack?.id === track.id;
+  const playable =
+    track.availability === 'preview' ||
+    track.availability === 'full' ||
+    track.availability === 'embed_only' ||
+    track.availability === 'local_synth_demo';
+  const liked = likedIds.includes(track.id);
+
+  const handlePrimary = () => {
+    if (!playable) return;
+    if (active && track.availability !== 'embed_only') {
+      togglePlayPause();
+    } else {
+      playTrack(track, queueContext);
+    }
+  };
+
+  const handleQueue = () => {
+    if (!playable) return;
+    addToQueue(track);
+    setQueuedNotice(true);
+    window.setTimeout(() => setQueuedNotice(false), 1200);
+  };
+
+  return (
+    <div className="relative px-3 py-2.5 sm:px-4">
+      <div className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={handlePrimary}
+          disabled={!playable}
+          className="flex min-w-0 flex-1 items-center gap-3.5 text-left disabled:cursor-not-allowed disabled:opacity-55"
+        >
+          <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg">
+            <SafeImage
+              src={track.artworkUrl}
+              alt={track.title}
+              accentColor={track.accentColor}
+              className="h-full w-full"
+            />
+            {playable && (
+              <div
+                className={`absolute inset-0 flex items-center justify-center bg-black/50 transition-opacity ${
+                  active ? 'opacity-100' : 'opacity-0 hover:opacity-100'
+                }`}
+              >
+                {active && isPlaying ? (
+                  <Pause className="h-4 w-4 fill-white text-white" />
+                ) : (
+                  <Play className="ml-0.5 h-4 w-4 fill-white text-white" />
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0">
+            <p className={`truncate text-sm font-medium ${active ? 'text-[#f07d63]' : 'text-zinc-100'}`}>
+              {track.title}
+            </p>
+            <p className="truncate text-xs text-zinc-400">
+              {track.artist}
+              {track.album ? ` · ${track.album}` : track.genre ? ` · ${track.genre}` : ''}
+              {track.releaseYear ? ` · ${track.releaseYear}` : ''}
+            </p>
+          </div>
+        </button>
+
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          {playable && (
+            <>
+              <button
+                type="button"
+                onClick={handleQueue}
+                title={queuedNotice ? 'Added to queue' : 'Add to queue'}
+                aria-label={`Add ${track.title} to queue`}
+                className="hidden h-9 w-9 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-zinc-100 sm:flex"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+
+              {playlists.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowPicker((prev) => !prev)}
+                  title="Add to playlist"
+                  aria-label={`Add ${track.title} to playlist`}
+                  className="hidden h-9 w-9 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-zinc-100 sm:flex"
+                >
+                  <ListPlus className="h-4 w-4" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => toggleLike(track)}
+                aria-label={liked ? `Remove ${track.title} from favourites` : `Save ${track.title} to favourites`}
+                className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
+                  liked ? 'text-[#e85d3f]' : 'text-zinc-400 hover:bg-white/[0.08] hover:text-zinc-100'
+                }`}
+              >
+                <Heart className={`h-4 w-4 ${liked ? 'fill-current' : ''}`} />
+              </button>
+            </>
+          )}
+
+          <span
+            className={`ml-1 w-11 text-right font-mono text-xs tabular-nums ${
+              track.isLive ? 'font-semibold text-[#f07d63]' : 'text-zinc-500'
+            }`}
+          >
+            {!playable ? '—' : track.isLive ? 'LIVE' : track.durationSec > 0 ? formatDuration(track.durationSec) : 'Full'}
+          </span>
+        </div>
+      </div>
+
+      {showPicker && playlists.length > 0 && (
+        <div className="mt-2 ml-14 rounded-xl border border-white/10 bg-[#17171d] p-2">
+          <p className="px-2 py-1 text-[11px] font-medium text-zinc-400">Add to playlist</p>
+          {playlists.map((pl) => {
+            const exists = pl.trackIds.includes(track.id);
+            return (
+              <button
+                key={pl.id}
+                type="button"
+                onClick={() => {
+                  if (!exists) addTrackToPlaylist(pl.id, track);
+                  setShowPicker(false);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-white/[0.06]"
+              >
+                <span className="truncate">{pl.title}</span>
+                <span className="text-zinc-500">{exists ? 'Added' : 'Add'}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
