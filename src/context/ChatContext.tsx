@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   collection,
   deleteDoc,
@@ -55,6 +63,12 @@ interface ChatContextValue {
   groups: ChatGroupSummary[];
   activeGroupId: string | null;
   setActiveGroupId: (id: string | null) => void;
+  unreadGroupIds: Set<string>;
+  hasUnreadChat: boolean;
+  setViewingChatGroupId: (id: string | null) => void;
+  markGroupAsRead: (groupId: string) => void;
+  openGroupChat: (groupId: string) => void;
+  chatFocusNonce: number;
   chatLoading: boolean;
   chatError: string | null;
   clearChatError: () => void;
@@ -159,21 +173,109 @@ export function sharedTrackToTrack(p: SharedTrackPayload): Track {
   };
 }
 
+const SEEN_STORAGE_PREFIX = 'justice_chat_seen_';
+
+function loadSeenMap(uid: string | null): Record<string, string> {
+  if (!uid || typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(`${SEEN_STORAGE_PREFIX}${uid}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'string' && v.length > 0) {
+        out[k] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveSeenMap(uid: string | null, map: Record<string, string>) {
+  if (!uid || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`${SEEN_STORAGE_PREFIX}${uid}`, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function isTimestampNewer(candidateIso: string | undefined, seenIso: string | undefined): boolean {
+  if (!candidateIso) return false;
+  if (!seenIso) return true;
+  const candidateMs = Date.parse(candidateIso);
+  const seenMs = Date.parse(seenIso);
+  if (Number.isFinite(candidateMs) && Number.isFinite(seenMs)) {
+    return candidateMs > seenMs;
+  }
+  return candidateIso > seenIso;
+}
+
 export function ChatProvider({ children }: { children: React.ReactNode }) {
   const { user, profile, authReady } = useAuth();
   const uid = user?.uid ?? null;
 
   const [groups, setGroups] = useState<ChatGroupSummary[]>([]);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [viewingChatGroupId, setViewingChatGroupId] = useState<string | null>(null);
+  const [chatFocusNonce, setChatFocusNonce] = useState(0);
+  const [seenMap, setSeenMap] = useState<Record<string, string>>({});
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+
+  const recentSelfSendRef = useRef<Record<string, number>>({});
+  const groupsRef = useRef<ChatGroupSummary[]>([]);
+  groupsRef.current = groups;
+
+  useEffect(() => {
+    setSeenMap(loadSeenMap(uid));
+  }, [uid]);
+
+  const markGroupSeenAt = useCallback(
+    (groupId: string, timestampIso?: string) => {
+      if (!uid || !groupId) return;
+      const targetGroup = groupsRef.current.find((g) => g.id === groupId);
+      const effectiveTs = timestampIso ?? targetGroup?.lastMessageAt;
+      if (!effectiveTs) return;
+
+      setSeenMap((prev) => {
+        if (prev[groupId] && !isTimestampNewer(effectiveTs, prev[groupId])) {
+          return prev;
+        }
+        const next = { ...prev, [groupId]: effectiveTs };
+        saveSeenMap(uid, next);
+        return next;
+      });
+    },
+    [uid]
+  );
+
+  const markGroupAsRead = useCallback(
+    (groupId: string) => {
+      markGroupSeenAt(groupId);
+    },
+    [markGroupSeenAt]
+  );
+
+  const openGroupChat = useCallback(
+    (groupId: string) => {
+      setActiveGroupId(groupId);
+      setChatFocusNonce((n) => n + 1);
+      markGroupSeenAt(groupId);
+    },
+    [markGroupSeenAt]
+  );
 
   useEffect(() => {
     if (!authReady) return;
     if (!uid) {
       setGroups([]);
       setActiveGroupId(null);
+      setViewingChatGroupId(null);
       setChatLoading(false);
       return;
     }
@@ -214,6 +316,28 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           if (prev && list.some((g) => g.id === prev)) return prev;
           return list[0]?.id ?? null;
         });
+
+        // Auto-mark seen if this snapshot update came immediately after our own sendMessage
+        const now = Date.now();
+        setSeenMap((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const grp of list) {
+            if (!grp.lastMessageAt) continue;
+            const selfTs = recentSelfSendRef.current[grp.id];
+            const isRecentSelfSend = typeof selfTs === 'number' && now - selfTs < 15_000;
+            if (isRecentSelfSend && isTimestampNewer(grp.lastMessageAt, next[grp.id])) {
+              next[grp.id] = grp.lastMessageAt;
+              changed = true;
+            }
+          }
+          if (changed) {
+            saveSeenMap(uid, next);
+            return next;
+          }
+          return prev;
+        });
+
         setChatLoading(false);
       },
       (error) => {
@@ -229,6 +353,26 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
     return () => unsubscribe();
   }, [authReady, uid]);
+
+  // Mark the currently open group chat as read whenever viewing it while page is visible
+  useEffect(() => {
+    if (!uid || !viewingChatGroupId) return;
+    const syncVisibleRead = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const target = groups.find((g) => g.id === viewingChatGroupId);
+      if (target?.lastMessageAt) {
+        markGroupSeenAt(target.id, target.lastMessageAt);
+      }
+    };
+
+    syncVisibleRead();
+    document.addEventListener('visibilitychange', syncVisibleRead);
+    window.addEventListener('focus', syncVisibleRead);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibleRead);
+      window.removeEventListener('focus', syncVisibleRead);
+    };
+  }, [uid, viewingChatGroupId, groups, markGroupSeenAt]);
 
   const createGroup = useCallback(
     async (rawName: string, rawDescription: string, rawUsernames: string[]): Promise<CreateGroupResult> => {
@@ -393,6 +537,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       ).slice(0, 160);
 
       try {
+        recentSelfSendRef.current[groupId] = Date.now();
         const batch = writeBatch(db);
         batch.set(msgRef, messagePayload);
         batch.update(groupRef, {
@@ -401,7 +546,9 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           updatedAt: serverTimestamp(),
         });
         await batch.commit();
+        recentSelfSendRef.current[groupId] = Date.now();
       } catch (error) {
+        delete recentSelfSendRef.current[groupId];
         handleFirestoreError(error, OperationType.CREATE, `chatGroups/${groupId}/messages/${msgId}`);
       }
     },
@@ -466,11 +613,33 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const closeCreateModal = useCallback(() => setIsCreateModalOpen(false), []);
   const clearChatError = useCallback(() => setChatError(null), []);
 
+  const unreadGroupIds = useMemo(() => {
+    const set = new Set<string>();
+    if (!uid) return set;
+    const isPageVisible = typeof document === 'undefined' || !document.hidden;
+    for (const grp of groups) {
+      if (!grp.lastMessageAt) continue;
+      if (viewingChatGroupId === grp.id && isPageVisible) continue;
+      if (isTimestampNewer(grp.lastMessageAt, seenMap[grp.id])) {
+        set.add(grp.id);
+      }
+    }
+    return set;
+  }, [uid, groups, seenMap, viewingChatGroupId]);
+
+  const hasUnreadChat = unreadGroupIds.size > 0;
+
   const value = useMemo<ChatContextValue>(
     () => ({
       groups,
       activeGroupId,
       setActiveGroupId,
+      unreadGroupIds,
+      hasUnreadChat,
+      setViewingChatGroupId,
+      markGroupAsRead,
+      openGroupChat,
+      chatFocusNonce,
       chatLoading,
       chatError,
       clearChatError,
@@ -486,6 +655,11 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [
       groups,
       activeGroupId,
+      unreadGroupIds,
+      hasUnreadChat,
+      markGroupAsRead,
+      openGroupChat,
+      chatFocusNonce,
       chatLoading,
       chatError,
       clearChatError,

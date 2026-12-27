@@ -46,6 +46,11 @@ export function SocialScreen() {
     groups,
     activeGroupId,
     setActiveGroupId,
+    unreadGroupIds,
+    hasUnreadChat,
+    setViewingChatGroupId,
+    markGroupAsRead,
+    chatFocusNonce,
     chatLoading,
     chatError,
     clearChatError,
@@ -118,6 +123,24 @@ export function SocialScreen() {
       clearRequestedSocialTab();
     }
   }, [requestedSocialTab, clearRequestedSocialTab]);
+
+  // Clicking a chat group from the desktop sidebar always opens that group's chat box
+  useEffect(() => {
+    if (chatFocusNonce > 0) {
+      setTab('groups');
+      setGroupPaneView('chat');
+    }
+  }, [chatFocusNonce]);
+
+  // Report to ChatContext which group chat is actively being viewed so unread red dots clear accurately
+  useEffect(() => {
+    const viewingId =
+      user && tab === 'groups' && groupPaneView === 'chat' && activeGroupId
+        ? activeGroupId
+        : null;
+    setViewingChatGroupId(viewingId);
+    return () => setViewingChatGroupId(null);
+  }, [user, tab, groupPaneView, activeGroupId, setViewingChatGroupId]);
 
   // Keep subviews synced when activeRoomSession changes programmatically (e.g. via AI)
   useEffect(() => {
@@ -192,6 +215,10 @@ export function SocialScreen() {
           .reverse();
         setMessages(list);
         setMessagesLoading(false);
+        const latestMsg = list[list.length - 1];
+        if (latestMsg && latestMsg.senderId === user.uid) {
+          markGroupAsRead(activeGroupId);
+        }
         window.requestAnimationFrame(() => {
           scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
         });
@@ -207,7 +234,7 @@ export function SocialScreen() {
     );
 
     return () => unsubscribe();
-  }, [user, activeGroupId]);
+  }, [user, activeGroupId, markGroupAsRead]);
 
   useEffect(() => {
     if (tab === 'live' && activeLiveRoomMessages.length > 0) {
@@ -412,8 +439,14 @@ export function SocialScreen() {
               aria-label="Switch chat group"
               className="flex min-h-[42px] min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-xl border border-white/[0.08] bg-[#19191F] px-3 py-2 text-left transition-colors hover:border-[#E34855]/45 sm:max-w-[360px] sm:px-3.5"
             >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#E34855]/30 bg-[#761B2B]/25 text-[#E34855]">
+              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#E34855]/30 bg-[#761B2B]/25 text-[#E34855]">
                 <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                {groups.some((g) => g.id !== activeGroup.id && unreadGroupIds.has(g.id)) && (
+                  <span
+                    aria-label="Unread messages in another group"
+                    className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-[#19191F]"
+                  />
+                )}
               </div>
               <div className="min-w-0 flex-1 overflow-hidden">
                 <div className="flex min-w-0 items-center gap-2">
@@ -471,6 +504,7 @@ export function SocialScreen() {
                 <div className="max-h-72 space-y-1 overflow-y-auto p-1.5">
                   {groups.map((grp) => {
                     const selected = grp.id === activeGroup.id;
+                    const hasUnread = unreadGroupIds.has(grp.id);
                     return (
                       <button
                         key={grp.id}
@@ -490,15 +524,25 @@ export function SocialScreen() {
                             {selected && (
                               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
                             )}
-                            <p className="truncate text-xs font-semibold">{grp.name}</p>
+                            <p className={`truncate text-xs ${hasUnread ? 'font-bold text-[#F4F1F2]' : 'font-semibold'}`}>
+                              {grp.name}
+                            </p>
                           </div>
                           <p className="mt-0.5 truncate text-[11px] text-[#71717A]">
                             {grp.lastMessageText || grp.description || 'No messages yet'}
                           </p>
                         </div>
-                        <span className="shrink-0 font-mono text-[10px] text-[#A1A1AA] tabular-nums">
-                          {grp.memberIds.length}
-                        </span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {hasUnread && (
+                            <span
+                              aria-label={`Unread messages in ${grp.name}`}
+                              className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.75)]"
+                            />
+                          )}
+                          <span className="font-mono text-[10px] text-[#A1A1AA] tabular-nums">
+                            {grp.memberIds.length}
+                          </span>
+                        </div>
                       </button>
                     );
                   })}
@@ -668,6 +712,12 @@ export function SocialScreen() {
         >
           <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
           Chat Groups
+          {hasUnreadChat && tab !== 'groups' && (
+            <span
+              aria-label="Unread chat messages"
+              className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.75)]"
+            />
+          )}
         </button>
 
         <button
@@ -755,6 +805,12 @@ export function SocialScreen() {
                     >
                       <MessageSquare className="h-3.5 w-3.5" />
                       Group Chat
+                      {unreadGroupIds.has(activeGroup.id) && groupPaneView !== 'chat' && (
+                        <span
+                          aria-label="Unread messages in this group"
+                          className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.75)]"
+                        />
+                      )}
                     </button>
 
                     {([1, 2] as const).map((slot) => {
