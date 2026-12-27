@@ -26,6 +26,10 @@ export interface SpeechRecognitionLike {
   lang: string;
   maxAlternatives?: number;
   onstart: (() => void) | null;
+  onaudiostart?: (() => void) | null;
+  onaudioend?: (() => void) | null;
+  onspeechstart?: (() => void) | null;
+  onspeechend?: (() => void) | null;
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
   onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
   onend: (() => void) | null;
@@ -339,6 +343,24 @@ export function speakReply(text: string, onStart?: () => void, onEnd?: () => voi
     return;
   }
 
+  let settled = false;
+  let safetyTimer: number | null = null;
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    if (safetyTimer !== null) {
+      window.clearTimeout(safetyTimer);
+      safetyTimer = null;
+    }
+    onEnd?.();
+  };
+
+  const maxDurationMs = Math.max(4500, Math.min(14000, clean.length * 85 + 2500));
+  safetyTimer = window.setTimeout(() => {
+    stopSpeaking();
+    finish();
+  }, maxDurationMs);
+
   try {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(clean.slice(0, 320));
@@ -352,12 +374,14 @@ export function speakReply(text: string, onStart?: () => void, onEnd?: () => voi
       voices.find((v) => /^en/i.test(v.lang));
     if (preferred) utterance.voice = preferred;
 
-    utterance.onstart = () => onStart?.();
-    utterance.onend = () => onEnd?.();
-    utterance.onerror = () => onEnd?.();
+    utterance.onstart = () => {
+      if (!settled) onStart?.();
+    };
+    utterance.onend = finish;
+    utterance.onerror = finish;
     window.speechSynthesis.speak(utterance);
   } catch {
-    onEnd?.();
+    finish();
   }
 }
 

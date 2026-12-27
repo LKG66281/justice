@@ -738,6 +738,17 @@ export function FloatingAIChat({
   startFollowUpRef.current = voice.startFollowUpListening;
   ensureArmedForPlaybackRef.current = voice.ensureArmedForPlayback;
 
+  const refreshIfStaleRef = useRef(voice.refreshIfStale);
+  refreshIfStaleRef.current = voice.refreshIfStale;
+  const currentTrackId = player.currentTrack?.id ?? null;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      refreshIfStaleRef.current(4000);
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [player.isPlaying, currentTrackId]);
+
   useEffect(() => {
     if (isOpen) {
       window.requestAnimationFrame(() => {
