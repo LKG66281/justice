@@ -275,9 +275,9 @@ export function FullPlayer() {
           </div>
         )}
 
-        {/* Pinned official YouTube Music embed slot (top 56px + 12px = 68px; strictly >= 200x200px, zero scroll overlap across Player, Queue, Sound) */}
+        {/* Pinned official YouTube Music embed slot (top 56px + 4px = 60px; strictly >= 200x200px, zero scroll overlap across Player, Queue, Sound) */}
         {currentTrack.availability === 'embed_only' && (
-          <div className="shrink-0 border-b border-white/[0.08] bg-[#09090C]/95 px-4 pb-3 pt-3">
+          <div className="shrink-0 border-b border-white/[0.08] bg-[#09090C]/95 px-4 pb-2 pt-1">
             <div
               className={`mx-auto h-[200px] rounded-xl bg-transparent transition-[width] duration-200 ${
                 panel === 'now' ? 'w-[min(calc(100vw-32px),300px)] min-w-[200px]' : 'w-[200px]'

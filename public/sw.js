@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sona-shell-v1';
+const CACHE_NAME = 'justice-shell-v2';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -28,9 +28,37 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  // Never cache API calls or non-same-origin audio streams
-  if (url.pathname.startsWith('/api/') || url.origin !== self.location.origin) return;
+  // Never cache API calls, service worker updates, or external origins
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/sw.js' ||
+    url.origin !== self.location.origin
+  ) {
+    return;
+  }
 
+  const isHtmlNavigation =
+    request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('.html');
+
+  if (isHtmlNavigation) {
+    // Always hit network first so fresh deployments / rehosts load immediately
+    event.respondWith(
+      fetch(request, { cache: 'no-store' })
+        .then((response) => {
+          if (response && response.ok && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request).then((c) => c || caches.match('/index.html')))
+    );
+    return;
+  }
+
+  // Static assets: return cached while revalidating from network
   event.respondWith(
     caches.match(request).then((cached) => {
       const networkFetch = fetch(request)
@@ -41,7 +69,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => cached || caches.match('/index.html'));
+        .catch(() => cached);
       return cached || networkFetch;
     })
   );
