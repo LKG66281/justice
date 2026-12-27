@@ -87,7 +87,9 @@ function AppShell() {
 
           <main
             className={`mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9 ${
-              currentTrack ? 'pb-44 md:pb-36' : 'pb-32 md:pb-24'
+              currentTrack
+                ? 'pb-[calc(10rem+env(safe-area-inset-bottom,0px))] md:pb-36'
+                : 'pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-24'
             }`}
           >
             {renderScreen()}

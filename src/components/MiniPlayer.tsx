@@ -1,4 +1,4 @@
-import { Heart, Loader2, LogOut, Pause, Play, Radio, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { Heart, ListMusic, Loader2, LogOut, Pause, Play, Radio, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
 import { useRooms } from '../context/RoomsContext';
@@ -24,6 +24,7 @@ export function MiniPlayer() {
     toggleMute,
     setVolume,
     setFullPlayerOpen,
+    setPlayerPanel,
   } = usePlayer();
   const {
     activeRoomSession,
@@ -55,7 +56,7 @@ export function MiniPlayer() {
   const liked = likedIds.includes(currentTrack.id);
 
   return (
-    <div className="fixed bottom-14 left-0 right-0 z-30 border-t border-white/[0.08] bg-[#121217] md:bottom-0 md:left-60">
+    <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-[35] border-t border-white/[0.1] bg-[#121217] shadow-[0_-8px_24px_rgba(0,0,0,0.45)] md:bottom-0 md:left-60">
       {/* Dual-layer live fetching + playback progress bar */}
       <div
         className="relative h-[2px] w-full overflow-hidden bg-white/[0.08]"
@@ -75,12 +76,15 @@ export function MiniPlayer() {
         />
       </div>
 
-      <div className="flex h-14 items-center justify-between gap-3 px-3 sm:px-5 md:h-16">
-        {/* Track summary opens full-screen player (Play/Pause button never opens popup) */}
+      <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 md:h-16">
+        {/* Track summary opens full-screen player */}
         <button
           type="button"
-          onClick={() => setFullPlayerOpen(true)}
-          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
+          onClick={() => {
+            setPlayerPanel('now');
+            setFullPlayerOpen(true);
+          }}
+          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3"
           aria-label="Open full-screen player"
         >
           <SafeImage
@@ -111,7 +115,20 @@ export function MiniPlayer() {
         </button>
 
         {/* Unified playback controls */}
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setPlayerPanel('queue');
+              setFullPlayerOpen(true);
+            }}
+            aria-label="Open playback queue"
+            title="Queue"
+            className="flex h-11 w-10 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2] md:h-10"
+          >
+            <ListMusic className="h-4 w-4" aria-hidden="true" />
+          </button>
+
           <button
             type="button"
             onClick={() => toggleLike(currentTrack)}

@@ -25,12 +25,31 @@ const FLOOR_FRICTION = 0.78;
 const ROBOT_WIDTH = 60;
 const ROBOT_HEIGHT = 76;
 
+let cachedSafeBottom: number | null = null;
+function getSafeAreaBottomPx(): number {
+  if (typeof document === 'undefined' || !document.body) return 0;
+  if (cachedSafeBottom !== null) return cachedSafeBottom;
+  try {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom,0px);pointer-events:none;visibility:hidden;';
+    document.body.appendChild(probe);
+    const val = probe.getBoundingClientRect().height || 0;
+    document.body.removeChild(probe);
+    cachedSafeBottom = Number.isFinite(val) ? val : 0;
+    return cachedSafeBottom;
+  } catch {
+    return 0;
+  }
+}
+
 function getFloorOffsetPx(hasBottomPlayer: boolean): number {
   const isDesktop = typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
-  if (hasBottomPlayer) {
-    return isDesktop ? 86 : 132;
+  if (isDesktop) {
+    return hasBottomPlayer ? 86 : 20;
   }
-  return isDesktop ? 20 : 70;
+  const safeBottom = getSafeAreaBottomPx();
+  // MobileBottomNav (56px + safeBottom) + MiniPlayer (58px) + breathing room
+  return hasBottomPlayer ? 124 + safeBottom : 66 + safeBottom;
 }
 
 export function RobotMascot({

@@ -806,7 +806,9 @@ export function FloatingAIChat({
           role="dialog"
           aria-label="Gemini music assistant"
           className={`fixed right-3 z-50 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217] shadow-[0_24px_80px_rgba(0,0,0,0.75)] transition-all duration-200 md:right-5 ${
-            player.currentTrack ? 'bottom-[215px] md:bottom-[175px]' : 'bottom-[155px] md:bottom-[110px]'
+            player.currentTrack
+              ? 'bottom-[calc(7.75rem+env(safe-area-inset-bottom,0px))] md:bottom-[175px]'
+              : 'bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] md:bottom-[110px]'
           } ${
             expanded
               ? 'h-[min(78vh,740px)] w-[min(760px,calc(100vw-32px))]'

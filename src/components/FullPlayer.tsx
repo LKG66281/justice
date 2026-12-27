@@ -160,7 +160,7 @@ export function FullPlayer() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[#09090C]"
+      className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#09090C]"
       role="dialog"
       aria-modal="true"
       aria-label="Full-screen audio player"
@@ -174,13 +174,13 @@ export function FullPlayer() {
         }}
       />
 
-      <div className="relative z-10 mx-auto flex min-h-full w-full max-w-5xl flex-col px-5 py-4 sm:px-8 sm:py-6">
-        {/* Top controls */}
-        <div className="flex items-center justify-between gap-4">
+      <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
+        {/* Top pinned controls (fixed h-14 = 56px so PersistentYouTubeStage always docks cleanly at top-[68px]) */}
+        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-4 sm:px-8">
           <button
             type="button"
             onClick={() => setFullPlayerOpen(false)}
-            aria-label="Close full-screen player"
+            aria-label="Minimize full-screen player"
             className="flex h-11 w-11 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
           >
             <ChevronDown className="h-6 w-6" aria-hidden="true" />
@@ -190,7 +190,7 @@ export function FullPlayer() {
             {(
               [
                 { id: 'now', label: 'Player' },
-                { id: 'queue', label: isSyncedRoom ? `Room Queue (${roomQueueLen})` : `Queue (${queue.length})` },
+                { id: 'queue', label: isSyncedRoom ? `Room (${roomQueueLen})` : `Queue (${queue.length})` },
                 { id: 'audio', label: 'Sound' },
               ] as const
             ).map((tab) => (
@@ -219,9 +219,9 @@ export function FullPlayer() {
           </button>
         </div>
 
-        {/* Add-to-playlist popover */}
+        {/* Add-to-playlist popover (floating overlay so it never shifts the YouTube dock) */}
         {showPlaylistPicker && (
-          <div className="mx-auto mt-3 w-full max-w-md rounded-xl border border-white/[0.08] bg-[#19191F] p-4">
+          <div className="fixed right-4 top-[62px] z-[70] w-[min(calc(100vw-32px),360px)] rounded-xl border border-white/[0.1] bg-[#19191F] p-4 shadow-2xl shadow-black/80 sm:right-8">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-sm font-semibold text-[#F4F1F2]">Add to playlist</h3>
               <button
@@ -275,38 +275,44 @@ export function FullPlayer() {
           </div>
         )}
 
+        {/* Pinned official YouTube Music embed slot (top 56px + 12px = 68px; strictly >= 200x200px, zero scroll overlap across Player, Queue, Sound) */}
+        {currentTrack.availability === 'embed_only' && (
+          <div className="shrink-0 border-b border-white/[0.08] bg-[#09090C]/95 px-4 pb-3 pt-3">
+            <div
+              className={`mx-auto h-[200px] rounded-xl bg-transparent transition-[width] duration-200 ${
+                panel === 'now' ? 'w-[min(calc(100vw-32px),300px)] min-w-[200px]' : 'w-[200px]'
+              }`}
+              aria-hidden="true"
+            />
+          </div>
+        )}
+
+        {/* Dedicated scrollable panel body cleanly below pinned YouTube slot */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 pb-safe sm:px-8 sm:py-6">
+
         {/* Main view */}
         {panel === 'now' && (
           currentTrack.availability === 'embed_only' ? (
-            <div className="flex flex-1 flex-col items-center justify-start gap-5 pb-8">
-              {/* Reserves exact space aligned with the compact official YouTube Music embedded dock (zero remount) */}
-              <div
-                className="mt-1 aspect-video w-[min(78vw,272px)] shrink-0 rounded-xl bg-transparent"
-                aria-hidden="true"
-              />
-
-              {/* Audio-focused track presentation: Album Art + Track Metadata */}
-              <div className="flex w-full max-w-[620px] flex-col items-center gap-4 rounded-xl border border-white/[0.08] bg-[#121217]/90 p-4 sm:flex-row sm:items-center sm:p-5">
+            <div className="mx-auto flex w-full max-w-[620px] flex-1 flex-col justify-start gap-4 pb-6">
+              {/* Compact Audio-focused Track Card: Album Art + Track Metadata */}
+              <div className="flex items-center gap-3.5 rounded-xl border border-white/[0.08] bg-[#121217]/90 p-3 sm:gap-4 sm:p-4">
                 <SafeImage
                   src={currentTrack.artworkUrl}
                   alt={currentTrack.title}
                   accentColor={currentTrack.accentColor}
-                  className="aspect-square w-36 shrink-0 rounded-xl border border-white/[0.08] shadow-xl shadow-black/70 sm:w-40"
+                  className="aspect-square h-16 w-16 shrink-0 rounded-lg border border-white/[0.08] shadow-lg shadow-black/60 sm:h-20 sm:w-20"
                 />
-                <div className="flex w-full min-w-0 flex-1 items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className={`text-xs font-medium ${isSyncedRoom ? 'text-emerald-300' : 'text-[#E34855]'}`}>
+                    <p className={`text-[11px] font-medium ${isSyncedRoom ? 'text-emerald-300' : 'text-[#E34855]'}`}>
                       {isSyncedRoom
                         ? `Live Sync · ${roomName} · Cannot be paused locally`
                         : 'YouTube Music · Official embedded stream'}
                     </p>
-                    <h2 className="mt-1 line-clamp-2 font-display text-xl font-bold leading-snug text-[#F4F1F2] sm:text-2xl">
+                    <h2 className="mt-0.5 line-clamp-1 font-display text-base font-bold text-[#F4F1F2] sm:text-xl">
                       {currentTrack.title}
                     </h2>
-                    <p className="mt-1 truncate text-sm text-[#A1A1AA]">{currentTrack.artist}</p>
-                    <p className="mt-2 font-mono text-[11px] text-[#71717A]">
-                      {currentTrack.album || 'YouTube Music'} · Official Player SDK
-                    </p>
+                    <p className="truncate text-xs text-[#A1A1AA] sm:text-sm">{currentTrack.artist}</p>
                   </div>
                   <button
                     type="button"
@@ -321,7 +327,7 @@ export function FullPlayer() {
                 </div>
               </div>
 
-              <div className="w-full max-w-[620px] space-y-5">
+              <div className="w-full space-y-4">
 
                 {/* Live synced seek + fetching/buffer progress bar */}
                 <div className="space-y-2">
@@ -772,7 +778,7 @@ export function FullPlayer() {
         )}
 
         {panel === 'queue' && (
-          <div className={`mx-auto mt-6 w-full max-w-2xl flex-1 ${currentTrack.availability === 'embed_only' ? 'pb-44' : 'pb-10'}`}>
+          <div className="mx-auto mt-1 w-full max-w-2xl flex-1 pb-10">
             {isSyncedRoom ? (
               <div>
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -1057,6 +1063,7 @@ export function FullPlayer() {
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );
