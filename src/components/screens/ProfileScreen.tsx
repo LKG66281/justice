@@ -1,5 +1,5 @@
-import { AlertCircle, LogIn, LogOut, Mic, Plus, RotateCcw, Save, ShieldCheck, Trash2, User, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, Camera, LogIn, LogOut, Mic, Plus, RotateCcw, Save, ShieldCheck, Trash2, User, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { buildPreferenceProfile } from '../../lib/recommendations';
@@ -16,9 +16,53 @@ import {
   type WakeWordConfig,
 } from '../../lib/voiceAssistant';
 import type { UserPrivacySettings } from '../../types/social';
+import { PWAInstallButton } from '../PWAInstallButton';
 import { SafeImage } from '../SafeImage';
 
 const WAKE_SUGGESTIONS = ['bhai', 'hey bhai', 'suno', 'hey justice', 'hello'];
+
+async function compressAvatarFile(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose an image file (JPG, PNG, or WebP).');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not read the selected image.'));
+      el.src = objectUrl;
+    });
+
+    const size = 160;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Image processing is not supported in this browser.');
+    }
+
+    const minSide = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    const sx = Math.max(0, ((img.naturalWidth || img.width) - minSide) / 2);
+    const sy = Math.max(0, ((img.naturalHeight || img.height) - minSide) / 2);
+
+    ctx.fillStyle = '#09090C';
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+    let dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+    if (dataUrl.length > 30000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+    }
+    if (dataUrl.length > 34000) {
+      throw new Error('Photo is still too large after compression. Try another image.');
+    }
+    return dataUrl;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 export function ProfileScreen() {
   const {
@@ -48,6 +92,8 @@ export function ProfileScreen() {
   const [wakeConfig, setWakeConfig] = useState<WakeWordConfig>(() => loadWakeWordConfig());
   const [newWakePhrase, setNewWakePhrase] = useState('');
   const [wakeHint, setWakeHint] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (profile) {
@@ -75,9 +121,56 @@ export function ProfileScreen() {
         favoriteArtists: artistsText.split(','),
         musicInterests: interestsText.split(','),
       });
-      setSaveMessage('Profile saved to Firestore.');
+      setSaveMessage('Profile saved.');
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Unable to save profile.');
+    }
+  };
+
+  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !profile) return;
+    setSaveMessage(null);
+    setSaveError(null);
+    setPhotoBusy(true);
+    try {
+      const compressed = await compressAvatarFile(file);
+      await saveProfile({
+        displayName: displayName.trim() || profile.displayName,
+        username: username.trim() || profile.username,
+        bio,
+        avatarUrl: compressed,
+        favoriteArtists: artistsText.split(','),
+        musicInterests: interestsText.split(','),
+      });
+      setSaveMessage('Profile photo updated.');
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not update profile photo.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleResetPhoto = async () => {
+    if (!user || !profile) return;
+    setSaveMessage(null);
+    setSaveError(null);
+    setPhotoBusy(true);
+    try {
+      await saveProfile({
+        displayName: displayName.trim() || profile.displayName,
+        username: username.trim() || profile.username,
+        bio,
+        avatarUrl: user.photoURL ?? '',
+        favoriteArtists: artistsText.split(','),
+        musicInterests: interestsText.split(','),
+      });
+      setSaveMessage('Restored default photo.');
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not restore photo.');
+    } finally {
+      setPhotoBusy(false);
     }
   };
 
@@ -193,23 +286,62 @@ export function ProfileScreen() {
       ) : (
         <section className="space-y-6 rounded-2xl border border-white/[0.08] bg-[#121217] p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
-            <div className="flex items-center gap-4">
-              {user.photoURL ? (
-                <SafeImage
-                  src={user.photoURL}
-                  alt={profile?.displayName ?? 'Profile picture'}
-                  className="h-14 w-14 rounded-full"
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="relative shrink-0">
+                {(profile?.avatarUrl || user.photoURL) ? (
+                  <SafeImage
+                    src={profile?.avatarUrl || user.photoURL || undefined}
+                    alt={profile?.displayName ?? 'Profile picture'}
+                    className="h-16 w-16 rounded-full border border-white/[0.1]"
+                  />
+                ) : (
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/[0.08] bg-[#19191F] text-[#A1A1AA]">
+                    <User className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  disabled={photoBusy || authBusy}
+                  aria-label="Upload profile photo"
+                  title="Change profile photo"
+                  className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-[#09090C] bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-50"
+                >
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoSelected}
+                  className="hidden"
                 />
-              ) : (
-                <div className="flex h-14 w-14 items-center justify-center rounded-full border border-white/[0.08] bg-[#19191F] text-[#A1A1AA]">
-                  <User className="h-6 w-6" aria-hidden="true" />
-                </div>
-              )}
-              <div>
-                <h2 className="text-lg font-semibold text-[#F4F1F2]">{profile?.displayName ?? user.displayName}</h2>
-                <p className="text-xs text-[#A1A1AA]">
+              </div>
+              <div className="min-w-0">
+                <h2 className="truncate text-lg font-semibold text-[#F4F1F2]">{profile?.displayName ?? user.displayName}</h2>
+                <p className="truncate text-xs text-[#A1A1AA]">
                   @{profile?.username ?? 'setting_up'} · {user.email}
                 </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    disabled={photoBusy || authBusy}
+                    className="text-xs font-medium text-[#E34855] hover:underline disabled:opacity-50"
+                  >
+                    {photoBusy ? 'Uploading…' : 'Change photo'}
+                  </button>
+                  {profile?.avatarUrl && profile.avatarUrl !== (user.photoURL ?? '') && (
+                    <button
+                      type="button"
+                      onClick={handleResetPhoto}
+                      disabled={photoBusy || authBusy}
+                      className="text-xs text-[#A1A1AA] hover:text-[#F4F1F2] disabled:opacity-50"
+                    >
+                      · Use Google photo
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -375,7 +507,7 @@ export function ProfileScreen() {
           <div className="flex items-start gap-2.5">
             <Mic className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#E34855]" aria-hidden="true" />
             <div>
-              <h2 className="text-base font-semibold text-[#F4F1F2]">AI Personalization · Wake Words</h2>
+              <h2 className="text-base font-semibold text-[#F4F1F2]">Voice & Wake Words</h2>
               <p className="text-xs text-[#A1A1AA]">
                 Set up to {MAX_WAKE_WORDS} custom voice phrases to summon Justice — works in English and Hinglish (like “bhai” or “suno”). Changes apply live without reloading.
               </p>
@@ -624,6 +756,10 @@ export function ProfileScreen() {
           </div>
         </section>
       )}
+      {/* App Shortcut */}
+      <div className="sm:max-w-xs">
+        <PWAInstallButton />
+      </div>
     </div>
   );
 }

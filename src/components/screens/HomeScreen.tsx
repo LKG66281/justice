@@ -212,11 +212,8 @@ export function HomeScreen() {
           <div className="space-y-4">
             <p className="font-display text-xs font-semibold tracking-[0.18em] text-[#E34855]">JUSTICE</p>
             <h1 className="font-display text-4xl font-bold tracking-tight text-[#F4F1F2] sm:text-5xl lg:text-[52px] lg:leading-[1.08]">
-              Music made for listening together
+              Made for listening together.
             </h1>
-            <p className="max-w-xl text-base leading-relaxed text-[#A1A1AA]">
-              Discover full-length songs, YouTube Music tracks, and live global radio — share music in private group chats, and let your taste grow naturally.
-            </p>
           </div>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -245,13 +242,7 @@ export function HomeScreen() {
             alt="Minimalist turntable playing vinyl in warm tungsten light"
             className="h-64 w-full sm:h-80 lg:h-full lg:min-h-[340px]"
           />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#09090C]/90 via-[#09090C]/25 to-transparent" />
-          <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4">
-            <div>
-              <p className="font-display text-sm font-semibold text-[#F4F1F2]">After-Hours Listening Space</p>
-              <p className="mt-0.5 text-xs text-[#A1A1AA]">Touch anywhere to ripple · Drag to paint ambient glow</p>
-            </div>
-          </div>
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#09090C]/70 via-[#09090C]/15 to-transparent" />
         </div>
       </section>
 
@@ -290,7 +281,7 @@ export function HomeScreen() {
           </div>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+        <div className="flex gap-2 overflow-x-auto pb-2 justice-scrollbar">
           {AUDIUS_GENRES.map((genre) => (
             <button
               key={genre}
@@ -364,7 +355,7 @@ export function HomeScreen() {
           </button>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+        <div className="flex gap-2 overflow-x-auto pb-2 justice-scrollbar">
           {RADIO_TAGS.map((tag) => (
             <button
               key={tag.id}

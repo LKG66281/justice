@@ -1,5 +1,5 @@
 import { Disc3 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface SafeImageProps {
   src?: string;
@@ -10,6 +10,10 @@ interface SafeImageProps {
 
 export function SafeImage({ src, alt, className = '', accentColor = '#E34855' }: SafeImageProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (!src || failed) {
     return (

@@ -55,6 +55,7 @@ interface AuthContextValue {
     displayName: string;
     username: string;
     bio: string;
+    avatarUrl?: string;
     favoriteArtists: string[];
     musicInterests: string[];
   }) => Promise<void>;
@@ -237,6 +238,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       displayName: string;
       username: string;
       bio: string;
+      avatarUrl?: string;
       favoriteArtists: string[];
       musicInterests: string[];
     }) => {
@@ -245,6 +247,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const displayName = input.displayName.trim().slice(0, 60);
       const username = input.username.trim().toLowerCase();
       const bio = input.bio.trim().slice(0, 240);
+      const nextAvatarUrl =
+        input.avatarUrl !== undefined ? input.avatarUrl.trim().slice(0, 35000) : undefined;
       const favoriteArtists = input.favoriteArtists
         .map((s) => s.trim().slice(0, 60))
         .filter(Boolean)
@@ -286,6 +290,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             displayName,
             username,
             bio,
+            ...(nextAvatarUrl !== undefined ? { avatarUrl: nextAvatarUrl } : {}),
             favoriteArtists,
             musicInterests,
             updatedAt: serverTimestamp(),
@@ -294,7 +299,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         setProfile((prev) =>
           prev
-            ? { ...prev, displayName, username, bio, favoriteArtists, musicInterests }
+            ? {
+                ...prev,
+                displayName,
+                username,
+                bio,
+                ...(nextAvatarUrl !== undefined ? { avatarUrl: nextAvatarUrl || undefined } : {}),
+                favoriteArtists,
+                musicInterests,
+              }
             : prev
         );
       } catch (error) {

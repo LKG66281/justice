@@ -697,7 +697,7 @@ export function FloatingAIChat({
         notifyVoiceDoneRef.current();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to reach Gemini right now.');
+      setError(err instanceof Error ? err.message : 'Unable to reach Music Assistant right now.');
       setLoading(false);
       setRunningActions(false);
       if (!isOpenRef.current) onToggleRef.current();
@@ -809,7 +809,7 @@ export function FloatingAIChat({
       {isOpen && (
         <aside
           role="dialog"
-          aria-label="Gemini music assistant"
+          aria-label="Justice music assistant"
           className={`fixed right-3 z-50 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217] shadow-[0_24px_80px_rgba(0,0,0,0.75)] transition-all duration-200 md:right-5 ${
             player.currentTrack
               ? 'bottom-[calc(7.75rem+env(safe-area-inset-bottom,0px))] md:bottom-[175px]'
@@ -838,7 +838,7 @@ export function FloatingAIChat({
               </div>
               <div className="min-w-0">
                 <p className="truncate font-display text-sm font-bold text-[#F4F1F2]">
-                  Gemini Assistant
+                  Justice Assistant
                 </p>
                 <p className="truncate text-[11px] text-[#A1A1AA]">
                   {sensorsNote
@@ -916,7 +916,7 @@ export function FloatingAIChat({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close Gemini assistant"
+                aria-label="Close Music Assistant"
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2]"
               >
                 <X className="h-4.5 w-4.5" />
@@ -931,7 +931,7 @@ export function FloatingAIChat({
               </div>
               <div className="space-y-1.5">
                 <h2 className="font-display text-base font-bold text-[#F4F1F2]">
-                  Sign in to use Gemini controls
+                  Sign in to use Music Assistant
                 </h2>
                 <p className="max-w-sm text-xs leading-relaxed text-[#A1A1AA]">
                   Guests can keep listening, searching, and throwing the robot around freely. Sign in with Google to use hands-free voice commands, manage your playlists &amp; library, clear your queue, and send group messages.
@@ -1192,7 +1192,7 @@ export function FloatingAIChat({
                 <button
                   type="submit"
                   disabled={loading || runningActions || !input.trim()}
-                  aria-label="Send message to Gemini"
+                  aria-label="Send message to Justice"
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-40"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />

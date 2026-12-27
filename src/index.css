@@ -167,6 +167,7 @@ input[type="range"].sona-slider-overlay::-moz-range-track {
 
 .justice-scrollbar::-webkit-scrollbar {
   width: 4px;
+  height: 5px;
 }
 
 .justice-scrollbar::-webkit-scrollbar-track {

@@ -316,7 +316,7 @@ export function RoomPlayerQueuePanel({
                         : ' · Paused'
                     }`
                   : effectiveCanAdd
-                  ? 'Search below or ask Justice AI to drop a track'
+                  ? 'Search below or ask Justice to drop a track'
                   : adminUsername
                   ? `Waiting for room admin (@${adminUsername}) to add a song`
                   : 'Waiting for a song to start'}
@@ -524,7 +524,7 @@ export function RoomPlayerQueuePanel({
         {queue.length === 0 ? (
           <p className="py-3 text-xs text-[#A1A1AA]">
             {effectiveCanAdd
-              ? 'Queue is empty. Search above or ask the AI assistant to add tracks here.'
+              ? 'Queue is empty. Search above or ask the Music Assistant to add tracks here.'
               : `Queue is empty. Waiting for room admin (@${adminUsername || 'host'}) to add more tracks.`}
           </p>
         ) : (
@@ -537,7 +537,7 @@ export function RoomPlayerQueuePanel({
               return (
                 <div
                   key={`${item.id}_${idx}`}
-                  className="flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-xl border border-white/[0.06] bg-[#09090C] px-2 py-2 sm:gap-2.5 sm:px-2.5"
+                  className="flex w-full min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-xl border border-white/[0.06] bg-[#09090C] px-2 py-2 sm:gap-2.5 sm:px-2.5"
                 >
                   <span className="w-4 shrink-0 text-center font-mono text-[11px] text-[#71717A] tabular-nums sm:w-5">
                     {idx + 1}
@@ -550,8 +550,8 @@ export function RoomPlayerQueuePanel({
                     </div>
                   )}
                   <div className="min-w-0 flex-1 overflow-hidden">
-                    <p className="truncate text-xs font-medium text-[#F4F1F2]">{item.title}</p>
-                    <p className="truncate text-[11px] text-[#A1A1AA]">
+                    <p className="w-full truncate text-xs font-medium text-[#F4F1F2]">{item.title}</p>
+                    <p className="w-full truncate text-[11px] text-[#A1A1AA]">
                       {item.artist}
                       {item.addedByUsername ? ` · added by @${item.addedByUsername}` : ''}
                     </p>
@@ -565,7 +565,7 @@ export function RoomPlayerQueuePanel({
                             type="button"
                             onClick={() => handlePlayTrack(sharedTrackToTrack(item))}
                             aria-label={`Play ${item.title} now`}
-                            className="flex h-8 w-7 items-center justify-center rounded-lg text-[#E34855] hover:bg-[#19191F] sm:w-8"
+                            className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-[#E34855] hover:bg-[#19191F] sm:w-8"
                           >
                             <Play className="h-3.5 w-3.5" />
                           </button>
@@ -574,7 +574,7 @@ export function RoomPlayerQueuePanel({
                             onClick={() => moveRoomQueueItem(target, idx, idx - 1)}
                             disabled={idx === 0}
                             aria-label="Move up"
-                            className="flex h-8 w-7 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] disabled:opacity-30 sm:w-8"
+                            className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] disabled:opacity-30 sm:w-8"
                           >
                             <ArrowUp className="h-3.5 w-3.5" />
                           </button>
@@ -583,7 +583,7 @@ export function RoomPlayerQueuePanel({
                             onClick={() => moveRoomQueueItem(target, idx, idx + 1)}
                             disabled={idx === queue.length - 1}
                             aria-label="Move down"
-                            className="flex h-8 w-7 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] disabled:opacity-30 sm:w-8"
+                            className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] disabled:opacity-30 sm:w-8"
                           >
                             <ArrowDown className="h-3.5 w-3.5" />
                           </button>
@@ -601,7 +601,7 @@ export function RoomPlayerQueuePanel({
                             }
                           }}
                           aria-label="Remove from queue"
-                          className="flex h-8 w-7 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#E34855] sm:w-8"
+                          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#E34855] sm:w-8"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>

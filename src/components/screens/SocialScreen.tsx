@@ -728,7 +728,7 @@ export function SocialScreen() {
             </button>
           </section>
         ) : (
-          <section className="flex min-h-[540px] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217]">
+          <section className="flex min-h-[540px] min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217]">
             {renderGroupSwitcherHeader()}
 
             {!activeGroup ? (
@@ -914,7 +914,7 @@ export function SocialScreen() {
                     </form>
                   </>
                 ) : (
-                  <div className="p-4">
+                  <div className="min-w-0 max-w-full overflow-hidden p-4">
                     {renderRoomSlotPanel(groupPaneView === 'room_2' ? 2 : 1)}
                   </div>
                 )}
@@ -949,13 +949,13 @@ export function SocialScreen() {
             </button>
           </section>
         ) : (
-          <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217]">
+          <section className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217]">
             {renderGroupSwitcherHeader()}
 
             {activeGroup && (
-              <div className="space-y-5 p-4">
+              <div className="min-w-0 max-w-full space-y-5 overflow-hidden p-4">
                 {/* Side-by-Side Private Room Cards */}
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid min-w-0 gap-3 md:grid-cols-2">
                   {([1, 2] as const).map((slot) => {
                     const roomKey: 'room_1' | 'room_2' = slot === 2 ? 'room_2' : 'room_1';
                     const r = slot === 2 ? roomSlot2 : roomSlot1;

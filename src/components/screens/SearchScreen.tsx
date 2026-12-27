@@ -4,29 +4,25 @@ import { usePlayer } from '../../context/PlayerContext';
 import {
   fetchPlaylistTracks,
   searchCatalogue,
-  type CatalogueProviderFilter,
 } from '../../lib/api';
-import { MOOD_COLLECTIONS } from '../../lib/mediaAssets';
 import type { Album, Artist, Track } from '../../types/music';
 import { SafeImage } from '../SafeImage';
 import { TrackRow } from '../TrackRow';
 
 type SearchTab = 'tracks' | 'artists' | 'albums';
 
-const SOURCE_FILTERS: Array<{ id: CatalogueProviderFilter; label: string }> = [
-  { id: 'all', label: 'All sources' },
-  { id: 'audius', label: 'Audius' },
-  { id: 'jamendo', label: 'Jamendo' },
-  { id: 'youtube', label: 'YouTube Music' },
-  { id: 'archive', label: 'Internet Archive' },
-  { id: 'radio', label: 'Live Radio' },
+const CATEGORY_CHIPS: Array<{ label: string; query: string }> = [
+  { label: 'Romantic Songs', query: 'romantic songs' },
+  { label: 'Sad Songs', query: 'sad songs' },
+  { label: 'Mind Music', query: 'mind relaxing instrumental music' },
+  { label: 'Bhakti Songs', query: 'bhakti songs' },
 ];
 
 export function SearchScreen() {
   const { searchSeedQuery, setSearchSeedQuery, recordEvent } = usePlayer();
   const [query, setQuery] = useState(searchSeedQuery);
   const [activeTab, setActiveTab] = useState<SearchTab>('tracks');
-  const [sourceFilter, setSourceFilter] = useState<CatalogueProviderFilter>('all');
+  const sourceFilter = 'all' as const;
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +44,7 @@ export function SearchScreen() {
     async (
       rawQuery: string,
       tab: SearchTab,
-      provider: CatalogueProviderFilter,
+      provider: 'all' = 'all',
       nextPage = 1,
       append = false
     ) => {
@@ -89,7 +85,7 @@ export function SearchScreen() {
           setPage(nextPage);
         } else if (tab === 'artists') {
           const { status, data } = await searchCatalogue<Artist>(trimmed, 'artists', 20, {
-            provider: provider === 'radio' || provider === 'youtube' ? 'all' : provider,
+            provider: 'all',
             page: nextPage,
           });
           if (status >= 400) throw new Error(data.error || `Search failed (${status}).`);
@@ -104,7 +100,7 @@ export function SearchScreen() {
           setPage(nextPage);
         } else {
           const { status, data } = await searchCatalogue<Album>(trimmed, 'albums', 20, {
-            provider: provider === 'radio' || provider === 'youtube' ? 'all' : provider,
+            provider: 'all',
             page: nextPage,
           });
           if (status >= 400) throw new Error(data.error || `Search failed (${status}).`);
@@ -194,51 +190,25 @@ export function SearchScreen() {
         </button>
       </form>
 
-      {/* Tabs & source selector */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex w-fit items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121217] p-1">
-          {(['tracks', 'artists', 'albums'] as SearchTab[]).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => {
-                setActiveTab(tab);
-                if (query.trim()) executeSearch(query, tab, sourceFilter, 1, false);
-              }}
-              className={`min-h-[36px] rounded-md px-4 py-2 text-xs font-medium capitalize transition-colors whitespace-nowrap ${
-                activeTab === tab
-                  ? 'bg-[#19191F] text-[#F4F1F2]'
-                  : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
-              }`}
-            >
-              {tab === 'albums' ? 'Playlists & Albums' : tab}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {SOURCE_FILTERS.map((src) => {
-            const disabled = (src.id === 'radio' || src.id === 'youtube') && activeTab !== 'tracks';
-            return (
-              <button
-                key={src.id}
-                type="button"
-                disabled={disabled}
-                onClick={() => {
-                  setSourceFilter(src.id);
-                  if (query.trim()) executeSearch(query, activeTab, src.id, 1, false);
-                }}
-                className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-35 ${
-                  sourceFilter === src.id
-                    ? 'border-[#E34855]/60 bg-[#761B2B]/25 text-[#F4F1F2]'
-                    : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA] hover:border-white/[0.16] hover:text-[#F4F1F2]'
-                }`}
-              >
-                {src.label}
-              </button>
-            );
-          })}
-        </div>
+      {/* Result type tabs */}
+      <div className="flex w-fit items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121217] p-1">
+        {(['tracks', 'artists', 'albums'] as SearchTab[]).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => {
+              setActiveTab(tab);
+              if (query.trim()) executeSearch(query, tab, sourceFilter, 1, false);
+            }}
+            className={`min-h-[36px] rounded-md px-4 py-2 text-xs font-medium capitalize transition-colors whitespace-nowrap ${
+              activeTab === tab
+                ? 'bg-[#19191F] text-[#F4F1F2]'
+                : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
+            }`}
+          >
+            {tab === 'albums' ? 'Playlists & Albums' : tab}
+          </button>
+        ))}
       </div>
 
       {error && (
@@ -309,7 +279,7 @@ export function SearchScreen() {
       {!loading && !openedCollection && searchedQuery && activeTab === 'tracks' && (
         tracks.length === 0 ? (
           <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-6 py-10 text-center text-sm text-[#A1A1AA]">
-            No matching tracks or stations found for “{searchedQuery}”. Try another keyword or switch to All sources.
+            No matching tracks or stations found for “{searchedQuery}”. Try another keyword.
           </div>
         ) : (
           <div className="space-y-3">
@@ -438,18 +408,17 @@ export function SearchScreen() {
       )}
 
       {!searchedQuery && !loading && (
-        <div className="space-y-4">
-          <h2 className="font-display text-sm font-semibold text-[#F4F1F2]">Quick searches</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {MOOD_COLLECTIONS.map((item) => (
+        <div className="space-y-3">
+          <h2 className="font-display text-sm font-semibold text-[#F4F1F2]">Moods & Categories</h2>
+          <div className="flex flex-wrap gap-2.5">
+            {CATEGORY_CHIPS.map((chip) => (
               <button
-                key={item.id}
+                key={chip.label}
                 type="button"
-                onClick={() => jumpToTrackSearch(item.searchQuery)}
-                className="min-h-[44px] rounded-xl border border-white/[0.08] bg-[#121217] px-4 py-3 text-left transition-colors hover:border-[#E34855]/45 hover:bg-[#19191F]"
+                onClick={() => jumpToTrackSearch(chip.query)}
+                className="min-h-[42px] rounded-lg border border-white/[0.08] bg-[#121217] px-4 py-2 text-sm font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 hover:bg-[#19191F] whitespace-nowrap"
               >
-                <p className="font-display text-sm font-medium text-[#F4F1F2]">{item.title}</p>
-                <p className="mt-0.5 truncate text-xs text-[#A1A1AA]">{item.searchQuery}</p>
+                {chip.label}
               </button>
             ))}
           </div>

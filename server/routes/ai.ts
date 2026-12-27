@@ -868,7 +868,7 @@ aiRouter.post('/ai/assistant', async (req, res) => {
       providerConnected: activeProviders.length > 0,
     });
   } catch (err) {
-    const detail = err instanceof Error ? err.message : 'Unable to reach Gemini API.';
+    const detail = err instanceof Error ? err.message : 'Unable to reach Music Assistant right now.';
     res.status(502).json({
       code: 'GEMINI_REQUEST_FAILED',
       error: detail,

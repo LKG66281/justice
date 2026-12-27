@@ -48,7 +48,7 @@ service cloud.firestore {
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
         && isValidUsername(data.username)
         && data.bio is string && data.bio.size() <= 240
-        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 35000))
         && isValidStringList(data.favoriteArtists, 10)
         && isValidStringList(data.musicInterests, 12)
         && data.createdAt is timestamp

@@ -167,9 +167,9 @@ export function AIAssistantScreen() {
   return (
     <div className="flex min-h-[70vh] flex-col space-y-6">
       <div>
-        <h1 className="font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">Gemini Assistant</h1>
+        <h1 className="font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">Music Assistant</h1>
         <p className="mt-1 max-w-2xl text-sm text-[#A1A1AA]">
-          Ask Gemini to search and play songs, control playback, clear your queue, check or remove liked songs, or send messages to your chat groups.
+          Ask Justice to search and play songs, control playback, clear your queue, check or remove liked songs, or send messages to your chat groups.
         </p>
       </div>
 
@@ -180,9 +180,9 @@ export function AIAssistantScreen() {
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               <span className="text-xs font-semibold uppercase tracking-wider">Sign in required</span>
             </div>
-            <h2 className="text-base font-semibold text-[#F4F1F2]">Log in to use Gemini controls</h2>
+            <h2 className="text-base font-semibold text-[#F4F1F2]">Log in to use Justice controls</h2>
             <p className="max-w-xl text-sm leading-relaxed text-[#A1A1AA]">
-              Regular listening remains open to guests. Sign in with Google to run Gemini actions across your library, queue, and chat groups.
+              Regular listening remains open to guests. Sign in with Google to run assistant actions across your library, queue, and chat groups.
             </p>
           </div>
           <button
@@ -229,7 +229,7 @@ export function AIAssistantScreen() {
                 }`}
               >
                 <p className="text-xs font-medium text-[#A1A1AA]">
-                  {msg.role === 'user' ? 'You' : 'Gemini'}
+                  {msg.role === 'user' ? 'You' : 'Justice'}
                 </p>
                 <p className="mt-1.5 text-sm leading-relaxed">{msg.text}</p>
 

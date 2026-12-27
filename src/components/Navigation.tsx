@@ -29,7 +29,7 @@ const ALL_NAV_ITEMS: NavItem[] = [
   { id: 'home', label: 'Home', shortLabel: 'Home', icon: Home },
   { id: 'search', label: 'Search', shortLabel: 'Search', icon: Search },
   { id: 'discover', label: 'Discover', shortLabel: 'Discover', icon: Compass },
-  { id: 'assistant', label: 'AI Assistant', shortLabel: 'Assistant', icon: Sparkles },
+  { id: 'assistant', label: 'Music Assistant', shortLabel: 'Assistant', icon: Sparkles },
   { id: 'library', label: 'Library', shortLabel: 'Library', icon: Library },
   { id: 'social', label: 'Social & Groups', shortLabel: 'Social', icon: Users },
   { id: 'profile', label: 'Profile', shortLabel: 'Profile', icon: User },
@@ -188,9 +188,9 @@ export function DesktopSidebar() {
             onClick={() => setActiveScreen('profile')}
             className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[#121217]"
           >
-            {user.photoURL ? (
+            {(profile?.avatarUrl || user.photoURL) ? (
               <SafeImage
-                src={user.photoURL}
+                src={profile?.avatarUrl || user.photoURL || undefined}
                 alt={profile?.displayName ?? 'Profile'}
                 className="h-8 w-8 shrink-0 rounded-full border border-white/[0.08]"
               />
@@ -230,7 +230,8 @@ export function MobileTopHeader() {
         />
       </button>
 
-      <div className="-mr-2 flex items-center">
+      <div className="-mr-2 flex items-center gap-1">
+        <PWAInstallButton compact />
         <button
           type="button"
           onClick={() => setActiveScreen('about')}
