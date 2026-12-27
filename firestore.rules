@@ -33,11 +33,12 @@ service cloud.firestore {
     }
 
     function isAnalyticsAdmin() {
+      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
       return isVerified()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && (
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('usernameLower', '') in ['admin', 'lkg']
-          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('username', '').lower() in ['admin', 'lkg']
+          ('usernameLower' in userData && userData.usernameLower in ['admin', 'lkg'])
+          || ('username' in userData && userData.username is string && userData.username.lower() in ['admin', 'lkg'])
         );
     }
 
@@ -393,18 +394,28 @@ service cloud.firestore {
     }
 
     function canManageGroupMembers(groupData, uid) {
+      let roles = ('memberRoles' in groupData && groupData.memberRoles is map) ? groupData.memberRoles : {};
+      let perms = ('memberPermissions' in groupData && groupData.memberPermissions is map) ? groupData.memberPermissions : {};
+      let userRole = (uid in roles && roles[uid] is string) ? roles[uid] : 'member';
+      let userPerms = (uid in perms && perms[uid] is map) ? perms[uid] : {};
+      let canRemove = ('canRemoveMembers' in userPerms && userPerms.canRemoveMembers == true);
       return groupData.ownerId == uid
-        || groupData.get('memberRoles', {}).get(uid, 'member') == 'admin'
-        || groupData.get('memberPermissions', {}).get(uid, {}).get('canRemoveMembers', false) == true;
+        || userRole == 'admin'
+        || canRemove;
     }
 
     function canInviteToGroup(groupId, uid) {
       let groupData = get(/databases/$(database)/documents/chatGroups/$(groupId)).data;
+      let roles = ('memberRoles' in groupData && groupData.memberRoles is map) ? groupData.memberRoles : {};
+      let perms = ('memberPermissions' in groupData && groupData.memberPermissions is map) ? groupData.memberPermissions : {};
+      let userRole = (uid in roles && roles[uid] is string) ? roles[uid] : 'member';
+      let userPerms = (uid in perms && perms[uid] is map) ? perms[uid] : {};
+      let canInv = ('canInvite' in userPerms && userPerms.canInvite == true);
       return uid in groupData.memberIds
         && (
           groupData.ownerId == uid
-          || groupData.get('memberRoles', {}).get(uid, 'member') == 'admin'
-          || groupData.get('memberPermissions', {}).get(uid, {}).get('canInvite', false) == true
+          || userRole == 'admin'
+          || canInv
         );
     }
 
@@ -771,7 +782,7 @@ service cloud.firestore {
       // Action 2: Current Room Admin (hostId) manages songs, queue, title, description, or transfers admin on leave
       allow update: if isVerified()
         && isValidId(roomId)
-        && existing().get('hostId', '') == request.auth.uid
+        && (('hostId' in existing() ? existing().hostId : '') == request.auth.uid)
         && incoming().updatedBy == request.auth.uid
         && isValidUsername(incoming().updatedByUsername)
         && incoming().updatedAt == request.time
@@ -795,9 +806,8 @@ service cloud.firestore {
         && (
           incoming().hostId == existing().hostId
           || (
-            incoming().get('activeListeners', {}) is map
-            && incoming().get('activeListeners', {}).size() > 0
-            && incoming().hostId in incoming().activeListeners
+            (('activeListeners' in incoming() && incoming().activeListeners is map) ? incoming().activeListeners : {}).size() > 0
+            && incoming().hostId in (('activeListeners' in incoming() && incoming().activeListeners is map) ? incoming().activeListeners : {})
           )
         );
 
