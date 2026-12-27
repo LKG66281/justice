@@ -527,10 +527,9 @@ export function SocialScreen() {
       if (outgoingPendingInviteUids.has(candidate.uid)) return false;
       const q = friendFilter.trim().toLowerCase();
       if (!q) return true;
-      return (
-        candidate.displayName.toLowerCase().includes(q) ||
-        candidate.username.toLowerCase().includes(q)
-      );
+      const uLower = (candidate.usernameLower || candidate.username).toLowerCase();
+      const nameLower = candidate.displayName.toLowerCase();
+      return uLower.includes(q) || nameLower.includes(q);
     });
 
     return (
@@ -556,7 +555,7 @@ export function SocialScreen() {
               aria-label="Switch chat group"
               className="flex min-h-[42px] min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-xl border border-white/[0.08] bg-[#19191F] px-3 py-2 text-left transition-colors hover:border-[#E34855]/45 sm:max-w-[360px] sm:px-3.5"
             >
-              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#E34855]/30 bg-[var(--accent-soft)]/25 text-[#E34855]">
+              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#121217] text-[#E34855]">
                 <Users className="h-3.5 w-3.5" aria-hidden="true" />
                 {groups.some((g) => g.id !== activeGroup.id && unreadGroupIds.has(g.id)) && (
                   <span

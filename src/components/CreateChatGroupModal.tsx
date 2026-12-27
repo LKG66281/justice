@@ -51,7 +51,7 @@ export function CreateChatGroupModal() {
       <div className="w-full max-w-md rounded-2xl border border-white/[0.08] bg-[#121217] p-6 shadow-2xl">
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--accent-color)]/30 bg-[var(--accent-soft)]/25 text-[#E34855]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-[#19191F] text-[#E34855]">
               <Users className="h-4.5 w-4.5" aria-hidden="true" />
             </div>
             <div>

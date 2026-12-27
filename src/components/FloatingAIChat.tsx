@@ -882,7 +882,7 @@ export function FloatingAIChat({
 
           {!user ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-4 p-7 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--accent-color)]/30 bg-[var(--accent-soft)]/25 text-[#E34855]">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.08] bg-[#19191F] text-[#E34855]">
                 <LogIn className="h-6 w-6" aria-hidden="true" />
               </div>
               <div className="space-y-1.5">

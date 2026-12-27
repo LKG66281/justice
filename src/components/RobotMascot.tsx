@@ -659,13 +659,21 @@ export function RobotMascot({
       }}
       className="fixed z-40 pointer-events-none select-none"
     >
+      {/* Local disco light glow effect around robot during dance */}
+      {isDancing && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-8 rounded-full bg-gradient-to-r from-red-500/35 via-orange-500/35 to-pink-500/35 blur-xl animate-pulse"
+        />
+      )}
+
       {/* Dynamic floor shadow */}
       <div
         aria-hidden="true"
         style={{
           transform: `scaleX(${(isDancing ? 1.25 : shadowScale).toFixed(2)})`,
           opacity: (isDancing ? 0.85 : shadowOpacity).toFixed(2),
-          backgroundColor: isDancing || isListening ? 'var(--accent-color)' : isOpen || isPlaying ? 'var(--accent-soft)' : 'rgba(0,0,0,0.8)',
+          backgroundColor: isListening ? 'var(--accent-color)' : isOpen || isPlaying ? 'var(--accent-soft)' : 'rgba(0,0,0,0.8)',
         }}
         className="pointer-events-none mx-auto h-2.5 w-12 rounded-full blur-md transition-colors"
       />

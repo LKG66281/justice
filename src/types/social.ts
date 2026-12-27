@@ -133,6 +133,7 @@ export interface GroupMemberPermissions {
 export interface DirectoryUser {
   uid: string;
   username: string;
+  usernameLower?: string;
   displayName: string;
   avatarUrl?: string;
   allowGroupInvites: boolean;

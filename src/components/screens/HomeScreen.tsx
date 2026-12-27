@@ -339,11 +339,6 @@ export function HomeScreen() {
               <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F4F1F2]">
                 Suggested for your mood
               </h2>
-              {moodMixLabels.length > 0 && (
-                <p className="mt-1 text-sm text-[#A1A1AA]">
-                  Weighted by your plays &amp; likes: {moodMixLabels.join(' · ')}
-                </p>
-              )}
             </div>
             <button
               type="button"

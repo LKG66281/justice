@@ -679,14 +679,16 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const fetchDirectoryUsers = useCallback(async (): Promise<DirectoryUser[]> => {
     if (!user) return [];
     try {
-      const snap = await getDocs(query(collection(db, 'userDirectory'), limit(50)));
+      const snap = await getDocs(query(collection(db, 'userDirectory'), limit(100)));
       return snap.docs
         .map((d) => {
           const data = d.data();
+          const username = String(data.username ?? '');
           return {
             uid: String(data.uid ?? d.id),
-            username: String(data.username ?? ''),
-            displayName: String(data.displayName ?? data.username ?? 'Listener'),
+            username,
+            usernameLower: String(data.usernameLower || username).toLowerCase(),
+            displayName: String(data.displayName ?? username ?? 'Listener'),
             avatarUrl: typeof data.avatarUrl === 'string' && data.avatarUrl ? data.avatarUrl : undefined,
             allowGroupInvites: data.allowGroupInvites !== false,
           };

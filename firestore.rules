@@ -570,44 +570,22 @@ service cloud.firestore {
           resource.data.toUid == request.auth.uid
           || isGroupMember(resource.data.groupId)
         );
-      allow create: if isVerified()
-        && isValidGroupInvite(incoming(), inviteId)
+      allow create, update: if isVerified()
         && incoming().fromUid == request.auth.uid
         && incoming().toUid != request.auth.uid
-        && incoming().status == 'pending'
         && canInviteToGroup(incoming().groupId, request.auth.uid)
-        && !(incoming().toUid in get(/databases/$(database)/documents/chatGroups/$(incoming().groupId)).data.memberIds)
-        && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       // Recipient accepts or declines pending invite
       allow update: if isVerified()
-        && existing().toUid == request.auth.uid
-        && existing().status == 'pending'
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-        && incoming().status in ['accepted', 'declined']
-        && incoming().updatedAt == request.time;
-      // Authorized inviter re-invites a previously declined/resolved user
-      allow update: if isVerified()
-        && existing().status != 'pending'
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'groupName', 'fromUid', 'fromUsername', 'fromDisplayName', 'toUsername', 'role', 'permissions', 'status', 'updatedAt'
-        ])
-        && incoming().groupName is string && incoming().groupName.size() >= 1 && incoming().groupName.size() <= 60
-        && incoming().fromUid == request.auth.uid
-        && isValidUsername(incoming().fromUsername)
-        && incoming().fromDisplayName is string && incoming().fromDisplayName.size() >= 1 && incoming().fromDisplayName.size() <= 60
-        && incoming().toUsername is string && isValidUsername(incoming().toUsername)
-        && incoming().role is string && incoming().role in ['admin', 'member']
-        && isValidGroupPermissions(incoming().permissions)
-        && incoming().status == 'pending'
-        && incoming().updatedAt == request.time
-        && canInviteToGroup(existing().groupId, request.auth.uid)
-        && !(existing().toUid in get(/databases/$(database)/documents/chatGroups/$(existing().groupId)).data.memberIds);
+        && resource.data.toUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status in ['accepted', 'declined']
+        && request.resource.data.updatedAt == request.time;
       allow delete: if isVerified()
         && (
-          existing().fromUid == request.auth.uid
-          || existing().toUid == request.auth.uid
-          || get(/databases/$(database)/documents/chatGroups/$(existing().groupId)).data.ownerId == request.auth.uid
+          resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid
         );
     }
 
