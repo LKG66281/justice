@@ -278,22 +278,35 @@ export function FullPlayer() {
         {/* Main view */}
         {panel === 'now' && (
           currentTrack.availability === 'embed_only' ? (
-            <div className="flex flex-1 flex-col items-center justify-start gap-6 pb-8">
-              {/* Reserves exact space aligned with the single persistent YouTube stage (zero remount) */}
-              <div className="mt-2 aspect-video w-full max-w-[720px] rounded-xl bg-transparent" aria-hidden="true" />
+            <div className="flex flex-1 flex-col items-center justify-start gap-5 pb-8">
+              {/* Reserves exact space aligned with the compact official YouTube Music embedded dock (zero remount) */}
+              <div
+                className="mt-1 aspect-video w-[min(78vw,272px)] shrink-0 rounded-xl bg-transparent"
+                aria-hidden="true"
+              />
 
-              <div className="w-full max-w-[720px] space-y-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="min-w-0">
-                    <p className={`text-xs ${isSyncedRoom ? 'text-emerald-300' : 'text-[#E34855]'}`}>
+              {/* Audio-focused track presentation: Album Art + Track Metadata */}
+              <div className="flex w-full max-w-[620px] flex-col items-center gap-4 rounded-xl border border-white/[0.08] bg-[#121217]/90 p-4 sm:flex-row sm:items-center sm:p-5">
+                <SafeImage
+                  src={currentTrack.artworkUrl}
+                  alt={currentTrack.title}
+                  accentColor={currentTrack.accentColor}
+                  className="aspect-square w-36 shrink-0 rounded-xl border border-white/[0.08] shadow-xl shadow-black/70 sm:w-40"
+                />
+                <div className="flex w-full min-w-0 flex-1 items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className={`text-xs font-medium ${isSyncedRoom ? 'text-emerald-300' : 'text-[#E34855]'}`}>
                       {isSyncedRoom
                         ? `Live Sync · ${roomName} · Cannot be paused locally`
-                        : 'YouTube · Official embedded player'}
+                        : 'YouTube Music · Official embedded stream'}
                     </p>
-                    <h2 className="mt-0.5 truncate font-display text-xl font-bold text-[#F4F1F2] sm:text-2xl">
+                    <h2 className="mt-1 line-clamp-2 font-display text-xl font-bold leading-snug text-[#F4F1F2] sm:text-2xl">
                       {currentTrack.title}
                     </h2>
-                    <p className="mt-0.5 truncate text-sm text-[#A1A1AA]">{currentTrack.artist}</p>
+                    <p className="mt-1 truncate text-sm text-[#A1A1AA]">{currentTrack.artist}</p>
+                    <p className="mt-2 font-mono text-[11px] text-[#71717A]">
+                      {currentTrack.album || 'YouTube Music'} · Official Player SDK
+                    </p>
                   </div>
                   <button
                     type="button"
@@ -306,6 +319,9 @@ export function FullPlayer() {
                     <Heart className={`h-5 w-5 ${liked ? 'fill-current' : ''}`} aria-hidden="true" />
                   </button>
                 </div>
+              </div>
+
+              <div className="w-full max-w-[620px] space-y-5">
 
                 {/* Live synced seek + fetching/buffer progress bar */}
                 <div className="space-y-2">

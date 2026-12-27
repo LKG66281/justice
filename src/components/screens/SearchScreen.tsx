@@ -17,7 +17,7 @@ const SOURCE_FILTERS: Array<{ id: CatalogueProviderFilter; label: string }> = [
   { id: 'all', label: 'All sources' },
   { id: 'audius', label: 'Audius' },
   { id: 'jamendo', label: 'Jamendo' },
-  { id: 'youtube', label: 'YouTube' },
+  { id: 'youtube', label: 'YouTube Music' },
   { id: 'archive', label: 'Internet Archive' },
   { id: 'radio', label: 'Live Radio' },
 ];
@@ -160,7 +160,7 @@ export function SearchScreen() {
       <div>
         <h1 className="font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">Search</h1>
         <p className="mt-1 text-sm text-[#A1A1AA]">
-          Find songs, artists, albums, music videos, and live radio.
+          Find songs, artists, albums, YouTube Music tracks, and live radio.
         </p>
       </div>
 
@@ -181,7 +181,7 @@ export function SearchScreen() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search songs, music videos, live concerts, jazz, bollywood, lofi, radio…"
+            placeholder="Search songs, artists, albums, jazz, bollywood, lofi, radio…"
             className="h-12 w-full rounded-lg border border-white/[0.08] bg-[#121217] pl-11 pr-4 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
           />
         </div>

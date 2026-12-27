@@ -215,7 +215,7 @@ export function HomeScreen() {
               Music made for listening together
             </h1>
             <p className="max-w-xl text-base leading-relaxed text-[#A1A1AA]">
-              Discover full-length songs, music videos, and live global radio — share tracks in private group chats, and let your taste grow naturally.
+              Discover full-length songs, YouTube Music tracks, and live global radio — share music in private group chats, and let your taste grow naturally.
             </p>
           </div>
 
@@ -455,11 +455,11 @@ export function HomeScreen() {
               <div className="flex items-center gap-2">
                 <Youtube className="h-5 w-5 text-[#E34855]" aria-hidden="true" />
                 <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F4F1F2]">
-                  Popular Music Videos
+                  YouTube Music Charts
                 </h2>
               </div>
               <p className="mt-1 text-sm text-[#A1A1AA]">
-                Watch and listen right inside Justice
+                Music-category tracks via official embedded audio stream
               </p>
             </div>
             <button
@@ -467,13 +467,13 @@ export function HomeScreen() {
               onClick={() => setActiveScreen('search')}
               className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F1F2] whitespace-nowrap"
             >
-              Search videos
+              Search YouTube Music
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
           {youtubeLoading ? (
             <div className="rounded-xl border border-white/[0.08] bg-[#121217] px-5 py-8 text-center text-sm text-[#A1A1AA]">
-              Loading music videos…
+              Loading YouTube Music tracks…
             </div>
           ) : (
             <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">

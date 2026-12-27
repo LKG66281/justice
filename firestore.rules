@@ -91,12 +91,15 @@ service cloud.firestore {
 
     function isValidLikedTrack(data, expectedUserId, expectedTrackId) {
       return data.keys().hasAll(['trackId', 'providerId', 'userId', 'title', 'artist', 'genre', 'mood', 'createdAt'])
-        && data.keys().hasOnly(['trackId', 'providerId', 'userId', 'title', 'artist', 'genre', 'mood', 'createdAt'])
+        && data.keys().hasOnly(['trackId', 'providerId', 'providerTrackId', 'userId', 'title', 'artist', 'artworkUrl', 'durationSec', 'genre', 'mood', 'createdAt'])
         && data.trackId is string && data.trackId == expectedTrackId && isValidId(data.trackId)
         && data.providerId is string && data.providerId.size() >= 1 && data.providerId.size() <= 64
+        && (!('providerTrackId' in data) || (data.providerTrackId is string && data.providerTrackId.size() >= 1 && data.providerTrackId.size() <= 160))
         && data.userId is string && data.userId == expectedUserId
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && data.artist is string && data.artist.size() >= 1 && data.artist.size() <= 120
+        && (!('artworkUrl' in data) || (data.artworkUrl is string && data.artworkUrl.size() <= 600))
+        && (!('durationSec' in data) || (data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 86400))
         && data.genre is string && data.genre.size() <= 60
         && data.mood is string && data.mood.size() <= 40
         && data.createdAt is timestamp;

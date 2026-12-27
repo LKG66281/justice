@@ -10,8 +10,8 @@ const MUSIC_SOURCES = [
     detail: 'Licensed full-length Creative Commons and independent tracks and albums (when configured with a valid server client ID).',
   },
   {
-    name: 'YouTube Official Embedded Player',
-    detail: 'Music videos discovered via YouTube Data API v3 and played exclusively through the official embedded YouTube player.',
+    name: 'YouTube Music (Official Embedded Player)',
+    detail: 'Music-category tracks (videoCategoryId=10) discovered via YouTube Data API v3 and played exclusively through the official embedded YouTube player.',
   },
   {
     name: 'Internet Archive Audio',
@@ -51,7 +51,7 @@ export function AboutScreen() {
           <h2 className="text-base font-semibold text-[#F4F1F2]">Music Sources & Attribution</h2>
         </div>
         <p className="text-xs leading-relaxed text-[#A1A1AA]">
-          Justice plays audio and videos strictly through official APIs, direct open streams, and licensed embedded players. No scraping or DRM bypass is performed.
+          Justice plays music strictly through official APIs, direct open streams, and licensed embedded players. No audio scraping, extraction, or DRM bypass is performed.
         </p>
         <div className="divide-y divide-white/[0.06] border-t border-white/[0.08]">
           {MUSIC_SOURCES.map((src) => (

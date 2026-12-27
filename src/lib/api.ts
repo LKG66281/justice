@@ -1,4 +1,12 @@
 import type { Album, Artist, ProviderStatusInfo, Track } from '../types/music';
+import {
+  cacheYouTubePopular,
+  cacheYouTubeSearch,
+  cacheYouTubeTracks,
+  getCachedYouTubePopular,
+  getCachedYouTubeSearch,
+  getCachedYouTubeTrack,
+} from './youtubeMusicCache';
 
 export type CatalogueProviderFilter = 'all' | 'audius' | 'jamendo' | 'youtube' | 'archive' | 'radio';
 
@@ -104,10 +112,24 @@ export async function fetchJamendoPopular(options: {
 }
 
 export async function fetchYouTubePopular(limit = 10): Promise<CatalogueSearchResponse<Track>> {
+  const cached = getCachedYouTubePopular(limit);
+  if (cached) {
+    return {
+      providerId: 'youtube',
+      items: cached,
+      total: cached.length,
+      page: 1,
+      hasMore: false,
+    };
+  }
+
   const res = await fetch(`/api/catalogue/youtube/popular?limit=${encodeURIComponent(String(limit))}`);
   const data = (await res.json()) as CatalogueSearchResponse<Track>;
   if (!res.ok) {
-    throw new Error(data.error || `Unable to fetch YouTube music videos (${res.status}).`);
+    throw new Error(data.error || `Unable to fetch YouTube Music tracks (${res.status}).`);
+  }
+  if (Array.isArray(data.items) && data.items.length > 0) {
+    cacheYouTubePopular(limit, data.items);
   }
   return data;
 }
@@ -138,15 +160,44 @@ export async function searchCatalogue<T = Track>(
   limit = 24,
   options: { provider?: CatalogueProviderFilter; page?: number } = {}
 ): Promise<{ status: number; data: CatalogueSearchResponse<T> }> {
+  const provider = options.provider ?? 'all';
+  const page = options.page ?? 1;
+
+  if (type === 'tracks' && provider === 'youtube') {
+    const cached = getCachedYouTubeSearch(query, limit, page);
+    if (cached) {
+      return {
+        status: 200,
+        data: {
+          providerId: 'youtube',
+          items: cached as unknown as T[],
+          total: cached.length,
+          page,
+          hasMore: false,
+        },
+      };
+    }
+  }
+
   const params = new URLSearchParams({
     q: query,
     type,
     limit: String(limit),
-    provider: options.provider ?? 'all',
-    page: String(options.page ?? 1),
+    provider,
+    page: String(page),
   });
   const res = await fetch(`/api/catalogue/search?${params.toString()}`);
   const data = (await res.json()) as CatalogueSearchResponse<T>;
+
+  if (res.ok && type === 'tracks' && Array.isArray(data.items)) {
+    const trackItems = data.items as unknown as Track[];
+    if (provider === 'youtube') {
+      cacheYouTubeSearch(query, limit, page, trackItems);
+    } else {
+      cacheYouTubeTracks(trackItems);
+    }
+  }
+
   return { status: res.status, data };
 }
 
@@ -160,9 +211,18 @@ export async function fetchPlaylistTracks(providerId: string, playlistId: string
 }
 
 export async function fetchTrackById(providerId: string, trackId: string): Promise<Track | null> {
+  if (providerId === 'youtube') {
+    const cached = getCachedYouTubeTrack(trackId);
+    if (cached) return cached;
+  }
+
   const res = await fetch(`/api/catalogue/track/${encodeURIComponent(providerId)}/${encodeURIComponent(trackId)}`);
   if (!res.ok) return null;
-  return (await res.json()) as Track;
+  const track = (await res.json()) as Track;
+  if (track?.providerId === 'youtube') {
+    cacheYouTubeTracks([track]);
+  }
+  return track;
 }
 
 export async function sendAssistantMessage(payload: {

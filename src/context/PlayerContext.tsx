@@ -26,6 +26,7 @@ import {
   saveLocalTasteProfile,
   type TasteProfileData,
 } from '../lib/tasteProfile';
+import { cacheYouTubeTracks, getCachedYouTubeTrack } from '../lib/youtubeMusicCache';
 import { YouTubePlayerController } from '../lib/youtubeController';
 import type { EqPresetId, EqSettings, Playlist, RepeatMode, Track } from '../types/music';
 import type { ListeningEvent } from '../types/recommendations';
@@ -181,8 +182,18 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const pendingTasteRef = useRef<TasteProfileData | null>(null);
 
   const rememberTrack = useCallback((track: Track) => {
+    if (track.providerId === 'youtube') {
+      cacheYouTubeTracks([track]);
+    }
     setTrackCache((prev) => {
-      if (prev[track.id]?.streamUrl === track.streamUrl && prev[track.id]?.title === track.title) return prev;
+      if (
+        prev[track.id]?.streamUrl === track.streamUrl &&
+        prev[track.id]?.title === track.title &&
+        prev[track.id]?.artworkUrl === track.artworkUrl &&
+        prev[track.id]?.durationSec === track.durationSec
+      ) {
+        return prev;
+      }
       const next = { ...prev, [track.id]: track };
       const keys = Object.keys(next);
       if (keys.length > 200) {
@@ -290,31 +301,62 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const nextLikedIds = likedTrackDocs.map((d) => String(d.trackId));
         setLikedIds(nextLikedIds);
 
-        // Hydrate any liked tracks missing from local trackCache so Favourites display cleanly across devices/reloads
+        // Hydrate any liked tracks missing from local trackCache using stored metadata or local YouTube cache first
         const cachedNow = readStorage<Record<string, Track>>(STORAGE_KEYS.trackCache, {});
         const demoIdSet = new Set(AUDIO_ENGINE_DEMO_TRACKS.map((t) => t.id));
-        const toHydrate = likedTrackDocs
-          .map((d) => {
-            const fullId = String(d.trackId ?? '');
-            if (!fullId || cachedNow[fullId] || demoIdSet.has(fullId)) return null;
-            const rawProvider = String(d.providerId ?? '').trim();
-            if (!rawProvider || rawProvider === 'local_file' || rawProvider === 'local' || rawProvider === 'demo') {
-              return null;
+        const toHydrate: Array<{ fullId: string; providerId: string; providerTrackId: string }> = [];
+
+        for (const d of likedTrackDocs) {
+          const fullId = String(d.trackId ?? '');
+          if (!fullId || cachedNow[fullId] || demoIdSet.has(fullId)) continue;
+          const rawProvider = String(d.providerId ?? '').trim();
+          if (!rawProvider || rawProvider === 'local_file' || rawProvider === 'local' || rawProvider === 'demo') {
+            continue;
+          }
+          const prefixMatch = fullId.match(/^(youtube|yt|audius|jamendo|archive|radio|itunes)_(.+)$/);
+          const providerId =
+            rawProvider ||
+            (prefixMatch ? (prefixMatch[1] === 'yt' ? 'youtube' : prefixMatch[1]) : '');
+          const providerTrackId =
+            (typeof d.providerTrackId === 'string' && d.providerTrackId.trim()) ||
+            (prefixMatch ? prefixMatch[2] : fullId);
+          if (!providerId || !providerTrackId) continue;
+
+          if (providerId === 'youtube') {
+            const ytCached = getCachedYouTubeTrack(providerTrackId);
+            if (ytCached) {
+              rememberTrack(ytCached);
+              continue;
             }
-            const prefixMatch = fullId.match(/^(youtube|yt|audius|jamendo|archive|radio|itunes)_(.+)$/);
-            const providerId =
-              rawProvider ||
-              (prefixMatch ? (prefixMatch[1] === 'yt' ? 'youtube' : prefixMatch[1]) : '');
-            const providerTrackId = prefixMatch ? prefixMatch[2] : fullId;
-            if (!providerId || !providerTrackId) return null;
-            return { fullId, providerId, providerTrackId };
-          })
-          .filter((item): item is { fullId: string; providerId: string; providerTrackId: string } => Boolean(item))
-          .slice(0, 20);
+            // Reconstruct directly from stored Firestore music metadata when available (zero YouTube API quota)
+            if (typeof d.title === 'string' && typeof d.artist === 'string' && (typeof d.artworkUrl === 'string' || typeof d.durationSec === 'number')) {
+              rememberTrack({
+                id: fullId,
+                providerId: 'youtube',
+                providerTrackId,
+                title: d.title,
+                artist: d.artist,
+                album: 'YouTube Music',
+                artworkUrl: typeof d.artworkUrl === 'string' && d.artworkUrl ? d.artworkUrl : undefined,
+                durationSec: typeof d.durationSec === 'number' ? d.durationSec : 0,
+                genre: typeof d.genre === 'string' && d.genre ? d.genre : 'Music',
+                mood: typeof d.mood === 'string' && d.mood ? d.mood : undefined,
+                availability: 'embed_only',
+                streamUrl: `https://www.youtube.com/embed/${providerTrackId}`,
+                licenseInfo: 'Official embedded YouTube Music player',
+                attribution: 'Music via YouTube',
+                isDemoSynth: false,
+              });
+              continue;
+            }
+          }
+
+          toHydrate.push({ fullId, providerId, providerTrackId });
+        }
 
         if (toHydrate.length > 0) {
           Promise.allSettled(
-            toHydrate.map((item) => fetchTrackById(item.providerId, item.providerTrackId))
+            toHydrate.slice(0, 20).map((item) => fetchTrackById(item.providerId, item.providerTrackId))
           ).then((settled) => {
             if (cancelled) return;
             settled.forEach((res) => {
@@ -1103,7 +1145,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
               }
             });
           } else {
-            setDoc(ref, {
+            const likedPayload: Record<string, unknown> = {
               trackId: track.id,
               providerId: track.providerId.slice(0, 64),
               userId: activeUid,
@@ -1112,7 +1154,17 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
               genre: (track.genre ?? '').slice(0, 60),
               mood: (track.mood ?? '').slice(0, 40),
               createdAt: serverTimestamp(),
-            }).catch((error) => {
+            };
+            if (track.providerTrackId) {
+              likedPayload.providerTrackId = track.providerTrackId.slice(0, 160);
+            }
+            if (track.artworkUrl && track.artworkUrl.length <= 600) {
+              likedPayload.artworkUrl = track.artworkUrl;
+            }
+            if (Number.isFinite(track.durationSec) && track.durationSec >= 0) {
+              likedPayload.durationSec = Math.min(86400, Math.round(track.durationSec));
+            }
+            setDoc(ref, likedPayload).catch((error) => {
               try {
                 handleFirestoreError(error, OperationType.CREATE, `users/${activeUid}/likedTracks/${track.id}`);
               } catch {

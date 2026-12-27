@@ -48,12 +48,12 @@ export function PersistentYouTubeStage() {
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
 
   const positionClass = showExpanded
-    ? 'fixed left-1/2 top-[76px] z-[60] aspect-video w-[min(92vw,720px)] -translate-x-1/2 overflow-hidden rounded-xl border border-white/[0.08] bg-[#09090C] shadow-2xl shadow-black/80 transition-all duration-300'
+    ? 'fixed left-1/2 top-[70px] z-[60] aspect-video w-[min(78vw,272px)] -translate-x-1/2 overflow-hidden rounded-xl border border-white/[0.08] bg-[#09090C] shadow-2xl shadow-black/80 transition-all duration-300'
     : isFullPlayerOpen
-    ? // Queue / Sound tab inside FullPlayer: compact visible preview above the backdrop
-      'fixed bottom-5 right-4 z-[60] aspect-video w-[184px] overflow-hidden rounded-xl border border-white/[0.12] bg-[#09090C] shadow-2xl shadow-black/80 transition-all duration-300 sm:bottom-6 sm:right-6 sm:w-[236px]'
-    : // Minimized across the app: clean compact corner preview directly above the unified MiniPlayer bar
-      'fixed bottom-[122px] right-3 z-40 aspect-video w-[196px] overflow-hidden rounded-xl border border-white/[0.12] bg-[#09090C] shadow-xl shadow-black/75 transition-all duration-300 md:bottom-[76px] md:right-5 md:w-[240px]';
+    ? // Queue / Sound tab inside FullPlayer: compact visible stream dock above the backdrop
+      'fixed bottom-5 right-4 z-[60] aspect-video w-[184px] overflow-hidden rounded-xl border border-white/[0.12] bg-[#09090C] shadow-2xl shadow-black/80 transition-all duration-300 sm:bottom-6 sm:right-6 sm:w-[220px]'
+    : // Minimized across the app: clean compact corner stream dock directly above the unified MiniPlayer bar
+      'fixed bottom-[122px] right-3 z-40 aspect-video w-[184px] overflow-hidden rounded-xl border border-white/[0.12] bg-[#09090C] shadow-xl shadow-black/75 transition-all duration-300 md:bottom-[76px] md:right-5 md:w-[216px]';
 
   return (
     <div className={positionClass}>
@@ -63,7 +63,7 @@ export function PersistentYouTubeStage() {
             <img
               src={currentTrack.artworkUrl}
               alt={currentTrack.title}
-              className="h-10 w-16 rounded border border-white/[0.08] object-cover opacity-85"
+              className="h-10 w-10 rounded border border-white/[0.08] object-cover opacity-85"
             />
           )}
           <p className="line-clamp-2 text-[11px] leading-snug text-[#F4F1F2]">{playerError}</p>
@@ -82,7 +82,7 @@ export function PersistentYouTubeStage() {
           key={videoId}
           ref={iframeRef}
           src={embedSrc}
-          title={currentTrack?.title ?? 'YouTube player'}
+          title={currentTrack?.title ?? 'YouTube Music player'}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"
@@ -104,7 +104,7 @@ export function PersistentYouTubeStage() {
           <button
             type="button"
             onClick={() => setFullPlayerOpen(true)}
-            aria-label="Expand video player"
+            aria-label="Expand music player"
             className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.12] bg-[#09090C]/85 text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
           >
             <Maximize2 className="h-3 w-3" aria-hidden="true" />
@@ -123,7 +123,7 @@ export function PersistentYouTubeStage() {
             <button
               type="button"
               onClick={closeEmbedTrack}
-              aria-label="Close video player"
+              aria-label="Close music stream"
               className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.12] bg-[#09090C]/85 text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
             >
               <X className="h-3 w-3" aria-hidden="true" />
