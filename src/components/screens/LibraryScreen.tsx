@@ -44,6 +44,10 @@ export function LibraryScreen() {
     setFocusedPlaylistId(null);
   }, [focusedPlaylistId, setFocusedPlaylistId]);
 
+  const historyEvents = recentEvents.filter(
+    (evt) => evt.eventType === 'search_performed' || evt.eventType === 'playlist_added'
+  );
+
   const demoMap = new Map(demoTracks.map((t) => [t.id, t]));
   const localMap = new Map(localFiles.map((t) => [t.id, t]));
   const resolveTrack = (id: string) => localMap.get(id) ?? trackCache[id] ?? demoMap.get(id);
@@ -99,7 +103,7 @@ export function LibraryScreen() {
           <h1 className="font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">Library</h1>
           <p className="mt-1 text-sm text-[#A1A1AA]">
             {isCloudSynced
-              ? 'Your playlists, favourites, and listening history synced to your account.'
+              ? 'Your playlists, favourites, and activity synced to your account.'
               : 'Saved locally on this device. Sign in on Profile to sync across devices.'}
           </p>
         </div>
@@ -115,7 +119,7 @@ export function LibraryScreen() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121217] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/35 hover:bg-[#19191F] whitespace-nowrap"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121217] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[var(--accent-color)]/35 hover:bg-[#19191F] whitespace-nowrap"
           >
             <Upload className="h-3.5 w-3.5 text-[#A1A1AA]" aria-hidden="true" />
             Import Audio Files
@@ -124,7 +128,7 @@ export function LibraryScreen() {
             <button
               type="button"
               onClick={() => setActiveScreen('profile')}
-              className="min-h-[40px] rounded-lg border border-white/[0.08] bg-[#19191F] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/40 whitespace-nowrap"
+              className="min-h-[40px] rounded-lg border border-white/[0.08] bg-[#19191F] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[var(--accent-color)]/40 whitespace-nowrap"
             >
               Sign in to sync
             </button>
@@ -139,7 +143,7 @@ export function LibraryScreen() {
             { id: 'playlists', label: `Playlists (${playlists.length})` },
             { id: 'favourites', label: `Favourites (${likedTracks.length})` },
             { id: 'local', label: `Local Files (${localFiles.length})` },
-            { id: 'history', label: `History (${recentEvents.length})` },
+            { id: 'history', label: `History (${historyEvents.length})` },
           ] as const
         ).map((item) => (
           <button
@@ -163,19 +167,19 @@ export function LibraryScreen() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Playlist title"
-              className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+              className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
             />
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Short description (optional)"
-              className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+              className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
             />
             <button
               type="submit"
               disabled={!title.trim()}
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[#E34855] px-4 text-sm font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-color)] px-4 text-sm font-semibold text-[#09090C] transition-colors hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Create
@@ -251,7 +255,7 @@ export function LibraryScreen() {
                               })
                             }
                             aria-label={`Play playlist ${pl.title}`}
-                            className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90"
+                            className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--accent-color)] text-[#09090C] transition-colors hover:opacity-90"
                           >
                             <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                           </button>
@@ -260,7 +264,7 @@ export function LibraryScreen() {
                           type="button"
                           onClick={() => deletePlaylist(pl.id)}
                           aria-label={`Delete playlist ${pl.title}`}
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#E34855]"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[var(--accent-color)]"
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -338,7 +342,7 @@ export function LibraryScreen() {
                                     type="button"
                                     onClick={() => removeTrackFromPlaylist(pl.id, track.id)}
                                     aria-label={`Remove ${track.title} from ${pl.title}`}
-                                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#E34855]"
+                                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[var(--accent-color)]"
                                   >
                                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                                   </button>
@@ -396,7 +400,7 @@ export function LibraryScreen() {
                       type="button"
                       onClick={() => toggleLike(track)}
                       aria-label={`Remove ${track.title} from favourites`}
-                      className="flex h-10 w-10 items-center justify-center rounded-lg text-[#E34855] hover:bg-[#19191F]"
+                      className="flex h-10 w-10 items-center justify-center rounded-lg text-[var(--accent-color)] hover:bg-[#19191F]"
                     >
                       <Heart className="h-4 w-4 fill-current" aria-hidden="true" />
                     </button>
@@ -470,9 +474,9 @@ export function LibraryScreen() {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <p className="text-xs text-[#A1A1AA]">
-              Lightweight listening events recorded without storing audio files.
+              Recent searches and songs added to your playlists.
             </p>
-            {recentEvents.length > 0 && (
+            {historyEvents.length > 0 && (
               <button
                 type="button"
                 onClick={clearListeningEvents}
@@ -483,31 +487,36 @@ export function LibraryScreen() {
             )}
           </div>
 
-          {recentEvents.length === 0 ? (
+          {historyEvents.length === 0 ? (
             <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-6 py-12 text-center">
-              <p className="font-display text-sm font-medium text-[#F4F1F2]">No listening events recorded yet</p>
+              <p className="font-display text-sm font-medium text-[#F4F1F2]">No saved history yet</p>
               <p className="mt-1 text-xs text-[#A1A1AA]">
-                Play, skip, like, or search to see real events logged here.
+                Search for songs or add tracks to a playlist to see your activity here.
               </p>
             </div>
           ) : (
             <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
-              {recentEvents.slice(0, 40).map((evt) => (
-                <div key={evt.id} className="flex items-center justify-between gap-4 px-4 py-3 text-xs">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-[#F4F1F2]">
-                      {evt.eventType.replace(/_/g, ' ')}
-                      {evt.query ? ` · “${evt.query}”` : ''}
-                    </p>
-                    <p className="truncate text-[#A1A1AA]">
-                      {evt.providerId} · {evt.trackId}
-                    </p>
+              {historyEvents.slice(0, 40).map((evt) => {
+                const isSearch = evt.eventType === 'search_performed';
+                const label = isSearch
+                  ? `Searched: ${evt.query || evt.trackId.replace(/^search:/, '')}`
+                  : `Added to ${evt.playlistTitle || 'Playlist'}: ${
+                      evt.trackTitle || resolveTrack(evt.trackId)?.title || evt.artist || evt.trackId
+                    }`;
+                return (
+                  <div key={evt.id} className="flex items-center justify-between gap-4 px-4 py-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-[#F4F1F2]">{label}</p>
+                      {!isSearch && evt.artist && (
+                        <p className="truncate text-[#A1A1AA]">{evt.artist}</p>
+                      )}
+                    </div>
+                    <span className="shrink-0 font-mono text-[#A1A1AA] tabular-nums">
+                      {formatRelativeTime(evt.timestamp)}
+                    </span>
                   </div>
-                  <span className="shrink-0 font-mono text-[#A1A1AA] tabular-nums">
-                    {formatRelativeTime(evt.timestamp)}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

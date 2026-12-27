@@ -3,7 +3,6 @@ import {
   BookmarkPlus,
   CheckCircle2,
   Compass,
-  Footprints,
   Info,
   LogIn,
   Maximize2,
@@ -30,6 +29,7 @@ import {
   type AssistantExecutorDeps,
   type AssistantPlaylistRef,
 } from '../lib/assistantActions';
+import { trackAnalyticsEvent } from '../lib/analytics';
 import {
   formatTasteSummaryForAI,
   getTopTasteCategories,
@@ -38,6 +38,7 @@ import {
 import {
   isSpeechSynthesisSupported,
   speakReply,
+  speakSequence,
   stopSpeaking,
 } from '../lib/voiceAssistant';
 import type { AssistantActionResult } from '../types/assistant';
@@ -75,7 +76,7 @@ export function FloatingAIChat({
   const player = usePlayer();
 
   const [expanded, setExpanded] = useState(false);
-  const [walkingEnabled, setWalkingEnabled] = useState(true);
+  const [danceNonce, setDanceNonce] = useState(0);
   const [sensorsNote, setSensorsNote] = useState<string | null>(null);
   const [messages, setMessages] = useState<FloatingChatMsg[]>([]);
   const [input, setInput] = useState('');
@@ -177,6 +178,9 @@ export function FloatingAIChat({
       },
       onProgress: (statusText) => {
         flashRobotStatus(statusText, 5000);
+      },
+      onDanceRobot: () => {
+        setDanceNonce((n) => n + 1);
       },
       onBeforeStartPlayback: () => ensureArmedForPlaybackRef.current(),
       groups,
@@ -311,7 +315,7 @@ export function FloatingAIChat({
       const payload = { candidates, promptText };
       pendingChoiceRef.current = payload;
       setPendingPlaylistChoice(payload);
-      flashRobotStatus(promptText, 9000);
+      flashRobotStatus(promptText, 12000);
 
       const beginFiveSecMic = () => {
         if (!pendingChoiceRef.current) return;
@@ -331,15 +335,22 @@ export function FloatingAIChat({
 
       if (!isPlayingRef.current && isSpeechSynthesisSupported()) {
         setSpeakingStateRef.current(true);
+        const parts = [
+          ...candidates.map((c, idx) => `Option ${idx + 1}: ${c.title}.`),
+          'Which playlist should I play?',
+        ];
+        const totalSpeakLen = parts.join(' ').length;
+        const safetyMs = Math.max(9000, Math.min(30000, totalSpeakLen * 105 + 3500));
+
         let started = false;
         const startOnce = () => {
           if (started) return;
           started = true;
           beginFiveSecMic();
         };
-        choiceSafetyTimerRef.current = window.setTimeout(startOnce, 6500);
-        speakReply(
-          promptText,
+        choiceSafetyTimerRef.current = window.setTimeout(startOnce, safetyMs);
+        speakSequence(
+          parts,
           () => setSpeakingStateRef.current(true),
           startOnce
         );
@@ -527,6 +538,38 @@ export function FloatingAIChat({
 
     if (busyRef.current) return;
 
+    // Direct local dance command ("dance", "bro, dance", "do a dance")
+    if (/^(?:hey\s+justice[\s,]+)?(?:bro[\s,]+)?(?:please\s+)?(?:do\s+a\s+)?dance(?:\s+bro|\s+please|\s+for\s+me)?[.!?]*$/i.test(text)) {
+      if (!promptText) setInput('');
+      const reply = 'Disco mode activated — watch me dance for 15 seconds!';
+      setMessages((prev) => [
+        ...prev,
+        { id: `u_${Date.now()}`, role: 'user', text, fromVoice },
+        {
+          id: `a_${Date.now() + 1}`,
+          role: 'assistant',
+          text: reply,
+          actionResults: [
+            {
+              id: `act_dance_${Date.now()}`,
+              type: 'dance_robot',
+              status: 'success',
+              summary: 'Grooving in disco mode for 15 seconds!',
+            },
+          ],
+        },
+      ]);
+      trackAnalyticsEvent({
+        type: 'ai_query',
+        uid: userRef.current?.uid,
+        kind: 'non_playback',
+      });
+      setDanceNonce((n) => n + 1);
+      flashRobotStatus('Disco time!', 3500);
+      notifyVoiceDoneRef.current();
+      return;
+    }
+
     if (!userRef.current) {
       if (!isOpenRef.current) onToggleRef.current();
       notifyVoiceDoneRef.current();
@@ -588,6 +631,23 @@ export function FloatingAIChat({
         );
         setRunningActions(false);
       }
+
+      const isSongCommand = actionResults.some((r) =>
+        [
+          'search_and_play',
+          'add_to_queue',
+          'play_playlist',
+          'join_group_room',
+          'join_live_room',
+          'create_live_room',
+          'add_to_room_queue',
+        ].includes(r.type)
+      );
+      trackAnalyticsEvent({
+        type: 'ai_query',
+        uid: userRef.current?.uid,
+        kind: isSongCommand ? 'song_command' : 'non_playback',
+      });
 
       if (askedPlaylistChoice || askedMergeDelete) {
         return;
@@ -717,8 +777,8 @@ export function FloatingAIChat({
         isOpen={isOpen}
         isPlaying={player.isPlaying}
         hasBottomPlayer={Boolean(player.currentTrack)}
-        walkingEnabled={walkingEnabled}
         dynamicMode={player.dynamicMode}
+        danceNonce={danceNonce}
         voiceMode={voice.mode}
         statusText={robotStatus}
         liveTranscript={voice.liveTranscript}
@@ -746,8 +806,8 @@ export function FloatingAIChat({
               <div
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors ${
                   voice.mode === 'listening'
-                    ? 'bg-[#E34855] text-[#09090C]'
-                    : 'border border-[#E34855]/30 bg-[#761B2B]/25 text-[#E34855]'
+                    ? 'bg-[var(--accent-color)] text-[#09090C]'
+                    : 'border border-[var(--accent-color)]/30 bg-[var(--accent-soft)]/25 text-[var(--accent-color)]'
                 }`}
               >
                 {voice.mode === 'listening' ? (
@@ -789,19 +849,6 @@ export function FloatingAIChat({
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={() => setWalkingEnabled((prev) => !prev)}
-                aria-label={walkingEnabled ? 'Pause robot walking' : 'Resume robot walking'}
-                title={walkingEnabled ? 'Walk: On (click to stay)' : 'Walk: Off (click to wander)'}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                  walkingEnabled
-                    ? 'text-[#E34855] hover:bg-[#19191F]'
-                    : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
-                }`}
-              >
-                <Footprints className="h-4 w-4" />
-              </button>
               {player.dynamicMode && (
                 <button
                   type="button"
@@ -835,7 +882,7 @@ export function FloatingAIChat({
 
           {!user ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-4 p-7 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E34855]/30 bg-[#761B2B]/25 text-[#E34855]">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--accent-color)]/30 bg-[var(--accent-soft)]/25 text-[#E34855]">
                 <LogIn className="h-6 w-6" aria-hidden="true" />
               </div>
               <div className="space-y-1.5">

@@ -17,7 +17,7 @@ export function ProviderSetupNotice({
     <div className="rounded-xl border border-white/[0.08] bg-[#121217] p-5 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3.5">
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E34855]/25 bg-[#761B2B]/25 text-[#E34855]">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--accent-color)]/25 bg-[var(--accent-soft)]/25 text-[#E34855]">
             <PlugZap className="h-4.5 w-4.5" aria-hidden="true" />
           </div>
           <div className="space-y-1">

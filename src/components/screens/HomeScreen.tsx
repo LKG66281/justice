@@ -295,7 +295,7 @@ export function HomeScreen() {
       <section className="grid items-stretch gap-6 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
         <div className="flex flex-col justify-between py-2 lg:py-4">
           <div className="space-y-4">
-            <p className="font-display text-xs font-semibold tracking-[0.18em] text-[#E34855]">JUSTICE</p>
+            <p className="font-display text-xs font-semibold tracking-[0.18em] text-[var(--accent-color)]">JUSTICE</p>
             <h1 className="font-display text-4xl font-bold tracking-tight text-[#F4F1F2] sm:text-5xl lg:text-[52px] lg:leading-[1.08]">
               Made for listening together.
             </h1>
@@ -415,7 +415,7 @@ export function HomeScreen() {
               onClick={() => setTrendGenre(genre)}
               className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 trendGenre === genre
-                  ? 'border-[#E34855]/60 bg-[#761B2B]/25 text-[#F4F1F2]'
+                  ? 'border-[#E34855]/60 bg-[var(--accent-soft)]/25 text-[#F4F1F2]'
                   : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA] hover:border-white/[0.16] hover:text-[#F4F1F2]'
               }`}
             >

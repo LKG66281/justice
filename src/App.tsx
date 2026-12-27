@@ -7,6 +7,7 @@ import { FullPlayer } from './components/FullPlayer';
 import { MiniPlayer } from './components/MiniPlayer';
 import { DesktopSidebar, MobileBottomNav, MobileTopHeader } from './components/Navigation';
 import { AboutScreen } from './components/screens/AboutScreen';
+import { AdminScreen } from './components/screens/AdminScreen';
 import { AIAssistantScreen } from './components/screens/AIAssistantScreen';
 import { DiscoverScreen } from './components/screens/DiscoverScreen';
 import { HomeScreen } from './components/screens/HomeScreen';
@@ -15,10 +16,12 @@ import { ProfileScreen } from './components/screens/ProfileScreen';
 import { SearchScreen } from './components/screens/SearchScreen';
 import { SocialScreen } from './components/screens/SocialScreen';
 import { PersistentYouTubeStage } from './components/YouTubeEmbedPlayer';
+import { useAuth } from './context/AuthContext';
 import { ChatProvider } from './context/ChatContext';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import { RoomsProvider } from './context/RoomsContext';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { useWakeLock } from './hooks/useWakeLock';
 
 function AppShell() {
   const {
@@ -31,8 +34,11 @@ function AppShell() {
     dynamicMode,
     toggleDynamicMode,
   } = usePlayer();
+  const { isAnalyticsAdmin } = useAuth();
   const isOnline = useOnlineStatus();
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+
+  useWakeLock(true);
 
   const renderScreen = () => {
     switch (activeScreen) {
@@ -52,6 +58,8 @@ function AppShell() {
         return <ProfileScreen />;
       case 'about':
         return <AboutScreen />;
+      case 'admin':
+        return isAnalyticsAdmin ? <AdminScreen /> : <HomeScreen />;
       default:
         return <HomeScreen />;
     }
@@ -76,12 +84,12 @@ function AppShell() {
               title={dynamicMode ? 'Dynamic background & robot physics: On' : 'Static lightweight mode: On'}
               className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                 dynamicMode
-                  ? 'border-[#E34855]/45 bg-[#761B2B]/25 text-[#F4F1F2]'
+                  ? 'border-[var(--accent-color)]/45 bg-[#761B2B]/25 text-[#F4F1F2]'
                   : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA] hover:text-[#F4F1F2]'
               }`}
             >
               <Sparkles
-                className={`h-3.5 w-3.5 ${dynamicMode ? 'text-[#E34855]' : 'text-[#71717A]'}`}
+                className={`h-3.5 w-3.5 ${dynamicMode ? 'text-[var(--accent-color)]' : 'text-[#71717A]'}`}
                 aria-hidden="true"
               />
               <span>Dynamic</span>
@@ -101,7 +109,7 @@ function AppShell() {
           {playerError && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-3 border-b border-[#E34855]/30 bg-[#761B2B]/25 px-4 py-2 text-xs text-[#F4F1F2]"
+              className="flex items-center justify-between gap-3 border-b border-[var(--accent-color)]/30 bg-[#761B2B]/25 px-4 py-2 text-xs text-[#F4F1F2]"
             >
               <span className="min-w-0 break-words">{playerError}</span>
               <button

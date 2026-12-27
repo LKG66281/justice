@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { trackAnalyticsEvent } from '../lib/analytics';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -26,6 +27,7 @@ export function usePWAInstall() {
     const handleInstalled = () => {
       setIsInstalled(true);
       setDeferredPrompt(null);
+      trackAnalyticsEvent({ type: 'pwa_installed' });
     };
 
     window.addEventListener('beforeinstallprompt', handlePrompt);
@@ -43,6 +45,7 @@ export function usePWAInstall() {
     if (outcome === 'accepted') {
       setIsInstalled(true);
       setDeferredPrompt(null);
+      trackAnalyticsEvent({ type: 'pwa_installed' });
       return true;
     }
     return false;

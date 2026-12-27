@@ -1,14 +1,15 @@
 import { Mic, Search } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { VoiceMode } from '../hooks/useWakeWordVoice';
+import { startDiscoCycle, stopDiscoCycleToRandomVibrant } from '../lib/themeAccent';
 import { playBounceSound, playThrowSound } from '../lib/voiceAssistant';
 
 interface RobotMascotProps {
   isOpen: boolean;
   isPlaying: boolean;
   hasBottomPlayer: boolean;
-  walkingEnabled: boolean;
   dynamicMode?: boolean;
+  danceNonce?: number;
   voiceMode: VoiceMode;
   liveTranscript: string;
   silenceProgress: number;
@@ -17,12 +18,13 @@ interface RobotMascotProps {
   onPositionChange?: (xPx: number) => void;
 }
 
-const GRAVITY = 2100; // px/s^2 downward
+const GRAVITY = 2100; // px/s^2 downward for thrown bounces
 const FLOOR_BOUNCE = 0.52;
 const WALL_BOUNCE = 0.62;
 const FLOOR_FRICTION = 0.78;
 const ROBOT_WIDTH = 60;
 const ROBOT_HEIGHT = 76;
+const DANCE_DURATION_MS = 15000;
 
 let cachedSafeBottom: number | null = null;
 function getSafeAreaBottomPx(): number {
@@ -30,7 +32,8 @@ function getSafeAreaBottomPx(): number {
   if (cachedSafeBottom !== null) return cachedSafeBottom;
   try {
     const probe = document.createElement('div');
-    probe.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom,0px);pointer-events:none;visibility:hidden;';
+    probe.style.cssText =
+      'position:fixed;bottom:0;height:env(safe-area-inset-bottom,0px);pointer-events:none;visibility:hidden;';
     document.body.appendChild(probe);
     const val = probe.getBoundingClientRect().height || 0;
     document.body.removeChild(probe);
@@ -47,7 +50,6 @@ function getFloorOffsetPx(hasBottomPlayer: boolean): number {
     return hasBottomPlayer ? 86 : 20;
   }
   const safeBottom = getSafeAreaBottomPx();
-  // MobileBottomNav (56px + safeBottom) + MiniPlayer (58px) + breathing room
   return hasBottomPlayer ? 124 + safeBottom : 66 + safeBottom;
 }
 
@@ -55,8 +57,8 @@ export function RobotMascot({
   isOpen,
   isPlaying,
   hasBottomPlayer,
-  walkingEnabled,
   dynamicMode = true,
+  danceNonce = 0,
   voiceMode,
   liveTranscript,
   silenceProgress,
@@ -67,16 +69,15 @@ export function RobotMascot({
   const [x, setX] = useState(() =>
     typeof window !== 'undefined' ? Math.max(24, window.innerWidth - 110) : 280
   );
-  // yFromFloor: 0 = resting on bottom floor above player/nav, >0 = airborne height upward!
-  const [yFromFloor, setYFromFloor] = useState(0);
+  // yFromFloor: 0 = bottom floor above player/nav, >0 = flying height upward
+  const [yFromFloor, setYFromFloor] = useState(56);
   const [facing, setFacing] = useState<-1 | 1>(-1);
-  const [isWalking, setIsWalking] = useState(false);
-  const [isAirborne, setIsAirborne] = useState(false);
-  const [isTilted, setIsTilted] = useState(false);
+  const [isThrown, setIsThrown] = useState(false);
+  const [isDancing, setIsDancing] = useState(false);
+  const [isLandingForDance, setIsLandingForDance] = useState(false);
   const [blink, setBlink] = useState(false);
-  const [hop, setHop] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [stepPhase, setStepPhase] = useState(0);
+  const [dancePhase, setDancePhase] = useState(0);
   const [wingPhase, setWingPhase] = useState(0);
   const [floatPhase, setFloatPhase] = useState(0);
   const [tiltAngle, setTiltAngle] = useState(0);
@@ -86,13 +87,18 @@ export function RobotMascot({
   const xRef = useRef(x);
   const yRef = useRef(yFromFloor);
   const vxRef = useRef(0);
-  const vyRef = useRef(0); // positive = upward, negative = downward
-  const airborneRef = useRef(false);
-  const targetXRef = useRef<number | null>(null);
+  const vyRef = useRef(0);
+  const thrownRef = useRef(false);
+  const isDancingRef = useRef(false);
+  const landingForDanceRef = useRef(false);
+  const danceEndTimerRef = useRef<number | null>(null);
+  const cruiseTargetRef = useRef<{ x: number; y: number } | null>(null);
+  const cruisePauseUntilRef = useRef(Date.now() + 900);
   const tiltGammaRef = useRef(0);
   const squashTimerRef = useRef(0);
   const bounceFaceTimerRef = useRef(0);
   const hasBottomRef = useRef(hasBottomPlayer);
+  const handledDanceNonceRef = useRef(danceNonce);
   hasBottomRef.current = hasBottomPlayer;
 
   const dragRef = useRef<{
@@ -112,7 +118,6 @@ export function RobotMascot({
     moved: false,
     samples: [],
   });
-  const pauseUntilRef = useRef(Date.now() + 1800);
 
   xRef.current = x;
   yRef.current = yFromFloor;
@@ -124,7 +129,8 @@ export function RobotMascot({
     const minX = w >= 768 ? 256 : 12;
     const maxX = Math.max(minX + 40, w - ROBOT_WIDTH - 12);
     const maxY = Math.max(120, h - floorOffset - ROBOT_HEIGHT - 16);
-    return { minX, maxX, maxY, floorOffset };
+    const maxCruiseY = Math.max(85, Math.min(maxY * 0.72, 320));
+    return { minX, maxX, maxY, maxCruiseY, floorOffset };
   };
 
   const triggerSquash = (intensity = 1, withSound = false) => {
@@ -139,6 +145,95 @@ export function RobotMascot({
       }
     }
   };
+
+  const stopDance = useCallback(() => {
+    if (danceEndTimerRef.current !== null) {
+      window.clearTimeout(danceEndTimerRef.current);
+      danceEndTimerRef.current = null;
+    }
+    const wasDancingOrLanding = isDancingRef.current || landingForDanceRef.current;
+    isDancingRef.current = false;
+    landingForDanceRef.current = false;
+    setIsDancing(false);
+    setIsLandingForDance(false);
+    setTiltAngle(0);
+
+    if (wasDancingOrLanding) {
+      // Settles on a random vibrant accent color instead of resetting to red
+      stopDiscoCycleToRandomVibrant();
+      // Gently take off back into 2D flight cruise
+      cruiseTargetRef.current = null;
+      cruisePauseUntilRef.current = Date.now() + 260;
+      if (yRef.current < 16) {
+        vyRef.current = 0;
+      }
+    }
+  }, []);
+
+  const startDanceSequence = useCallback(() => {
+    if (dragRef.current.active) return;
+    if (danceEndTimerRef.current !== null) {
+      window.clearTimeout(danceEndTimerRef.current);
+      danceEndTimerRef.current = null;
+    }
+    thrownRef.current = false;
+    setIsThrown(false);
+    vxRef.current = 0;
+    vyRef.current = 0;
+    cruiseTargetRef.current = null;
+
+    if (yRef.current > 2) {
+      landingForDanceRef.current = true;
+      setIsLandingForDance(true);
+      isDancingRef.current = false;
+      setIsDancing(false);
+    } else {
+      yRef.current = 0;
+      setYFromFloor(0);
+      landingForDanceRef.current = false;
+      setIsLandingForDance(false);
+      isDancingRef.current = true;
+      setIsDancing(true);
+      startDiscoCycle();
+      danceEndTimerRef.current = window.setTimeout(() => {
+        stopDance();
+      }, DANCE_DURATION_MS);
+    }
+  }, [stopDance]);
+
+  // Clean up disco timer on unmount
+  useEffect(() => {
+    return () => {
+      if (danceEndTimerRef.current !== null) {
+        window.clearTimeout(danceEndTimerRef.current);
+      }
+    };
+  }, []);
+
+  // External dance trigger ("dance", "bro, dance", AI tool)
+  useEffect(() => {
+    if (danceNonce === handledDanceNonceRef.current) return;
+    handledDanceNonceRef.current = danceNonce;
+    startDanceSequence();
+  }, [danceNonce, startDanceSequence]);
+
+  // Occasional automatic funny dance break every ~50-80s when idle/awake
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (
+        !isOpen &&
+        !dragging &&
+        !isDancingRef.current &&
+        !landingForDanceRef.current &&
+        !thrownRef.current &&
+        voiceMode === 'armed' &&
+        Math.random() < 0.35
+      ) {
+        startDanceSequence();
+      }
+    }, 32000);
+    return () => window.clearInterval(id);
+  }, [isOpen, dragging, voiceMode, startDanceSequence]);
 
   // Clamp when window resizes
   useEffect(() => {
@@ -155,11 +250,10 @@ export function RobotMascot({
     return () => window.removeEventListener('resize', onResize);
   }, [onPositionChange]);
 
-  // Listen to device tilt sensors only while Dynamic mode is on
+  // Device tilt sensor listener when Dynamic mode is enabled
   useEffect(() => {
     if (!dynamicMode) {
       tiltGammaRef.current = 0;
-      setIsTilted(false);
       return;
     }
     const handleOrientation = (event: DeviceOrientationEvent) => {
@@ -170,52 +264,16 @@ export function RobotMascot({
     return () => window.removeEventListener('deviceorientation', handleOrientation);
   }, [dynamicMode]);
 
-  // Reset airborne state cleanly if Dynamic mode is switched off
-  useEffect(() => {
-    if (dynamicMode) return;
-    dragRef.current.active = false;
-    airborneRef.current = false;
-    vxRef.current = 0;
-    vyRef.current = 0;
-    setDragging(false);
-    setIsAirborne(false);
-    setYFromFloor(0);
-    setTiltAngle(0);
-    setSquash({ sx: 1, sy: 1 });
-  }, [dynamicMode]);
-
-  // Gentle celebratory hop when waking into listening mode (Dynamic mode only)
-  useEffect(() => {
-    if (dynamicMode && voiceMode === 'listening' && !dragRef.current.active && yRef.current === 0) {
-      vyRef.current = 380;
-      airborneRef.current = true;
-      setIsAirborne(true);
-      setSquash({ sx: 0.88, sy: 1.16 });
-      squashTimerRef.current = 0.12;
-    }
-  }, [dynamicMode, voiceMode]);
-
-  // Periodic cute blinking and occasional playful hop
+  // Cute blinking
   useEffect(() => {
     const blinkTimer = window.setInterval(() => {
       setBlink(true);
       window.setTimeout(() => setBlink(false), 140);
-      if (
-        dynamicMode &&
-        Math.random() < 0.13 &&
-        !isOpen &&
-        !dragging &&
-        !airborneRef.current &&
-        voiceMode !== 'listening'
-      ) {
-        setHop(true);
-        window.setTimeout(() => setHop(false), 420);
-      }
-    }, 3200);
+    }, 3100);
     return () => window.clearInterval(blinkTimer);
-  }, [dynamicMode, isOpen, dragging, voiceMode]);
+  }, []);
 
-  // Unified physics & animation loop: float bob, 2D throw gravity + bounce, tilt slide, random walking, wing flap
+  // Always-active 2D flight, throwable gravity/bounces, and 15s floor dance loop
   useEffect(() => {
     let rafId = 0;
     let last = performance.now();
@@ -225,16 +283,16 @@ export function RobotMascot({
       last = now;
 
       setFloatPhase((p) =>
-        p + dt * (voiceMode === 'listening' || voiceMode === 'speaking' ? 4.2 : isPlaying ? 3.2 : 1.8)
+        p + dt * (voiceMode === 'listening' || voiceMode === 'speaking' ? 4.2 : isPlaying ? 3.2 : 2.1)
       );
 
-      // Advance wing flap smoothly whenever airborne, dragging, or hopping upward
-      const movingUpOrFlying =
-        dragRef.current.active || airborneRef.current || yRef.current > 1 || vyRef.current > 12;
-      if (movingUpOrFlying) {
-        setWingPhase((p) => p + dt * (vyRef.current > 60 || dragRef.current.active ? 26 : 19));
-      } else {
+      // Wing flap: fast during flight/drag/throw, parked when floor dancing
+      if (isDancingRef.current) {
         setWingPhase(0);
+        setDancePhase((p) => p + dt * 9.5);
+      } else {
+        const fastFlap = dragRef.current.active || thrownRef.current || landingForDanceRef.current;
+        setWingPhase((p) => p + dt * (fastFlap ? 24 : 15.5));
       }
 
       if (squashTimerRef.current > 0) {
@@ -251,15 +309,49 @@ export function RobotMascot({
       }
 
       if (dragRef.current.active) {
-        setIsWalking(false);
         rafId = window.requestAnimationFrame(tick);
         return;
       }
 
-      const { minX, maxX, maxY } = getBounds();
+      const { minX, maxX, maxY, maxCruiseY } = getBounds();
 
-      // 1) Gravity / airborne projectile physics when thrown or hopping (Dynamic mode only)
-      if (dynamicMode && (airborneRef.current || yRef.current > 0 || Math.abs(vyRef.current) > 4)) {
+      // A) Smoothly descending to the bottom floor to begin the 15s disco dance
+      if (landingForDanceRef.current) {
+        const descSpeed = 240;
+        const ny = Math.max(0, yRef.current - descSpeed * dt);
+        yRef.current = ny;
+        setYFromFloor(ny);
+        setTiltAngle(0);
+        if (ny <= 0.5) {
+          yRef.current = 0;
+          setYFromFloor(0);
+          landingForDanceRef.current = false;
+          setIsLandingForDance(false);
+          isDancingRef.current = true;
+          setIsDancing(true);
+          triggerSquash(0.55, false);
+          startDiscoCycle();
+          danceEndTimerRef.current = window.setTimeout(() => {
+            stopDance();
+          }, DANCE_DURATION_MS);
+        }
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      // B) Anchored on floor grooving during 15s dance
+      if (isDancingRef.current) {
+        if (yRef.current !== 0) {
+          yRef.current = 0;
+          setYFromFloor(0);
+        }
+        setTiltAngle(Math.sin(now * 0.009) * 8);
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      // C) Thrown ballistic projectile physics with wall/ceiling/floor bounces
+      if (thrownRef.current) {
         let nx = xRef.current;
         let ny = yRef.current;
         let nvx = vxRef.current;
@@ -268,11 +360,8 @@ export function RobotMascot({
         nvy -= GRAVITY * dt;
         nx += nvx * dt;
         ny += nvy * dt;
-
-        // Subtle air drag
         nvx *= Math.pow(0.96, dt * 60);
 
-        // Left / right walls bounce
         if (nx <= minX) {
           nx = minX;
           nvx = Math.abs(nvx) * WALL_BOUNCE;
@@ -283,30 +372,27 @@ export function RobotMascot({
           triggerSquash(Math.min(0.85, Math.abs(nvx) / 480), Math.abs(nvx) > 95);
         }
 
-        // Ceiling bounce
         if (ny >= maxY) {
           ny = maxY;
           nvy = -Math.abs(nvy) * 0.5;
           triggerSquash(Math.min(0.8, Math.abs(nvy) / 650), Math.abs(nvy) > 100);
         }
 
-        // Floor bounce with realistic squash-and-stretch + soft boing sound!
         if (ny <= 0) {
           ny = 0;
           const impactSpeed = Math.abs(nvy);
-          if (impactSpeed > 145) {
+          if (impactSpeed > 155) {
             nvy = impactSpeed * FLOOR_BOUNCE;
             nvx *= FLOOR_FRICTION;
             triggerSquash(Math.min(1.15, impactSpeed / 700), true);
           } else {
-            // Settled on floor!
             nvy = 0;
-            nvx *= 0.6;
-            if (Math.abs(nvx) < 12) nvx = 0;
-            airborneRef.current = false;
-            setIsAirborne(false);
+            nvx = 0;
+            thrownRef.current = false;
+            setIsThrown(false);
             if (impactSpeed > 65) triggerSquash(0.45, true);
-            pauseUntilRef.current = Date.now() + 1400;
+            cruiseTargetRef.current = null;
+            cruisePauseUntilRef.current = Date.now() + 900;
           }
         }
 
@@ -314,77 +400,92 @@ export function RobotMascot({
         yRef.current = ny;
         vxRef.current = nvx;
         vyRef.current = nvy;
-
         setX(nx);
         setYFromFloor(ny);
         onPositionChange?.(nx);
         if (Math.abs(nvx) > 16) setFacing(nvx > 0 ? 1 : -1);
         setTiltAngle(Math.max(-24, Math.min(24, nvx * 0.032)));
-        setIsWalking(false);
-        setStepPhase((p) => p + dt * 18); // cute kicking feet mid-air!
-      } else {
-        // 2) Grounded on floor — check tilt sensor or autonomous wandering
-        const shouldStandStill = isOpen || voiceMode === 'listening' || voiceMode === 'thinking';
-        const gamma = dynamicMode ? tiltGammaRef.current : 0;
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
 
-        if (!shouldStandStill && walkingEnabled && Math.abs(gamma) > 8) {
-          setIsTilted(true);
-          const accel = gamma * 4.2;
-          vxRef.current = Math.max(-120, Math.min(120, vxRef.current * 0.92 + accel * dt));
-          const next = Math.max(minX, Math.min(maxX, xRef.current + vxRef.current * dt));
-          if (next === minX || next === maxX) vxRef.current *= -0.3;
-          xRef.current = next;
-          setX(next);
-          onPositionChange?.(next);
-          setFacing(gamma >= 0 ? 1 : -1);
-          setTiltAngle(Math.max(-11, Math.min(11, gamma * 0.25)));
-          setIsWalking(Math.abs(vxRef.current) > 10);
-          setStepPhase((p) => p + dt * 8);
-        } else if (!shouldStandStill && walkingEnabled) {
-          setIsTilted(false);
-          setTiltAngle(0);
-          vxRef.current *= 0.85;
+      // D) Autonomous 2D flight across horizontal + vertical screen space (always active!)
+      const holdInPlace = isOpen || voiceMode === 'listening' || voiceMode === 'thinking';
+      const gamma = dynamicMode ? tiltGammaRef.current : 0;
 
-          const curTime = Date.now();
-          if (targetXRef.current === null) {
-            if (curTime > pauseUntilRef.current) {
-              const span = maxX - minX;
-              const pick = minX + Math.random() * span;
-              targetXRef.current =
-                Math.abs(pick - xRef.current) < 48
-                  ? xRef.current > minX + span / 2
-                    ? minX + 24
-                    : maxX - 24
-                  : pick;
-            }
-            setIsWalking(false);
+      if (!holdInPlace && Math.abs(gamma) > 8) {
+        const accel = gamma * 4.5;
+        vxRef.current = Math.max(-135, Math.min(135, vxRef.current * 0.92 + accel * dt));
+        const nx = Math.max(minX, Math.min(maxX, xRef.current + vxRef.current * dt));
+        if (nx === minX || nx === maxX) vxRef.current *= -0.35;
+        const targetHoverY = Math.max(36, Math.min(maxCruiseY, yRef.current || 64));
+        const ny = yRef.current + (targetHoverY - yRef.current) * Math.min(1, dt * 2.5);
+        xRef.current = nx;
+        yRef.current = ny;
+        setX(nx);
+        setYFromFloor(ny);
+        onPositionChange?.(nx);
+        setFacing(gamma >= 0 ? 1 : -1);
+        setTiltAngle(Math.max(-12, Math.min(12, gamma * 0.28)));
+      } else if (!holdInPlace) {
+        const curTime = Date.now();
+        if (cruiseTargetRef.current === null) {
+          if (curTime > cruisePauseUntilRef.current) {
+            const spanX = maxX - minX;
+            const minFlightY = 24;
+            const spanY = Math.max(40, maxCruiseY - minFlightY);
+            const pickX = minX + Math.random() * spanX;
+            const pickY = minFlightY + Math.random() * spanY;
+            cruiseTargetRef.current = {
+              x:
+                Math.abs(pickX - xRef.current) < 52
+                  ? xRef.current > minX + spanX / 2
+                    ? minX + 28
+                    : maxX - 28
+                  : pickX,
+              y: pickY,
+            };
           } else {
-            const diff = targetXRef.current - xRef.current;
-            const speed = 26;
-            if (Math.abs(diff) <= speed * dt + 2) {
-              xRef.current = targetXRef.current;
-              setX(targetXRef.current);
-              onPositionChange?.(targetXRef.current);
-              targetXRef.current = null;
-              setIsWalking(false);
-              pauseUntilRef.current = curTime + 3200 + Math.random() * 4800;
-            } else {
-              const dir: -1 | 1 = diff > 0 ? 1 : -1;
-              setFacing(dir);
-              const next = Math.max(minX, Math.min(maxX, xRef.current + dir * speed * dt));
-              xRef.current = next;
-              setX(next);
-              onPositionChange?.(next);
-              setIsWalking(true);
-              setStepPhase((p) => p + dt * 6.2);
+            // Gentle air hover above floor if sitting low
+            if (yRef.current < 22) {
+              const ny = Math.min(34, yRef.current + 36 * dt);
+              yRef.current = ny;
+              setYFromFloor(ny);
             }
+            setTiltAngle((prev) => prev * 0.9);
           }
         } else {
-          setIsTilted(false);
-          setIsWalking(false);
-          setTiltAngle(0);
-          vxRef.current *= 0.8;
+          const dx = cruiseTargetRef.current.x - xRef.current;
+          const dy = cruiseTargetRef.current.y - yRef.current;
+          const dist = Math.hypot(dx, dy);
+          const cruiseSpeed = isPlaying ? 56 : 42;
+          if (dist <= cruiseSpeed * dt + 3) {
+            xRef.current = cruiseTargetRef.current.x;
+            yRef.current = cruiseTargetRef.current.y;
+            setX(xRef.current);
+            setYFromFloor(yRef.current);
+            onPositionChange?.(xRef.current);
+            cruiseTargetRef.current = null;
+            cruisePauseUntilRef.current = curTime + 1100 + Math.random() * 2200;
+            setTiltAngle(0);
+          } else {
+            const stepX = (dx / dist) * cruiseSpeed * dt;
+            const stepY = (dy / dist) * cruiseSpeed * dt;
+            const nx = Math.max(minX, Math.min(maxX, xRef.current + stepX));
+            const ny = Math.max(18, Math.min(maxCruiseY, yRef.current + stepY));
+            xRef.current = nx;
+            yRef.current = ny;
+            setX(nx);
+            setYFromFloor(ny);
+            onPositionChange?.(nx);
+            if (Math.abs(dx) > 4) setFacing(dx > 0 ? 1 : -1);
+            setTiltAngle(Math.max(-14, Math.min(14, (dx / dist) * 10)));
+          }
         }
+      } else {
+        // Hold steady position while user is interacting with chat / speaking
+        setTiltAngle(0);
+        vxRef.current *= 0.82;
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -392,12 +493,12 @@ export function RobotMascot({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [dynamicMode, walkingEnabled, isOpen, isPlaying, voiceMode, onPositionChange]);
+  }, [dynamicMode, isOpen, isPlaying, voiceMode, onPositionChange, stopDance]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (!dynamicMode) {
-      onTap();
-      return;
+    // Interrupt 15s dance & disco cycling immediately on touch/click/drag
+    if (isDancingRef.current || landingForDanceRef.current) {
+      stopDance();
     }
     e.currentTarget.setPointerCapture(e.pointerId);
     const now = performance.now();
@@ -412,8 +513,8 @@ export function RobotMascot({
     };
     vxRef.current = 0;
     vyRef.current = 0;
-    airborneRef.current = false;
-    setIsAirborne(false);
+    thrownRef.current = false;
+    setIsThrown(false);
     setDragging(true);
     setTiltAngle(0);
   };
@@ -426,7 +527,6 @@ export function RobotMascot({
 
     const { minX, maxX, maxY } = getBounds();
     const nextX = Math.max(minX, Math.min(maxX, dragRef.current.originX + dx));
-    // Dragging upward means negative clientY delta -> positive yFromFloor!
     const nextY = Math.max(0, Math.min(maxY, dragRef.current.originY - dy));
 
     const now = performance.now();
@@ -443,7 +543,6 @@ export function RobotMascot({
     setYFromFloor(nextY);
     onPositionChange?.(nextX);
 
-    // Subtle dangle tilt while holding/dragging
     if (samples.length >= 2) {
       const prev = samples[samples.length - 2];
       const dtS = Math.max(0.01, (now - prev.t) / 1000);
@@ -470,7 +569,6 @@ export function RobotMascot({
       return;
     }
 
-    // Calculate release throw velocity from recent pointer samples!
     let launchVx = 0;
     let launchVy = 0;
     if (samples.length >= 2) {
@@ -479,25 +577,26 @@ export function RobotMascot({
       const dtS = (lastSample.t - first.t) / 1000;
       if (dtS > 0.012) {
         launchVx = (lastSample.cx - first.cx) / dtS;
-        // Flip Y: dragging UP (negative delta clientY) = POSITIVE upward launchVy!
         launchVy = -(lastSample.cy - first.cy) / dtS;
       }
     }
 
-    // Clamp max fling speeds for playful yet controllable physics
     vxRef.current = Math.max(-1300, Math.min(1300, launchVx));
     vyRef.current = Math.max(-900, Math.min(1500, launchVy));
 
-    if (yRef.current > 1 || Math.abs(vyRef.current) > 40 || Math.abs(vxRef.current) > 40) {
-      airborneRef.current = true;
-      setIsAirborne(true);
+    if (Math.hypot(vxRef.current, vyRef.current) > 150) {
+      thrownRef.current = true;
+      setIsThrown(true);
       if (vyRef.current > 240) {
         playThrowSound();
       }
+    } else {
+      thrownRef.current = false;
+      setIsThrown(false);
     }
 
-    targetXRef.current = null;
-    pauseUntilRef.current = Date.now() + 2200;
+    cruiseTargetRef.current = null;
+    cruisePauseUntilRef.current = Date.now() + 1400;
   };
 
   const isListening = voiceMode === 'listening';
@@ -506,45 +605,35 @@ export function RobotMascot({
   const isSpeaking = voiceMode === 'speaking';
   const isArmed = voiceMode === 'armed';
 
-  const isFlying = isAirborne || dragging || hop;
-  const wingFlapDeg = isFlying ? Math.sin(wingPhase) * 34 - 8 : 16;
+  const isFlying = !isDancing && (yFromFloor > 2 || dragging || isThrown || isLandingForDance);
+  const wingFlapDeg = isDancing ? 18 : Math.sin(wingPhase) * (dragging || isThrown ? 36 : 26) - 6;
 
   const floatY =
-    !dynamicMode
+    dragging || isThrown || isLandingForDance
       ? 0
-      : dragging || isAirborne
-      ? 0
-      : Math.sin(floatPhase) * (isListening ? 4.5 : isPlaying ? 5 : 3.5) + (hop ? -14 : 0);
+      : isDancing
+      ? -Math.abs(Math.sin(dancePhase)) * 7
+      : Math.sin(floatPhase) * (isListening ? 4.5 : isPlaying ? 5.5 : 4);
 
-  const leftFootY = isAirborne
-    ? Math.sin(stepPhase) * 3 - 2
-    : isWalking
-    ? Math.max(0, Math.sin(stepPhase)) * -4
-    : 0;
-  const rightFootY = isAirborne
-    ? Math.sin(stepPhase + Math.PI) * 3 - 2
-    : isWalking
-    ? Math.max(0, Math.sin(stepPhase + Math.PI)) * -4
-    : 0;
-  const leftFootRot = isAirborne
-    ? Math.sin(stepPhase) * 24
-    : isWalking
-    ? Math.sin(stepPhase) * 18
-    : 0;
-  const rightFootRot = isAirborne
-    ? Math.sin(stepPhase + Math.PI) * 24
-    : isWalking
-    ? Math.sin(stepPhase + Math.PI) * 18
-    : 0;
+  // Rhythmic limb animation during 15s disco dance (doubled legs + waving doubled arms)
+  const leftArmWaveDeg = Math.sin(dancePhase) * 48 - 28;
+  const rightArmWaveDeg = Math.sin(dancePhase + Math.PI) * 48 + 28;
+  const leftFootY = isDancing
+    ? Math.max(0, Math.sin(dancePhase)) * -10
+    : Math.sin(floatPhase * 1.4) * 2;
+  const rightFootY = isDancing
+    ? Math.max(0, Math.sin(dancePhase + Math.PI)) * -10
+    : Math.sin(floatPhase * 1.4 + Math.PI) * 2;
+  const leftFootRot = isDancing ? Math.sin(dancePhase) * 28 : Math.sin(floatPhase) * 8;
+  const rightFootRot = isDancing ? Math.sin(dancePhase + Math.PI) * 28 : Math.sin(floatPhase + Math.PI) * 8;
 
-  const eyeShiftX = isWalking || isTilted ? facing * 2.5 : 0;
-  const eqPulse = isPlaying || isSpeaking ? Math.abs(Math.sin(floatPhase * 1.9)) : 0;
+  const eyeShiftX = !isDancing ? facing * 2 : Math.sin(dancePhase * 0.5) * 2;
+  const eqPulse = isPlaying || isSpeaking || isDancing ? Math.abs(Math.sin(floatPhase * 1.9)) : 0;
 
   const floorOffset = getFloorOffsetPx(hasBottomPlayer);
   const shadowScale = Math.max(0.28, 1 - yFromFloor / 420);
   const shadowOpacity = Math.max(0.12, 0.72 - yFromFloor / 460);
 
-  // Place live speech & transcript bubbles strictly inside [12px, winW - 12px] so mobile never overflows
   const winW = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const nearRightHalf = x + ROBOT_WIDTH / 2 > winW / 2;
   const statusBubbleMaxW = nearRightHalf
@@ -556,7 +645,10 @@ export function RobotMascot({
     Math.min(winW - 12 - listenBubbleW, x + ROBOT_WIDTH / 2 - listenBubbleW / 2)
   );
   const listenOffsetLeft = clampedListenScreenLeft - x;
-  const nearTopEdge = typeof window !== 'undefined' && floorOffset + yFromFloor + ROBOT_HEIGHT > window.innerHeight - 150;
+  const effectiveHeight = isDancing ? ROBOT_HEIGHT + 28 : ROBOT_HEIGHT;
+  const nearTopEdge =
+    typeof window !== 'undefined' &&
+    floorOffset + yFromFloor + effectiveHeight > window.innerHeight - 150;
 
   return (
     <div
@@ -567,19 +659,18 @@ export function RobotMascot({
       }}
       className="fixed z-40 pointer-events-none select-none"
     >
-      {/* Dynamic ground shadow staying anchored on the floor beneath the robot! */}
+      {/* Dynamic floor shadow */}
       <div
         aria-hidden="true"
         style={{
-          transform: `scaleX(${shadowScale.toFixed(2)})`,
-          opacity: shadowOpacity.toFixed(2),
+          transform: `scaleX(${(isDancing ? 1.25 : shadowScale).toFixed(2)})`,
+          opacity: (isDancing ? 0.85 : shadowOpacity).toFixed(2),
+          backgroundColor: isDancing || isListening ? 'var(--accent-color)' : isOpen || isPlaying ? 'var(--accent-soft)' : 'rgba(0,0,0,0.8)',
         }}
-        className={`pointer-events-none mx-auto h-2.5 w-12 rounded-full blur-md transition-colors ${
-          isListening ? 'bg-[#E34855]' : isOpen || isPlaying ? 'bg-[#761B2B]' : 'bg-black/80'
-        }`}
+        className="pointer-events-none mx-auto h-2.5 w-12 rounded-full blur-md transition-colors"
       />
 
-      {/* Comic Thought / Speech Cloud for Thinking, Searching, or Live Action Narration */}
+      {/* Thought / Status Bubble */}
       {(isThinking || isSearching || Boolean(statusText)) && !isListening && (
         <div
           aria-live="polite"
@@ -589,7 +680,7 @@ export function RobotMascot({
           style={
             nearTopEdge
               ? { top: `calc(100% + 10px - ${Math.round(yFromFloor)}px)` }
-              : { bottom: `${Math.round(yFromFloor) + ROBOT_HEIGHT + 12}px` }
+              : { bottom: `${Math.round(yFromFloor) + effectiveHeight + 12}px` }
           }
         >
           <div
@@ -600,45 +691,48 @@ export function RobotMascot({
               <span className="line-clamp-2 leading-snug break-words [overflow-wrap:anywhere]">{statusText}</span>
             ) : isSearching ? (
               <>
-                <Search className="h-3.5 w-3.5 shrink-0 text-[#E34855]" aria-hidden="true" />
+                <Search className="h-3.5 w-3.5 shrink-0 text-[var(--accent-color)]" aria-hidden="true" />
                 <span className="whitespace-nowrap">Searching…</span>
               </>
             ) : (
               <>
                 <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E34855] [animation-delay:-0.25s]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E34855] [animation-delay:-0.12s]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E34855]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-color)] [animation-delay:-0.25s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-color)] [animation-delay:-0.12s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-color)]" />
                 </span>
                 <span className="whitespace-nowrap">Thinking…</span>
               </>
             )}
           </div>
-          {/* Little floating thought-cloud puff trail leading to the robot head */}
           {!nearTopEdge && (
             <div className={`mt-1 flex flex-col gap-1 ${nearRightHalf ? 'mr-4 items-end' : 'ml-4 items-start'}`}>
               <span className="block h-2.5 w-2.5 rounded-full border border-white/[0.1] bg-[#19191F] shadow-sm" />
-              <span className={`block h-1.5 w-1.5 rounded-full border border-white/[0.1] bg-[#121217] shadow-sm ${nearRightHalf ? 'mr-1' : 'ml-1'}`} />
+              <span
+                className={`block h-1.5 w-1.5 rounded-full border border-white/[0.1] bg-[#121217] shadow-sm ${
+                  nearRightHalf ? 'mr-1' : 'ml-1'
+                }`}
+              />
             </div>
           )}
         </div>
       )}
 
-      {/* Live Voice Transcript Bubble when a wake phrase activates listening */}
+      {/* Live Voice Transcript Bubble */}
       {isListening && (
         <div
-          className="pointer-events-auto absolute z-50 rounded-2xl border border-[#E34855]/50 bg-[#121217] p-3 shadow-[0_14px_40px_rgba(0,0,0,0.75)]"
+          className="pointer-events-auto absolute z-50 rounded-2xl border border-[var(--accent-color)]/50 bg-[#121217] p-3 shadow-[0_14px_40px_rgba(0,0,0,0.75)]"
           style={{
             left: `${Math.round(listenOffsetLeft)}px`,
             width: `${Math.round(listenBubbleW)}px`,
             ...(nearTopEdge
               ? { top: `calc(100% + 12px - ${Math.round(yFromFloor)}px)` }
-              : { bottom: `${Math.round(yFromFloor) + ROBOT_HEIGHT + 16}px` }),
+              : { bottom: `${Math.round(yFromFloor) + effectiveHeight + 16}px` }),
           }}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#E34855]">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-[#E34855]" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--accent-color)]">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent-color)]" />
               Listening…
             </span>
           </div>
@@ -650,7 +744,7 @@ export function RobotMascot({
           {(liveTranscript.trim() || silenceProgress > 0) && (
             <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.1]">
               <div
-                className="h-full rounded-full bg-[#E34855] transition-[width] duration-75"
+                className="h-full rounded-full bg-[var(--accent-color)] transition-[width] duration-75"
                 style={{ width: `${Math.max(0, (1 - silenceProgress) * 100)}%` }}
               />
             </div>
@@ -673,41 +767,37 @@ export function RobotMascot({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         aria-label={
-          isListening
+          isDancing
+            ? 'Justice is dancing — tap to interrupt and chat'
+            : isListening
             ? 'Justice is listening — tap to open'
             : isOpen
             ? 'Close Justice robot assistant'
             : 'Open Justice robot assistant'
         }
         aria-expanded={isOpen}
-        title={dynamicMode ? 'Tap to chat · Drag & throw me up!' : 'Tap to chat with Justice'}
+        title={isDancing ? 'Disco mode! Tap or drag to stop' : 'Tap to chat · Drag & throw me!'}
         style={{
-          transform: `translateY(${(-yFromFloor + floatY).toFixed(1)}px) rotate(${tiltAngle.toFixed(1)}deg) scale(${squash.sx.toFixed(2)}, ${squash.sy.toFixed(2)})`,
+          transform: `translateY(${(-yFromFloor + floatY).toFixed(1)}px) rotate(${tiltAngle.toFixed(
+            1
+          )}deg) scale(${squash.sx.toFixed(2)}, ${squash.sy.toFixed(2)})`,
         }}
-        className={`pointer-events-auto relative -mt-3 flex flex-col items-center outline-none group ${
-          dynamicMode ? 'touch-none cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-        }`}
+        className="pointer-events-auto relative -mt-3 flex touch-none cursor-grab flex-col items-center outline-none group active:cursor-grabbing"
       >
-        {/* Expanding crimson mic sound waves when listening */}
         {isListening && (
           <>
-            <span className="pointer-events-none absolute top-4 h-16 w-16 animate-ping rounded-2xl border border-[#E34855]/50" />
-            <span className="pointer-events-none absolute top-3 h-18 w-18 animate-pulse rounded-2xl border border-[#E34855]/30" />
+            <span className="pointer-events-none absolute top-4 h-16 w-16 animate-ping rounded-2xl border border-[var(--accent-color)]/50" />
+            <span className="pointer-events-none absolute top-3 h-18 w-18 animate-pulse rounded-2xl border border-[var(--accent-color)]/30" />
           </>
         )}
 
-        {/* Twin horn-like antenna silhouette with signal node */}
+        {/* Antenna Horns */}
         <div className="relative flex h-4.5 w-11 items-end justify-between px-0.5">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 12 16"
-            className="h-4 w-3 -mb-1"
-            fill="none"
-          >
+          <svg aria-hidden="true" viewBox="0 0 12 16" className="h-4 w-3 -mb-1" fill="none">
             <path
               d="M9 15C5 13 2.5 8.5 3.5 1.5C6 4.5 8.5 8 10.5 15"
-              fill={isListening ? '#E34855' : '#26262F'}
-              stroke={isListening ? '#F18A48' : 'rgba(255,255,255,0.16)'}
+              fill={isListening || isDancing ? 'var(--accent-color)' : '#26262F'}
+              stroke={isListening || isDancing ? '#F18A48' : 'rgba(255,255,255,0.16)'}
               strokeWidth="0.9"
             />
           </svg>
@@ -715,130 +805,170 @@ export function RobotMascot({
             className={`mb-0.5 h-2 w-2 rounded-full border border-white/20 transition-all ${
               isListening
                 ? 'scale-125 bg-[#F18A48]'
+                : isDancing
+                ? 'scale-125 bg-[var(--accent-color)] animate-pulse'
                 : isArmed
                 ? 'bg-[#34d399]'
                 : isOpen || isPlaying || isSpeaking
-                ? 'bg-[#E34855]'
-                : 'bg-[#761B2B]'
+                ? 'bg-[var(--accent-color)]'
+                : 'bg-[var(--accent-soft)]'
             }`}
           />
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 12 16"
-            className="h-4 w-3 -mb-1 -scale-x-100"
-            fill="none"
-          >
+          <svg aria-hidden="true" viewBox="0 0 12 16" className="h-4 w-3 -mb-1 -scale-x-100" fill="none">
             <path
               d="M9 15C5 13 2.5 8.5 3.5 1.5C6 4.5 8.5 8 10.5 15"
-              fill={isListening ? '#E34855' : '#26262F'}
-              stroke={isListening ? '#F18A48' : 'rgba(255,255,255,0.16)'}
+              fill={isListening || isDancing ? 'var(--accent-color)' : '#26262F'}
+              stroke={isListening || isDancing ? '#F18A48' : 'rgba(255,255,255,0.16)'}
               strokeWidth="0.9"
             />
           </svg>
         </div>
 
-        {/* Dark Metal Infernal Robot Head with Animated Flight Wings */}
+        {/* Robot Head + Wings + 2x Dance Arms & Hands */}
         <div
           className={`relative flex h-13 w-13 items-center justify-center rounded-2xl border transition-colors ${
-            isListening
-              ? 'border-[#E34855]/80 bg-gradient-to-b from-[#2A1419] to-[#0E090B] shadow-[0_12px_28px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(241,138,72,0.18)]'
+            isListening || isDancing
+              ? 'border-[var(--accent-color)]/80 bg-gradient-to-b from-[#2A1419] to-[#0E090B] shadow-[0_12px_28px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(241,138,72,0.18)]'
               : 'border-white/[0.14] bg-gradient-to-b from-[#22222A] to-[#121217] shadow-[0_10px_28px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.1)]'
           }`}
         >
-          {/* Left & Right animated robot wings (flap dynamically during flight/upward motion) */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 26"
-            style={{
-              transform: `rotate(${wingFlapDeg.toFixed(1)}deg) scale(${isFlying ? 1.08 : 0.86})`,
-              transformOrigin: '22px 14px',
-            }}
-            className="pointer-events-none absolute -left-[20px] top-1/2 -mt-3.5 h-6 w-5.5 transition-opacity"
-            fill="none"
-          >
-            <path
-              d="M22 14C15 11 9 5 2 3C4 9 7 13 11 15C7 16 4 19 3 23C9 22 16 19 22 17Z"
-              fill={isFlying ? '#761B2B' : '#1E1E26'}
-              stroke={isFlying ? '#F18A48' : 'rgba(255,255,255,0.18)'}
-              strokeWidth="1.1"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M20 15C14 13 9 9 5 6"
-              stroke={isFlying ? '#E34855' : 'rgba(255,255,255,0.1)'}
-              strokeWidth="0.9"
-              strokeLinecap="round"
-            />
-          </svg>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 26"
-            style={{
-              transform: `rotate(${(-wingFlapDeg).toFixed(1)}deg) scale(${isFlying ? 1.08 : 0.86})`,
-              transformOrigin: '2px 14px',
-            }}
-            className="pointer-events-none absolute -right-[20px] top-1/2 -mt-3.5 h-6 w-5.5 transition-opacity"
-            fill="none"
-          >
-            <g transform="translate(24 0) scale(-1 1)">
-              <path
-                d="M22 14C15 11 9 5 2 3C4 9 7 13 11 15C7 16 4 19 3 23C9 22 16 19 22 17Z"
-                fill={isFlying ? '#761B2B' : '#1E1E26'}
-                stroke={isFlying ? '#F18A48' : 'rgba(255,255,255,0.18)'}
-                strokeWidth="1.1"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M20 15C14 13 9 9 5 6"
-                stroke={isFlying ? '#E34855' : 'rgba(255,255,255,0.1)'}
-                strokeWidth="0.9"
-                strokeLinecap="round"
-              />
-            </g>
-          </svg>
+          {/* Flight Wings (hidden cleanly while arms come out in dance mode) */}
+          {!isDancing && (
+            <>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 26"
+                style={{
+                  transform: `rotate(${wingFlapDeg.toFixed(1)}deg) scale(${isFlying ? 1.08 : 0.86})`,
+                  transformOrigin: '22px 14px',
+                }}
+                className="pointer-events-none absolute -left-[20px] top-1/2 -mt-3.5 h-6 w-5.5 transition-opacity"
+                fill="none"
+              >
+                <path
+                  d="M22 14C15 11 9 5 2 3C4 9 7 13 11 15C7 16 4 19 3 23C9 22 16 19 22 17Z"
+                  fill={isFlying ? 'var(--accent-soft)' : '#1E1E26'}
+                  stroke={isFlying ? '#F18A48' : 'rgba(255,255,255,0.18)'}
+                  strokeWidth="1.1"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M20 15C14 13 9 9 5 6"
+                  stroke={isFlying ? 'var(--accent-color)' : 'rgba(255,255,255,0.1)'}
+                  strokeWidth="0.9"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 26"
+                style={{
+                  transform: `rotate(${(-wingFlapDeg).toFixed(1)}deg) scale(${isFlying ? 1.08 : 0.86})`,
+                  transformOrigin: '2px 14px',
+                }}
+                className="pointer-events-none absolute -right-[20px] top-1/2 -mt-3.5 h-6 w-5.5 transition-opacity"
+                fill="none"
+              >
+                <g transform="translate(24 0) scale(-1 1)">
+                  <path
+                    d="M22 14C15 11 9 5 2 3C4 9 7 13 11 15C7 16 4 19 3 23C9 22 16 19 22 17Z"
+                    fill={isFlying ? 'var(--accent-soft)' : '#1E1E26'}
+                    stroke={isFlying ? '#F18A48' : 'rgba(255,255,255,0.18)'}
+                    strokeWidth="1.1"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M20 15C14 13 9 9 5 6"
+                    stroke={isFlying ? 'var(--accent-color)' : 'rgba(255,255,255,0.1)'}
+                    strokeWidth="0.9"
+                    strokeLinecap="round"
+                  />
+                </g>
+              </svg>
+            </>
+          )}
 
-          {/* Side ear pods with subtle ember core when listening */}
+          {/* Funny Double-Sized Arms & Waving Hands during 15s Disco Dance */}
+          {isDancing && (
+            <>
+              <div
+                aria-hidden="true"
+                style={{
+                  transform: `rotate(${leftArmWaveDeg.toFixed(1)}deg)`,
+                  transformOrigin: 'right center',
+                }}
+                className="pointer-events-none absolute -left-[34px] top-1/2 -mt-2.5 flex items-center"
+              >
+                <div className="h-4.5 w-4.5 rounded-full border-2 border-[var(--accent-color)] bg-[#19191F] shadow-md" />
+                <div className="-ml-0.5 h-2.5 w-5 rounded-full border border-white/20 bg-[var(--accent-soft)]" />
+              </div>
+              <div
+                aria-hidden="true"
+                style={{
+                  transform: `rotate(${rightArmWaveDeg.toFixed(1)}deg)`,
+                  transformOrigin: 'left center',
+                }}
+                className="pointer-events-none absolute -right-[34px] top-1/2 -mt-2.5 flex items-center"
+              >
+                <div className="-mr-0.5 h-2.5 w-5 rounded-full border border-white/20 bg-[var(--accent-soft)]" />
+                <div className="h-4.5 w-4.5 rounded-full border-2 border-[var(--accent-color)] bg-[#19191F] shadow-md" />
+              </div>
+            </>
+          )}
+
+          {/* Side ear pods */}
           <span
             className={`absolute -left-1.5 top-1/2 h-4 w-1.5 -translate-y-1/2 rounded-l-md transition-colors ${
-              isListening ? 'bg-[#F18A48]' : 'bg-[#761B2B] group-hover:bg-[#E34855]'
+              isListening || isDancing
+                ? 'bg-[var(--accent-color)]'
+                : 'bg-[var(--accent-soft)] group-hover:bg-[var(--accent-color)]'
             }`}
           />
           <span
             className={`absolute -right-1.5 top-1/2 h-4 w-1.5 -translate-y-1/2 rounded-r-md transition-colors ${
-              isListening ? 'bg-[#F18A48]' : 'bg-[#761B2B] group-hover:bg-[#E34855]'
+              isListening || isDancing
+                ? 'bg-[var(--accent-color)]'
+                : 'bg-[var(--accent-soft)] group-hover:bg-[var(--accent-color)]'
             }`}
           />
 
           {/* Visor screen */}
           <div
             className={`flex h-8 w-10 flex-col items-center justify-center gap-1 rounded-xl border bg-[#09090C] shadow-inner transition-colors ${
-              isListening ? 'border-[#E34855]/75' : 'border-white/[0.1]'
+              isListening || isDancing ? 'border-[var(--accent-color)]/75' : 'border-white/[0.1]'
             }`}
           >
             {isListening ? (
-              <Mic className="h-5 w-5 animate-pulse text-[#E34855]" aria-hidden="true" />
+              <Mic className="h-5 w-5 animate-pulse text-[var(--accent-color)]" aria-hidden="true" />
             ) : isBouncedFace ? (
-              /* Squished > < impact face on bounce */
-              <div className="flex items-center gap-1.5 font-mono text-xs font-black leading-none text-[#E34855]">
+              <div className="flex items-center gap-1.5 font-mono text-xs font-black leading-none text-[var(--accent-color)]">
                 <span>&gt;</span>
                 <span>&lt;</span>
               </div>
-            ) : isAirborne || dragging ? (
-              /* Surprised O O flying/dragged face */
+            ) : isDancing ? (
+              /* Cheeky happy disco eyes + grin */
+              <div className="flex flex-col items-center gap-0.5">
+                <div className="flex items-center gap-2 font-mono text-[11px] font-black leading-none text-[var(--accent-color)]">
+                  <span>^</span>
+                  <span>^</span>
+                </div>
+                <span className="block h-1.5 w-3.5 rounded-b-full bg-[var(--accent-color)]" />
+              </div>
+            ) : isThrown || dragging ? (
               <div className="flex flex-col items-center gap-0.5">
                 <div className="flex items-center gap-2">
-                  <span className="block h-2.5 w-2.5 rounded-full border-2 border-[#E34855]" />
-                  <span className="block h-2.5 w-2.5 rounded-full border-2 border-[#E34855]" />
+                  <span className="block h-2.5 w-2.5 rounded-full border-2 border-[var(--accent-color)]" />
+                  <span className="block h-2.5 w-2.5 rounded-full border-2 border-[var(--accent-color)]" />
                 </div>
                 <span className="block h-1 w-1 rounded-full bg-[#F18A48]" />
               </div>
             ) : isSearching ? (
-              <Search className="h-4.5 w-4.5 animate-pulse text-[#E34855]" aria-hidden="true" />
+              <Search className="h-4.5 w-4.5 animate-pulse text-[var(--accent-color)]" aria-hidden="true" />
             ) : isThinking ? (
               <div className="flex items-center gap-1">
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E34855] [animation-delay:-0.2s]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E34855] [animation-delay:-0.1s]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#E34855]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-color)] [animation-delay:-0.2s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-color)] [animation-delay:-0.1s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-color)]" />
               </div>
             ) : isSpeaking ? (
               <div className="flex h-5 items-center gap-0.5">
@@ -846,7 +976,7 @@ export function RobotMascot({
                   <span
                     key={i}
                     className={`w-1 rounded-full transition-all duration-75 ${
-                      i === 2 ? 'bg-[#F18A48]' : 'bg-[#E34855]'
+                      i === 2 ? 'bg-[#F18A48]' : 'bg-[var(--accent-color)]'
                     }`}
                     style={{ height: `${Math.max(4, Math.round((4 + eqPulse * 14) * m))}px` }}
                   />
@@ -854,38 +984,34 @@ export function RobotMascot({
               </div>
             ) : (
               <>
-                {/* Expressive Crimson Eyes */}
                 <div
                   className="flex items-center gap-2 transition-transform duration-150"
                   style={{ transform: `translateX(${eyeShiftX}px)` }}
                 >
                   <span
-                    className="block w-2 rounded-full bg-[#E34855] transition-all duration-100"
+                    className="block w-2 rounded-full bg-[var(--accent-color)] transition-all duration-100"
                     style={{
                       height: blink ? '2px' : isPlaying ? `${6 + eqPulse * 4}px` : '8px',
                     }}
                   />
                   <span
-                    className="block w-2 rounded-full bg-[#E34855] transition-all duration-100"
+                    className="block w-2 rounded-full bg-[var(--accent-color)] transition-all duration-100"
                     style={{
                       height: blink ? '2px' : isPlaying ? `${6 + (1 - eqPulse) * 4}px` : '8px',
                     }}
                   />
                 </div>
-
-                {/* Minimal mouth slit */}
                 <span
                   className={`h-0.5 rounded-full transition-all ${
                     isOpen
                       ? 'w-3.5 bg-[#F4F1F2]'
-                      : 'w-2.5 bg-[#761B2B] group-hover:w-3.5 group-hover:bg-[#E34855]'
+                      : 'w-2.5 bg-[var(--accent-soft)] group-hover:w-3.5 group-hover:bg-[var(--accent-color)]'
                   }`}
                 />
               </>
             )}
           </div>
 
-          {/* Subtle green badge dot when always-on wake words are armed */}
           {isArmed && (
             <span
               title="Listening for your wake phrases"
@@ -896,16 +1022,48 @@ export function RobotMascot({
           )}
         </div>
 
-        {/* Mechanical Feet */}
-        <div className="mt-0.5 flex items-center gap-3">
-          <span
-            className="block h-2 w-3.5 rounded-b-md rounded-t-sm border border-white/[0.14] bg-[#19191F]"
-            style={{ transform: `translateY(${leftFootY.toFixed(1)}px) rotate(${leftFootRot.toFixed(1)}deg)` }}
-          />
-          <span
-            className="block h-2 w-3.5 rounded-b-md rounded-t-sm border border-white/[0.14] bg-[#19191F]"
-            style={{ transform: `translateY(${rightFootY.toFixed(1)}px) rotate(${rightFootRot.toFixed(1)}deg)` }}
-          />
+        {/* Mechanical Legs & Feet — Doubles in size (2x) during 15s Funny Dance! */}
+        <div
+          className={`mt-0.5 flex items-start transition-all duration-200 ${
+            isDancing ? 'gap-3.5' : 'gap-3'
+          }`}
+        >
+          <div
+            style={{
+              transform: `translateY(${leftFootY.toFixed(1)}px) rotate(${leftFootRot.toFixed(1)}deg)`,
+              transformOrigin: 'top center',
+            }}
+            className="flex flex-col items-center"
+          >
+            {isDancing && (
+              <span className="block h-5 w-2.5 rounded-sm border border-white/[0.16] bg-[var(--accent-soft)]" />
+            )}
+            <span
+              className={`block rounded-b-md rounded-t-sm border transition-all duration-200 ${
+                isDancing
+                  ? 'h-4 w-6 border-[var(--accent-color)]/70 bg-[#19191F]'
+                  : 'h-2 w-3.5 border-white/[0.14] bg-[#19191F]'
+              }`}
+            />
+          </div>
+          <div
+            style={{
+              transform: `translateY(${rightFootY.toFixed(1)}px) rotate(${rightFootRot.toFixed(1)}deg)`,
+              transformOrigin: 'top center',
+            }}
+            className="flex flex-col items-center"
+          >
+            {isDancing && (
+              <span className="block h-5 w-2.5 rounded-sm border border-white/[0.16] bg-[var(--accent-soft)]" />
+            )}
+            <span
+              className={`block rounded-b-md rounded-t-sm border transition-all duration-200 ${
+                isDancing
+                  ? 'h-4 w-6 border-[var(--accent-color)]/70 bg-[#19191F]'
+                  : 'h-2 w-3.5 border-white/[0.14] bg-[#19191F]'
+              }`}
+            />
+          </div>
         </div>
       </button>
     </div>

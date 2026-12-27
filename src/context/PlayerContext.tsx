@@ -24,9 +24,11 @@ import {
 } from '../lib/defaultPlaylists';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { AUDIO_ENGINE_DEMO_TRACKS, EQ_PRESETS } from '../lib/mediaAssets';
+import { trackAnalyticsEvent } from '../lib/analytics';
 import {
   applyTasteSignal,
   createEmptyTasteProfile,
+  inferTasteCategories,
   loadLocalTasteProfile,
   normalizeTasteProfile,
   saveLocalTasteProfile,
@@ -35,11 +37,15 @@ import {
 import { cacheYouTubeTracks, getCachedYouTubeTrack } from '../lib/youtubeMusicCache';
 import { YouTubePlayerController } from '../lib/youtubeController';
 import type { EqPresetId, EqSettings, Playlist, RepeatMode, Track } from '../types/music';
-import type { ListeningEvent } from '../types/recommendations';
+import type { ListeningEvent, ListeningEventType } from '../types/recommendations';
 import { useAuth } from './AuthContext';
 
-export type AppScreen = 'home' | 'search' | 'discover' | 'assistant' | 'library' | 'social' | 'profile' | 'about';
+export type AppScreen = 'home' | 'search' | 'discover' | 'assistant' | 'library' | 'social' | 'profile' | 'about' | 'admin';
 export type PlayerPanelTab = 'now' | 'queue';
+
+function isHistoryEventType(eventType: ListeningEventType): boolean {
+  return eventType === 'search_performed' || eventType === 'playlist_added';
+}
 
 interface PlayerContextValue {
   activeScreen: AppScreen;
@@ -199,7 +205,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [playlists, setPlaylists] = useState<Playlist[]>(() => readStorage<Playlist[]>(STORAGE_KEYS.playlists, []));
   const [localFiles, setLocalFiles] = useState<Track[]>([]);
   const [recentEvents, setRecentEvents] = useState<ListeningEvent[]>(() =>
-    readStorage<ListeningEvent[]>(STORAGE_KEYS.events, [])
+    readStorage<ListeningEvent[]>(STORAGE_KEYS.events, []).filter((evt) =>
+      isHistoryEventType(evt.eventType)
+    )
   );
   const [tasteProfile, setTasteProfile] = useState<TasteProfileData>(() => loadLocalTasteProfile());
   const [trackCache, setTrackCache] = useState<Record<string, Track>>(() =>
@@ -353,7 +361,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           setPlaylists(combined);
           let cancelledGuest = false;
           populateSeededPlaylistTracks(missing, null, () => cancelledGuest).catch(() => undefined);
-          setRecentEvents(readStorage<ListeningEvent[]>(STORAGE_KEYS.events, []));
+          setRecentEvents(
+            readStorage<ListeningEvent[]>(STORAGE_KEYS.events, []).filter((evt) =>
+              isHistoryEventType(evt.eventType)
+            )
+          );
           setTasteProfile(loadLocalTasteProfile());
           return () => {
             cancelledGuest = true;
@@ -361,7 +373,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       }
       setPlaylists(localPlaylists);
-      setRecentEvents(readStorage<ListeningEvent[]>(STORAGE_KEYS.events, []));
+      setRecentEvents(
+        readStorage<ListeningEvent[]>(STORAGE_KEYS.events, []).filter((evt) =>
+          isHistoryEventType(evt.eventType)
+        )
+      );
       setTasteProfile(loadLocalTasteProfile());
       return;
     }
@@ -541,23 +557,27 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
 
         setRecentEvents(
-          evtSnap.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: data.id,
-              userId: data.userId,
-              providerId: data.providerId,
-              trackId: data.trackId,
-              eventType: data.eventType,
-              progressSec: data.progressSec,
-              durationSec: data.durationSec,
-              genre: data.genre,
-              artist: data.artist,
-              mood: data.mood,
-              query: data.query,
-              timestamp: data.timestamp?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
-            };
-          })
+          evtSnap.docs
+            .map((d) => {
+              const data = d.data();
+              return {
+                id: data.id,
+                userId: data.userId,
+                providerId: data.providerId,
+                trackId: data.trackId,
+                eventType: data.eventType,
+                progressSec: data.progressSec,
+                durationSec: data.durationSec,
+                genre: data.genre,
+                artist: data.artist,
+                mood: data.mood,
+                query: data.query,
+                playlistTitle: data.playlistTitle,
+                trackTitle: data.trackTitle,
+                timestamp: data.timestamp?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
+              } as ListeningEvent;
+            })
+            .filter((evt) => isHistoryEventType(evt.eventType))
         );
       } catch (error) {
         if (!cancelled) {
@@ -649,13 +669,29 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     ) => {
       const activeUid = stateRef.current.uid;
       const id = `evt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const entry: ListeningEvent = {
-        ...event,
-        id,
-        userId: activeUid ?? 'local_preview',
-        timestamp: new Date().toISOString(),
-      };
-      setRecentEvents((prev) => [entry, ...prev].slice(0, 120));
+
+      // Emit anonymous playback / mood telemetry for platform analytics
+      if (event.eventType === 'track_started' || event.eventType === 'track_replayed') {
+        const moods = inferTasteCategories({
+          title: tasteHint?.title || event.trackTitle,
+          artist: event.artist,
+          genre: event.genre,
+          mood: event.mood,
+          playlistTitle: tasteHint?.playlistTitle || event.playlistTitle,
+          providerId: event.providerId,
+          isLive: tasteHint?.isLive,
+        });
+        trackAnalyticsEvent({
+          type: 'track_play',
+          uid: activeUid,
+          trackId: event.trackId,
+          title: tasteHint?.title || event.trackTitle || event.trackId,
+          artist: event.artist || 'Unknown Artist',
+          providerId: event.providerId,
+          moods,
+          isLive: tasteHint?.isLive,
+        });
+      }
 
       // Update weighted mood/category preferences with gentle decay
       setTasteProfile((prev) => {
@@ -676,6 +712,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         return next;
       });
 
+      // Library History only stores explicit searches and playlist additions
+      if (!isHistoryEventType(event.eventType)) {
+        return;
+      }
+
+      const entry: ListeningEvent = {
+        ...event,
+        id,
+        userId: activeUid ?? 'local_preview',
+        timestamp: new Date().toISOString(),
+      };
+      setRecentEvents((prev) => [entry, ...prev].slice(0, 120));
+
       if (activeUid) {
         const docData: Record<string, unknown> = {
           id,
@@ -695,6 +744,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (event.artist) docData.artist = event.artist.slice(0, 120);
         if (event.mood) docData.mood = event.mood.slice(0, 40);
         if (event.query) docData.query = event.query.slice(0, 160);
+        if (event.playlistTitle) docData.playlistTitle = event.playlistTitle.slice(0, 80);
+        if (event.trackTitle) docData.trackTitle = event.trackTitle.slice(0, 160);
 
         setDoc(doc(db, 'users', activeUid, 'listeningEvents', id), docData).catch((error) => {
           try {
@@ -899,6 +950,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         setPlayerError(msg);
         setIsPlaying(false);
         setIsBuffering(false);
+        trackAnalyticsEvent({ type: 'device_error', uid: stateRef.current.uid, kind: 'audio' });
       },
     });
     engineRef.current = engine;
@@ -934,6 +986,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         setPlayerError(msg);
         setIsPlaying(false);
         setIsBuffering(false);
+        trackAnalyticsEvent({ type: 'device_error', uid: stateRef.current.uid, kind: 'audio' });
       },
     });
     ytRef.current = yt;
@@ -945,6 +998,18 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       ytRef.current = null;
     };
   }, [handleTrackEnd]);
+
+  useEffect(() => {
+    if (!isPlaying || !currentTrack) return;
+    const id = window.setInterval(() => {
+      trackAnalyticsEvent({
+        type: 'listen_time',
+        uid: stateRef.current.uid,
+        seconds: 15,
+      });
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [isPlaying, currentTrack?.id]);
 
   const attachYouTubeIframe = useCallback((el: HTMLIFrameElement | null) => {
     ytRef.current?.attachIframe(el);
@@ -1025,6 +1090,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           stateRef.current.recentEvents,
           options?.playlistId
         );
+        if (!options?.playlistId) {
+          trackAnalyticsEvent({
+            type: 'playlist_lookup',
+            uid: stateRef.current.uid,
+            hit: Boolean(playlistHit),
+          });
+        }
         if (playlistHit) {
           effectiveTrack = playlistHit.track;
           effectiveQueue = playlistHit.queue;
@@ -1480,6 +1552,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     (playlistId: string, track: Track) => {
       rememberTrack(track);
       const activeUid = stateRef.current.uid;
+      const targetPlaylistTitle =
+        stateRef.current.playlists.find((p) => p.id === playlistId)?.title || 'Playlist';
       setPlaylists((prev) =>
         prev.map((p) => {
           if (p.id !== playlistId || p.trackIds.includes(track.id) || p.trackIds.length >= 100) return p;
@@ -1507,8 +1581,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           genre: track.genre,
           artist: track.artist,
           mood: track.mood,
+          playlistTitle: targetPlaylistTitle,
+          trackTitle: track.title,
         },
-        { title: track.title, isLive: track.isLive }
+        { title: track.title, isLive: track.isLive, playlistTitle: targetPlaylistTitle }
       );
     },
     [recordEvent, rememberTrack]

@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   Headphones,
   ListMusic,
   Loader2,
@@ -16,7 +17,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sharedTrackToTrack } from '../../context/ChatContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { type RoomTarget, useRooms } from '../../context/RoomsContext';
@@ -88,10 +89,53 @@ export function RoomPlayerQueuePanel({
   const [searchEmpty, setSearchEmpty] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [recentlyQueuedIds, setRecentlyQueuedIds] = useState<Record<string, boolean>>({});
+  const [queueBadgePulseKey, setQueueBadgePulseKey] = useState(0);
 
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(title);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const prevQueueLenRef = useRef(queue.length);
+  const queuedTimersRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    if (queue.length > prevQueueLenRef.current) {
+      setQueueBadgePulseKey((k) => k + 1);
+    }
+    prevQueueLenRef.current = queue.length;
+  }, [queue.length]);
+
+  useEffect(() => {
+    const timers = queuedTimersRef.current;
+    return () => {
+      Object.values(timers).forEach((t) => window.clearTimeout(t));
+    };
+  }, []);
+
+  const markTrackQueuedVisual = (trackId: string) => {
+    if (queuedTimersRef.current[trackId]) {
+      window.clearTimeout(queuedTimersRef.current[trackId]);
+    }
+    setRecentlyQueuedIds((prev) => ({ ...prev, [trackId]: true }));
+    setQueueBadgePulseKey((k) => k + 1);
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(20);
+      } catch {
+        // Ignore haptic refusal
+      }
+    }
+    queuedTimersRef.current[trackId] = window.setTimeout(() => {
+      delete queuedTimersRef.current[trackId];
+      setRecentlyQueuedIds((prev) => {
+        if (!prev[trackId]) return prev;
+        const next = { ...prev };
+        delete next[trackId];
+        return next;
+      });
+    }, 1500);
+  };
 
   const effectiveCanAdd = canAddTracks ?? canControl;
   const effectiveCanManageQueue = canSkipOrControlQueue ?? canControl;
@@ -143,6 +187,7 @@ export function RoomPlayerQueuePanel({
     setErrorText(null);
     try {
       await enqueueTrackInRoom(target, track);
+      markTrackQueuedVisual(track.id);
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Could not add song to queue.');
     } finally {
@@ -172,6 +217,7 @@ export function RoomPlayerQueuePanel({
   );
 
   const isEmptyPaused = Boolean(currentTrack && !isPlaying && activeListenerCount === 0);
+  const personalQueuedJustNow = personalTrack ? Boolean(recentlyQueuedIds[personalTrack.id]) : false;
 
   return (
     <div className="min-w-0 max-w-full space-y-4 overflow-hidden">
@@ -187,11 +233,11 @@ export function RoomPlayerQueuePanel({
                   onChange={(e) => setNameDraft(e.target.value)}
                   maxLength={60}
                   autoFocus
-                  className="h-9 w-full max-w-xs rounded-lg border border-[#E34855]/50 bg-[#121217] px-2.5 text-sm font-semibold text-[#F4F1F2] focus:outline-none"
+                  className="h-9 w-full max-w-xs rounded-lg border border-[var(--accent-color)]/50 bg-[#121217] px-2.5 text-sm font-semibold text-[#F4F1F2] focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="h-9 rounded-lg bg-[#E34855] px-3 text-xs font-semibold text-[#09090C]"
+                  className="h-9 rounded-lg bg-[var(--accent-color)] px-3 text-xs font-semibold text-[#09090C]"
                 >
                   Save
                 </button>
@@ -254,7 +300,7 @@ export function RoomPlayerQueuePanel({
               className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                 isJoined
                   ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                  : 'bg-[#E34855] text-[#09090C] hover:bg-[#E34855]/90'
+                  : 'bg-[var(--accent-color)] text-[#09090C] hover:opacity-90'
               }`}
             >
               <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
@@ -268,7 +314,7 @@ export function RoomPlayerQueuePanel({
                   onClick={() => setConfirmDelete(true)}
                   aria-label="Delete live room"
                   title="End & delete room"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] text-[#A1A1AA] hover:border-[#E34855]/45 hover:bg-[#761B2B]/25 hover:text-[#F4F1F2]"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] text-[#A1A1AA] hover:border-[var(--accent-color)]/45 hover:bg-[var(--accent-soft)]/25 hover:text-[#F4F1F2]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -279,7 +325,7 @@ export function RoomPlayerQueuePanel({
                     setConfirmDelete(false);
                     onDelete();
                   }}
-                  className="min-h-[36px] rounded-xl bg-[#E34855] px-3 py-1.5 text-xs font-semibold text-[#09090C]"
+                  className="min-h-[36px] rounded-xl bg-[var(--accent-color)] px-3 py-1.5 text-xs font-semibold text-[#09090C]"
                 >
                   End Room
                 </button>
@@ -298,7 +344,7 @@ export function RoomPlayerQueuePanel({
                 className="h-12 w-12 shrink-0 rounded-xl border border-white/[0.08]"
               />
             ) : (
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#19191F] text-[#E34855]">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#19191F] text-[var(--accent-color)]">
                 <Music2 className="h-5 w-5" />
               </div>
             )}
@@ -343,7 +389,7 @@ export function RoomPlayerQueuePanel({
                   }
                 }}
                 aria-label="Start room broadcast"
-                className="flex h-10 items-center gap-1.5 rounded-xl bg-[#E34855] px-3.5 text-xs font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90"
+                className="flex h-10 items-center gap-1.5 rounded-xl bg-[var(--accent-color)] px-3.5 text-xs font-semibold text-[#09090C] transition-opacity hover:opacity-90"
               >
                 <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                 <span>{currentTrack ? 'Resume Room' : 'Start Queue'}</span>
@@ -364,9 +410,9 @@ export function RoomPlayerQueuePanel({
                 disabled={queue.length === 0 && !currentTrack}
                 aria-label="Skip to next song in room"
                 title="Next in room queue"
-                className="flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] px-3 text-xs font-medium text-[#F4F1F2] hover:border-[#E34855]/45 disabled:opacity-40"
+                className="flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] px-3 text-xs font-medium text-[#F4F1F2] hover:border-[var(--accent-color)]/45 disabled:opacity-40"
               >
-                <SkipForward className="h-3.5 w-3.5 text-[#E34855]" />
+                <SkipForward className="h-3.5 w-3.5 text-[var(--accent-color)]" />
                 <span className="hidden sm:inline">Next</span>
               </button>
             )}
@@ -375,7 +421,7 @@ export function RoomPlayerQueuePanel({
       </div>
 
       {errorText && (
-        <p role="alert" className="text-xs text-[#E34855] break-words [overflow-wrap:anywhere]">
+        <p role="alert" className="text-xs text-[var(--accent-color)] break-words [overflow-wrap:anywhere]">
           {errorText}
         </p>
       )}
@@ -394,9 +440,17 @@ export function RoomPlayerQueuePanel({
                 type="button"
                 onClick={() => handleQueueTrack(personalTrack)}
                 disabled={Boolean(busyAction)}
-                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-2.5 py-1.5 text-[11px] font-medium text-[#F4F1F2] hover:border-[#E34855]/45"
+                className={`inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-all duration-200 ${
+                  personalQueuedJustNow
+                    ? 'scale-105 border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                    : 'border-white/[0.08] bg-[#19191F] text-[#F4F1F2] hover:border-[var(--accent-color)]/45'
+                }`}
               >
-                <Plus className="h-3 w-3 shrink-0 text-[#E34855]" />
+                {personalQueuedJustNow ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                ) : (
+                  <Plus className="h-3 w-3 shrink-0 text-[var(--accent-color)]" />
+                )}
                 <span className="truncate">Queue &ldquo;{personalTrack.title.slice(0, 26)}&rdquo;</span>
               </button>
             )}
@@ -410,13 +464,13 @@ export function RoomPlayerQueuePanel({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search song or artist to add to queue…"
-                className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] pl-9 pr-3 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+                className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] pl-9 pr-3 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
               />
             </div>
             <button
               type="submit"
               disabled={searching || !searchQuery.trim()}
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E34855] px-4 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50"
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-color)] px-4 text-xs font-semibold text-[#09090C] hover:opacity-90 disabled:opacity-50"
             >
               {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Find'}
             </button>
@@ -438,54 +492,62 @@ export function RoomPlayerQueuePanel({
                   Clear
                 </button>
               </div>
-              {searchResults.map((tr) => (
-                <div
-                  key={tr.id}
-                  className="flex min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-xl border border-white/[0.06] bg-[#09090C] p-2 sm:gap-2.5"
-                >
-                  {tr.artworkUrl ? (
-                    <SafeImage src={tr.artworkUrl} alt={tr.title} className="h-9 w-9 shrink-0 rounded-lg" />
-                  ) : (
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#19191F] text-[#E34855]">
-                      <Music2 className="h-4 w-4" />
+              {searchResults.map((tr) => {
+                const justQueued = Boolean(recentlyQueuedIds[tr.id]);
+                return (
+                  <div
+                    key={tr.id}
+                    className="flex min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-xl border border-white/[0.06] bg-[#09090C] p-2 sm:gap-2.5"
+                  >
+                    {tr.artworkUrl ? (
+                      <SafeImage src={tr.artworkUrl} alt={tr.title} className="h-9 w-9 shrink-0 rounded-lg" />
+                    ) : (
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#19191F] text-[var(--accent-color)]">
+                        <Music2 className="h-4 w-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 overflow-hidden">
+                      <p className="truncate text-xs font-semibold text-[#F4F1F2]">{tr.title}</p>
+                      <p className="truncate text-[11px] text-[#A1A1AA]">
+                        {tr.artist} · {tr.providerId}
+                      </p>
                     </div>
-                  )}
-                  <div className="min-w-0 flex-1 overflow-hidden">
-                    <p className="truncate text-xs font-semibold text-[#F4F1F2]">{tr.title}</p>
-                    <p className="truncate text-[11px] text-[#A1A1AA]">
-                      {tr.artist} · {tr.providerId}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {canOverwriteCurrent && (
+                    <div className="flex shrink-0 items-center gap-1">
+                      {canOverwriteCurrent && (
+                        <button
+                          type="button"
+                          onClick={() => handlePlayTrack(tr)}
+                          disabled={Boolean(busyAction)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#19191F] px-2 text-[11px] font-medium text-[#F4F1F2] hover:border-[var(--accent-color)]/50 sm:px-2.5"
+                        >
+                          <Play className="h-3 w-3 text-[var(--accent-color)]" />
+                          <span className="hidden xs:inline sm:inline">Play</span>
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => handlePlayTrack(tr)}
+                        onClick={() => handleQueueTrack(tr)}
                         disabled={Boolean(busyAction)}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#19191F] px-2 text-[11px] font-medium text-[#F4F1F2] hover:border-[#E34855]/50 sm:px-2.5"
+                        aria-label={justQueued ? `Added ${tr.title} to queue` : `Queue ${tr.title}`}
+                        className={`inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold transition-all duration-200 sm:px-2.5 ${
+                          justQueued
+                            ? 'scale-105 bg-emerald-400 text-[#09090C]'
+                            : 'bg-[var(--accent-color)] text-[#09090C] hover:opacity-90'
+                        }`}
                       >
-                        <Play className="h-3 w-3 text-[#E34855]" />
-                        <span className="hidden xs:inline sm:inline">Play</span>
+                        {justQueued ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : <Plus className="h-3 w-3" />}
+                        Queue
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleQueueTrack(tr)}
-                      disabled={Boolean(busyAction)}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#E34855] px-2 text-[11px] font-semibold text-[#09090C] hover:bg-[#E34855]/90 sm:px-2.5"
-                    >
-                      <Plus className="h-3 w-3" />
-                      Queue
-                    </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
       ) : target.kind === 'live' ? (
         <div className="flex min-w-0 items-start gap-2.5 rounded-2xl border border-white/[0.08] bg-[#121217] px-4 py-3 text-xs text-[#A1A1AA]">
-          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E34855]" aria-hidden="true" />
+          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-color)]" aria-hidden="true" />
           <p className="min-w-0 break-words leading-relaxed">
             Only room admin{' '}
             <span className="font-mono text-[#F4F1F2]">@{adminUsername || 'host'}</span> can add,
@@ -497,10 +559,26 @@ export function RoomPlayerQueuePanel({
       {/* Room Queue List */}
       <div className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217] p-3.5 sm:p-4">
         <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <ListMusic className="h-4 w-4 shrink-0 text-[#E34855]" aria-hidden="true" />
+          <div
+            key={queueBadgePulseKey}
+            className={`flex min-w-0 items-center gap-2 ${
+              queueBadgePulseKey > 0 ? 'animate-queue-pop' : ''
+            }`}
+          >
+            <ListMusic
+              className="h-4 w-4 shrink-0 text-[var(--accent-color)]"
+              aria-hidden="true"
+            />
             <h4 className="truncate text-xs font-semibold text-[#F4F1F2]">
-              Room Queue ({queue.length})
+              Room Queue (
+              <span
+                className={`inline-block tabular-nums ${
+                  queueBadgePulseKey > 0 ? 'text-[var(--accent-color)]' : ''
+                }`}
+              >
+                {queue.length}
+              </span>
+              )
             </h4>
           </div>
           {effectiveCanManageQueue && queue.length > 0 && (
@@ -514,7 +592,7 @@ export function RoomPlayerQueuePanel({
                   setErrorText(err instanceof Error ? err.message : 'Could not clear queue.');
                 }
               }}
-              className="shrink-0 text-[11px] font-medium text-[#A1A1AA] hover:text-[#E34855]"
+              className="shrink-0 text-[11px] font-medium text-[#A1A1AA] hover:text-[var(--accent-color)]"
             >
               Clear queue
             </button>
@@ -545,7 +623,7 @@ export function RoomPlayerQueuePanel({
                   {item.artworkUrl ? (
                     <SafeImage src={item.artworkUrl} alt={item.title} className="h-8 w-8 shrink-0 rounded-md" />
                   ) : (
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#19191F] text-[#E34855]">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#19191F] text-[var(--accent-color)]">
                       <Music2 className="h-3.5 w-3.5" />
                     </div>
                   )}
@@ -565,7 +643,7 @@ export function RoomPlayerQueuePanel({
                             type="button"
                             onClick={() => handlePlayTrack(sharedTrackToTrack(item))}
                             aria-label={`Play ${item.title} now`}
-                            className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-[#E34855] hover:bg-[#19191F] sm:w-8"
+                            className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--accent-color)] hover:bg-[#19191F] sm:w-8"
                           >
                             <Play className="h-3.5 w-3.5" />
                           </button>
@@ -601,7 +679,7 @@ export function RoomPlayerQueuePanel({
                             }
                           }}
                           aria-label="Remove from queue"
-                          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#E34855] sm:w-8"
+                          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[var(--accent-color)] sm:w-8"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>

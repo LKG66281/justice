@@ -7,7 +7,8 @@
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
-        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-zA-Z0-9_]+$" },
+        "usernameLower": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
         "bio": { "type": "string", "minLength": 0, "maxLength": 240 },
         "avatarUrl": { "type": "string", "minLength": 0, "maxLength": 35000 },
         "favoriteArtists": { "type": "array", "description": "Up to 10 favorite artist names" },
@@ -15,7 +16,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "displayName", "username", "bio", "favoriteArtists", "musicInterests", "createdAt", "updatedAt"]
+      "required": ["uid", "displayName", "username", "usernameLower", "bio", "favoriteArtists", "musicInterests", "createdAt", "updatedAt"]
     },
     "UsernameReservation": {
       "title": "UsernameReservation",
@@ -108,6 +109,8 @@
         "artist": { "type": "string", "minLength": 0, "maxLength": 120 },
         "mood": { "type": "string", "minLength": 0, "maxLength": 40 },
         "query": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "playlistTitle": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "trackTitle": { "type": "string", "minLength": 0, "maxLength": 160 },
         "timestamp": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "providerId", "trackId", "eventType", "timestamp"]
@@ -118,7 +121,7 @@
       "type": "object",
       "properties": {
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "scores": { "type": "object", "description": "Numeric counters (0..500) for romantic, phonk, sad, english, movie, pop, hip_hop, electronic, rock, lofi_chill, acoustic, jazz_blues, classical, indian_bollywood, ambient, live_radio." },
+        "scores": { "type": "object", "description": "Numeric counters (0..500) for romantic, phonk, funk, sad, hip_hop, rap, pop, rock, lofi, english, hindi, movie, bhakti, ambient, workout, live_radio." },
         "totalSignals": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -130,7 +133,8 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-zA-Z0-9_]+$" },
+        "usernameLower": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
         "avatarUrl": { "type": "string", "minLength": 0, "maxLength": 35000 },
         "allowGroupInvites": { "type": "boolean" },
@@ -258,6 +262,17 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "roomId", "senderId", "senderName", "senderUsername", "text", "createdAt"]
+    },
+    "AnalyticsSummary": {
+      "title": "AnalyticsSummary",
+      "description": "Read-only platform analytics documents readable strictly by admin and lkg accounts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "totalPlays": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "updatedAt"]
     }
   },
   "firestore": {
@@ -291,7 +306,11 @@
     },
     "/tasteProfiles/{userId}": {
       "schema": { "$ref": "#/entities/TasteProfile" },
-      "description": "Compact 12-category music taste counters owned strictly by userId."
+      "description": "Compact 16-category music taste counters owned strictly by userId."
+    },
+    "/analytics/{docId}": {
+      "schema": { "$ref": "#/entities/AnalyticsSummary" },
+      "description": "Read-only analytics snapshots strictly restricted to admin and lkg accounts."
     },
     "/chatGroups/{groupId}": {
       "schema": { "$ref": "#/entities/ChatGroup" },

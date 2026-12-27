@@ -13,6 +13,7 @@ export interface UserPrivacySettings {
 export interface UserProfile {
   uid: string;
   username: string;
+  usernameLower?: string;
   displayName: string;
   bio: string;
   avatarUrl?: string;

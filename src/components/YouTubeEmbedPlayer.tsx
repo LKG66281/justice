@@ -187,7 +187,7 @@ export function PersistentYouTubeStage() {
     : // Minimized floating box: 200px wide, draggable anywhere on screen via top grip bar
       `fixed z-40 flex w-[200px] flex-col-reverse overflow-hidden rounded-xl border bg-[#121217] ${
         dragging
-          ? 'border-[#E34855]/80 ring-2 ring-[#E34855]/40 shadow-[0_20px_50px_rgba(0,0,0,0.9)] transition-none'
+          ? 'border-[var(--accent-color)]/80 ring-2 ring-[#E34855]/40 shadow-[0_20px_50px_rgba(0,0,0,0.9)] transition-none'
           : 'border-white/[0.14] shadow-2xl shadow-black/85 transition-shadow duration-200'
       }`;
 

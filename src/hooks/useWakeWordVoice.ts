@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { trackAnalyticsEvent } from '../lib/analytics';
 import {
   detectWakeWord,
   getSpeechRecognitionCtor,
@@ -349,6 +350,7 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
         if (recognitionRef.current !== rec) return;
         const code = event.error;
         if (code === 'not-allowed' || code === 'service-not-allowed') {
+          trackAnalyticsEvent({ type: 'device_error', kind: 'mic' });
           permissionDeniedRef.current = true;
           stopRecognitionInstance();
           setVoiceError('Microphone access is blocked. Allow microphone permission in your browser so Justice can listen automatically.');
@@ -356,12 +358,14 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
           return;
         }
         if (code === 'audio-capture') {
+          trackAnalyticsEvent({ type: 'device_error', kind: 'mic' });
           setVoiceError('No active microphone detected. Retrying automatically…');
           stopRecognitionInstance();
           scheduleRestart(1500);
           return;
         }
         if (code === 'network') {
+          trackAnalyticsEvent({ type: 'device_error', kind: 'mic' });
           stopRecognitionInstance();
           scheduleRestart(1200);
           return;

@@ -178,7 +178,7 @@ export function SearchScreen() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search songs, artists, albums, jazz, bollywood, lofi, radio…"
-            className="h-12 w-full rounded-lg border border-white/[0.08] bg-[#121217] pl-11 pr-4 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+            className="h-12 w-full rounded-lg border border-white/[0.08] bg-[#121217] pl-11 pr-4 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
           />
         </div>
         <button
@@ -212,7 +212,7 @@ export function SearchScreen() {
       </div>
 
       {error && (
-        <div className="flex items-start gap-3 rounded-xl border border-[#E34855]/30 bg-[#761B2B]/20 p-4 text-sm text-[#F4F1F2]">
+        <div className="flex items-start gap-3 rounded-xl border border-[#E34855]/30 bg-[var(--accent-soft)]/20 p-4 text-sm text-[#F4F1F2]">
           <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#E34855]" aria-hidden="true" />
           <p>{error}</p>
         </div>

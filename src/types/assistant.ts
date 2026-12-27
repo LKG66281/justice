@@ -29,7 +29,8 @@ export type AssistantActionType =
   | 'delete_playlist'
   | 'merge_playlists'
   | 'remove_from_playlist'
-  | 'reorder_playlist';
+  | 'reorder_playlist'
+  | 'dance_robot';
 
 export type PlaylistReorderMode =
   | 'move'

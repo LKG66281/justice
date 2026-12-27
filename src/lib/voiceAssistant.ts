@@ -402,18 +402,30 @@ export function stopSpeaking(): void {
 }
 
 export function speakReply(text: string, onStart?: () => void, onEnd?: () => void): void {
-  if (!isSpeechSynthesisSupported()) {
-    onEnd?.();
-    return;
-  }
-  const clean = text.replace(/[*_`#>\[\]]+/g, '').replace(/\s+/g, ' ').trim();
-  if (!clean) {
+  speakSequence([text], onStart, onEnd);
+}
+
+let activeSequenceToken = 0;
+
+/**
+ * Speaks multiple short phrases sequentially without calling cancel() between items,
+ * so multi-option prompts (like playlist lists) never overlap or cut off early.
+ */
+export function speakSequence(parts: string[], onStart?: () => void, onEnd?: () => void): void {
+  const cleaned = parts
+    .map((p) => p.replace(/[*_`#>\[\]]+/g, '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+  if (!isSpeechSynthesisSupported() || cleaned.length === 0) {
     onEnd?.();
     return;
   }
 
+  const token = ++activeSequenceToken;
   let settled = false;
+  let startedNotified = false;
   let safetyTimer: number | null = null;
+
   const finish = () => {
     if (settled) return;
     settled = true;
@@ -424,36 +436,78 @@ export function speakReply(text: string, onStart?: () => void, onEnd?: () => voi
     onEnd?.();
   };
 
-  const maxDurationMs = Math.max(4500, Math.min(14000, clean.length * 85 + 2500));
+  const totalChars = cleaned.reduce((acc, s) => acc + s.length, 0);
+  const maxTotalMs = Math.max(6000, Math.min(28000, totalChars * 95 + 3200));
   safetyTimer = window.setTimeout(() => {
     stopSpeaking();
     finish();
-  }, maxDurationMs);
+  }, maxTotalMs);
+
+  const pickVoice = () => {
+    const allVoices = window.speechSynthesis.getVoices();
+    const savedUri = loadSelectedTtsVoiceUri();
+    return (
+      (savedUri ? allVoices.find((v) => v.voiceURI === savedUri) : undefined) ||
+      getDefaultPreferredVoice(getAvailableLocalVoices()) ||
+      allVoices.find((v) => /^en/i.test(v.lang))
+    );
+  };
 
   try {
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(clean.slice(0, 320));
-    utterance.rate = 1.04;
-    utterance.pitch = 1.02;
-    utterance.volume = 0.92;
+    const voice = pickVoice();
 
-    const allVoices = window.speechSynthesis.getVoices();
-    const savedUri = loadSelectedTtsVoiceUri();
-    const preferred =
-      (savedUri ? allVoices.find((v) => v.voiceURI === savedUri) : undefined) ||
-      getDefaultPreferredVoice(getAvailableLocalVoices()) ||
-      allVoices.find((v) => /^en/i.test(v.lang));
-    if (preferred) {
-      utterance.voice = preferred;
-      utterance.lang = preferred.lang;
-    }
+    const speakChunkAt = (index: number) => {
+      if (settled || token !== activeSequenceToken) {
+        finish();
+        return;
+      }
+      if (index >= cleaned.length) {
+        finish();
+        return;
+      }
 
-    utterance.onstart = () => {
-      if (!settled) onStart?.();
+      const chunk = cleaned[index].slice(0, 320);
+      let chunkSettled = false;
+      const chunkTimeoutMs = Math.max(3500, Math.min(12000, chunk.length * 95 + 2200));
+      let chunkTimer: number | null = null;
+
+      const advance = () => {
+        if (chunkSettled) return;
+        chunkSettled = true;
+        if (chunkTimer !== null) {
+          window.clearTimeout(chunkTimer);
+          chunkTimer = null;
+        }
+        speakChunkAt(index + 1);
+      };
+
+      chunkTimer = window.setTimeout(advance, chunkTimeoutMs);
+
+      try {
+        const utterance = new SpeechSynthesisUtterance(chunk);
+        utterance.rate = 1.04;
+        utterance.pitch = 1.02;
+        utterance.volume = 0.92;
+        if (voice) {
+          utterance.voice = voice;
+          utterance.lang = voice.lang;
+        }
+        utterance.onstart = () => {
+          if (!settled && !startedNotified) {
+            startedNotified = true;
+            onStart?.();
+          }
+        };
+        utterance.onend = advance;
+        utterance.onerror = advance;
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        advance();
+      }
     };
-    utterance.onend = finish;
-    utterance.onerror = finish;
-    window.speechSynthesis.speak(utterance);
+
+    speakChunkAt(0);
   } catch {
     finish();
   }

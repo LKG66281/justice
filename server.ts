@@ -5,6 +5,7 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { aiRouter } from './server/routes/ai.ts';
+import { analyticsRouter } from './server/routes/analytics.ts';
 import { catalogueRouter } from './server/routes/catalogue.ts';
 import { healthRouter } from './server/routes/health.ts';
 
@@ -31,6 +32,7 @@ async function startServer() {
   app.use('/api', healthRouter);
   app.use('/api', catalogueRouter);
   app.use('/api', aiRouter);
+  app.use('/api', analyticsRouter);
 
   // Unknown API route handler
   app.use('/api', (_req, res) => {
@@ -71,11 +73,11 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Sona server running on http://localhost:${PORT} (${isProduction ? 'production' : 'development'})`);
+    console.log(`Justice server running on http://localhost:${PORT} (${isProduction ? 'production' : 'development'})`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start Sona server:', err);
+  console.error('Failed to start Justice server:', err);
   process.exit(1);
 });

@@ -235,7 +235,7 @@ export function sharedTrackToTrack(p: SharedTrackPayload): Track {
     album: '',
     genre: '',
     mood: '',
-    accentColor: '#E34855',
+    accentColor: 'var(--accent-color)',
     isDemoSynth: false,
   };
 }

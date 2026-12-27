@@ -1,19 +1,19 @@
 export type TasteCategoryKey =
   | 'romantic'
   | 'phonk'
+  | 'funk'
   | 'sad'
-  | 'english'
-  | 'movie'
-  | 'pop'
   | 'hip_hop'
-  | 'electronic'
+  | 'rap'
+  | 'pop'
   | 'rock'
-  | 'lofi_chill'
-  | 'acoustic'
-  | 'jazz_blues'
-  | 'classical'
-  | 'indian_bollywood'
+  | 'lofi'
+  | 'english'
+  | 'hindi'
+  | 'movie'
+  | 'bhakti'
   | 'ambient'
+  | 'workout'
   | 'live_radio';
 
 export type TasteScores = Record<TasteCategoryKey, number>;
@@ -36,7 +36,7 @@ export const TASTE_CATEGORIES: TasteCategoryMeta[] = [
     key: 'romantic',
     label: 'Romantic',
     searchQuery: 'romantic songs',
-    keywords: ['romantic', 'love', 'heart', 'valentine', 'ballad', 'intimate', 'pyar', 'ishq', 'mohabbat', 'dil', 'ishq'],
+    keywords: ['romantic', 'love', 'heart', 'valentine', 'ballad', 'intimate', 'pyar', 'ishq', 'mohabbat', 'dil', 'ishq wala'],
   },
   {
     key: 'phonk',
@@ -45,52 +45,34 @@ export const TASTE_CATEGORIES: TasteCategoryMeta[] = [
     keywords: ['phonk', 'drift phonk', 'brazilian phonk', 'memphis', 'cowbell', 'kordhell', 'dvrst', 'interworld', 'aggressive bass'],
   },
   {
+    key: 'funk',
+    label: 'Funk & Groove',
+    searchQuery: 'funk groove soul',
+    keywords: ['funk', 'funky', 'groove', 'boogie', 'disco', 'electro funk', 'synth funk', 'neo-soul', 'soul', 'nu disco', 'jazz'],
+  },
+  {
     key: 'sad',
     label: 'Sad',
     searchQuery: 'sad songs',
     keywords: ['sad', 'heartbreak', 'broken', 'lonely', 'cry', 'tears', 'emotional', 'melancholy', 'dard', 'judai', 'bewafa', 'hurt'],
   },
   {
-    key: 'english',
-    label: 'English',
-    searchQuery: 'english songs',
-    keywords: ['english', 'western', 'hollywood', 'billboard', 'english songs', 'english pop', 'uk top', 'weeknd', 'taylor swift', 'ed sheeran', 'billie eilish', 'dua lipa'],
+    key: 'hip_hop',
+    label: 'Hip-Hop',
+    searchQuery: 'hip hop beats',
+    keywords: ['hip-hop', 'hip hop', 'hiphop', 'boom bap', 'trap', 'r&b', 'rnb', 'urban', 'old school hip hop'],
   },
   {
-    key: 'movie',
-    label: 'Movie & OST',
-    searchQuery: 'movie soundtrack songs',
-    keywords: ['movie', 'soundtrack', 'ost', 'film', 'cinema', 'theme song', 'score', 'motion picture', 'anime ost', 'series theme'],
-  },
-  {
-    key: 'indian_bollywood',
-    label: 'Bollywood & Hindi',
-    searchQuery: 'bollywood hindi songs',
-    keywords: ['hindi', 'bollywood', 'punjabi', 'urdu', 'desi', 'ghazal', 'sufi', 'arijit', 'atif', 'rahman', 'indian', 'qawwali', 'bhajan', 'bhakti', 'bhangra', 'tu hai kahan', 'aur'],
+    key: 'rap',
+    label: 'Rap',
+    searchQuery: 'rap songs',
+    keywords: ['rap', 'rapper', 'drill', 'freestyle', 'cypher', 'bars', 'desi hip hop', 'eminem', 'kendrick', 'drake', 'raftaar', 'kr$na'],
   },
   {
     key: 'pop',
     label: 'Pop',
     searchQuery: 'pop hits',
-    keywords: ['pop', 'dance pop', 'synthpop', 'synth-pop', 'chart', 'mainstream', 'k-pop', 'kpop', 'j-pop', 'electropop', 'indie pop'],
-  },
-  {
-    key: 'hip_hop',
-    label: 'Hip-Hop & Rap',
-    searchQuery: 'hip hop rap',
-    keywords: ['hip-hop', 'hip hop', 'hiphop', 'rap', 'trap', 'boom bap', 'drill', 'freestyle', 'beat', 'r&b', 'rnb'],
-  },
-  {
-    key: 'electronic',
-    label: 'Electronic & EDM',
-    searchQuery: 'electronic edm',
-    keywords: ['electronic', 'edm', 'house', 'techno', 'trance', 'dubstep', 'dnb', 'drum and bass', 'synthwave', 'electro', 'club', 'remix', 'future bass'],
-  },
-  {
-    key: 'lofi_chill',
-    label: 'Lo-Fi & Chill',
-    searchQuery: 'lofi chill beats',
-    keywords: ['lo-fi', 'lofi', 'chill', 'chillhop', 'study', 'focus', 'relax', 'calm', 'late night', 'rainy', 'sleep', 'vibe', 'mellow', 'downtempo'],
+    keywords: ['pop', 'dance pop', 'synthpop', 'synth-pop', 'chart', 'mainstream', 'k-pop', 'kpop', 'electropop', 'indie pop'],
   },
   {
     key: 'rock',
@@ -99,28 +81,46 @@ export const TASTE_CATEGORIES: TasteCategoryMeta[] = [
     keywords: ['rock', 'alt', 'alternative', 'indie rock', 'punk', 'metal', 'grunge', 'garage', 'post-rock', 'classic rock', 'hard rock'],
   },
   {
-    key: 'acoustic',
-    label: 'Acoustic & Folk',
-    searchQuery: 'acoustic vocal',
-    keywords: ['acoustic', 'folk', 'unplugged', 'guitar', 'singer-songwriter', 'indie folk', 'country', 'americana', 'vocal', 'soft'],
+    key: 'lofi',
+    label: 'Lo-Fi & Chill',
+    searchQuery: 'lofi chill beats',
+    keywords: ['lo-fi', 'lofi', 'chill', 'chillhop', 'study', 'rainy', 'sleep', 'vibe', 'mellow', 'downtempo', 'acoustic', 'unplugged'],
   },
   {
-    key: 'jazz_blues',
-    label: 'Jazz & Blues',
-    searchQuery: 'jazz blues soul',
-    keywords: ['jazz', 'blues', 'soul', 'funk', 'swing', 'bossa', 'saxophone', 'neo-soul', 'groove'],
+    key: 'english',
+    label: 'English',
+    searchQuery: 'english songs',
+    keywords: ['english', 'western', 'hollywood', 'billboard', 'english songs', 'english pop', 'weeknd', 'taylor swift', 'ed sheeran', 'billie eilish', 'dua lipa'],
   },
   {
-    key: 'classical',
-    label: 'Classical & Piano',
-    searchQuery: 'classical piano instrumental',
-    keywords: ['classical', 'piano', 'orchestra', 'symphony', 'violin', 'cello', 'instrumental', 'baroque', 'sonata', 'chopin', 'mozart', 'beethoven', 'opera'],
+    key: 'hindi',
+    label: 'Hindi & Bollywood',
+    searchQuery: 'bollywood hindi songs',
+    keywords: ['hindi', 'bollywood', 'punjabi', 'urdu', 'desi', 'ghazal', 'sufi', 'arijit', 'atif', 'rahman', 'indian', 'qawwali', 'bhangra', 'tu hai kahan'],
+  },
+  {
+    key: 'movie',
+    label: 'Movie & OST',
+    searchQuery: 'movie soundtrack songs',
+    keywords: ['movie', 'soundtrack', 'ost', 'film', 'cinema', 'theme song', 'score', 'motion picture', 'anime ost', 'series theme'],
+  },
+  {
+    key: 'bhakti',
+    label: 'Bhakti & Devotional',
+    searchQuery: 'bhakti devotional songs',
+    keywords: ['bhakti', 'bhajan', 'aarti', 'chalisa', 'mantra', 'devotional', 'kirtan', 'stotram', 'shiva', 'krishna', 'ram', 'hanuman'],
   },
   {
     key: 'ambient',
-    label: 'Ambient & Focus',
+    label: 'Ambient & Mind Music',
     searchQuery: 'ambient mind relaxing music',
-    keywords: ['ambient', 'drone', 'meditation', 'nature', 'mind music', 'mind relaxing', 'atmospheric', 'space', 'noise', 'peaceful'],
+    keywords: ['ambient', 'drone', 'meditation', 'nature', 'mind music', 'mind relaxing', 'atmospheric', 'space', 'peaceful', 'piano', 'classical', 'instrumental'],
+  },
+  {
+    key: 'workout',
+    label: 'Workout & Gym',
+    searchQuery: 'workout gym motivation music',
+    keywords: ['workout', 'gym', 'fitness', 'pump', 'motivation', 'cardio', 'training', 'running', 'edm', 'electronic', 'hardstyle', 'energy'],
   },
   {
     key: 'live_radio',
@@ -133,26 +133,25 @@ export const TASTE_CATEGORIES: TasteCategoryMeta[] = [
 export const TASTE_STORAGE_KEY = 'sona_taste_profile_v1';
 
 const MAX_SCORE = 500;
-// Gentle multiplier applied on positive interactions so older preferences fade naturally over time
 const GENTLE_DECAY_FACTOR = 0.97;
 
 export function createEmptyTasteScores(): TasteScores {
   return {
     romantic: 0,
     phonk: 0,
+    funk: 0,
     sad: 0,
-    english: 0,
-    movie: 0,
-    pop: 0,
     hip_hop: 0,
-    electronic: 0,
+    rap: 0,
+    pop: 0,
     rock: 0,
-    lofi_chill: 0,
-    acoustic: 0,
-    jazz_blues: 0,
-    classical: 0,
-    indian_bollywood: 0,
+    lofi: 0,
+    english: 0,
+    hindi: 0,
+    movie: 0,
+    bhakti: 0,
     ambient: 0,
+    workout: 0,
     live_radio: 0,
   };
 }
@@ -165,6 +164,15 @@ export function createEmptyTasteProfile(): TasteProfileData {
   };
 }
 
+const LEGACY_KEY_MAP: Record<string, TasteCategoryKey> = {
+  lofi_chill: 'lofi',
+  indian_bollywood: 'hindi',
+  electronic: 'workout',
+  jazz_blues: 'funk',
+  acoustic: 'lofi',
+  classical: 'ambient',
+};
+
 export function normalizeTasteProfile(raw: unknown): TasteProfileData {
   const base = createEmptyTasteProfile();
   if (!raw || typeof raw !== 'object') return base;
@@ -174,6 +182,15 @@ export function normalizeTasteProfile(raw: unknown): TasteProfileData {
       const val = obj.scores[cat.key];
       if (typeof val === 'number' && Number.isFinite(val)) {
         base.scores[cat.key] = Math.max(0, Math.min(MAX_SCORE, Number(val.toFixed(1))));
+      }
+    }
+    for (const [legacyKey, targetKey] of Object.entries(LEGACY_KEY_MAP)) {
+      const val = obj.scores[legacyKey];
+      if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+        base.scores[targetKey] = Math.max(
+          0,
+          Math.min(MAX_SCORE, Number((base.scores[targetKey] + val).toFixed(1)))
+        );
       }
     }
   }
@@ -283,7 +300,6 @@ export function applyTasteSignal(
   const nextScores: TasteScores = { ...current.scores };
   let changed = false;
 
-  // Apply gentle decay to all existing weights on positive plays/likes/replays so tastes can shift over time
   if (delta > 0) {
     for (const cat of TASTE_CATEGORIES) {
       const prev = nextScores[cat.key] ?? 0;
@@ -363,10 +379,6 @@ export function getMoodWeights(profile: TasteProfileData): {
   return { totalScore, weights, ranked };
 }
 
-/**
- * Picks up to `count` distinct mood categories proportionally to their weights
- * so recommendations reflect taste proportions instead of locking onto only 1 mood.
- */
 export function pickProportionalCategories(
   profile: TasteProfileData,
   count = 2
@@ -438,7 +450,7 @@ export function formatTasteSummaryForAI(profile: TasteProfileData): string {
   const { ranked } = getMoodWeights(profile);
   if (ranked.length === 0) return '';
   return ranked
-    .slice(0, 6)
+    .slice(0, 8)
     .map((item) => `${item.label} ${item.percent}% (${item.score})`)
     .join(', ');
 }
@@ -447,7 +459,7 @@ export function serializeMoodWeightsForAI(profile: TasteProfileData): Record<str
   const { ranked } = getMoodWeights(profile);
   if (ranked.length === 0) return undefined;
   const out: Record<string, number> = {};
-  for (const item of ranked.slice(0, 8)) {
+  for (const item of ranked.slice(0, 10)) {
     out[item.key] = Number(item.weight.toFixed(3));
   }
   return out;

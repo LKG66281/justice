@@ -164,7 +164,7 @@ export function FullPlayer() {
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 opacity-15"
         style={{
-          backgroundImage: `radial-gradient(circle at 50% 20%, ${currentTrack.accentColor ?? '#E34855'}, transparent 58%)`,
+          backgroundImage: `radial-gradient(circle at 50% 20%, ${currentTrack.accentColor ?? 'var(--accent-color)'}, transparent 58%)`,
         }}
       />
 

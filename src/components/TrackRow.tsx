@@ -74,7 +74,7 @@ export function TrackRow({ track, queueContext }: TrackRowProps) {
                 }`}
               >
                 {active && isPlaying ? (
-                  <Pause className="h-4 w-4 fill-[#E34855] text-[#E34855]" aria-hidden="true" />
+                  <Pause className="h-4 w-4 fill-[var(--accent-color)] text-[#E34855]" aria-hidden="true" />
                 ) : (
                   <Play className="ml-0.5 h-4 w-4 fill-[#F4F1F2] text-[#F4F1F2]" aria-hidden="true" />
                 )}

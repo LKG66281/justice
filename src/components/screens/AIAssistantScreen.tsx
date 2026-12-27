@@ -18,6 +18,7 @@ import {
   executeAssistantActions,
   type AssistantExecutorDeps,
 } from '../../lib/assistantActions';
+import { trackAnalyticsEvent } from '../../lib/analytics';
 import { formatTasteSummaryForAI, serializeMoodWeightsForAI } from '../../lib/tasteProfile';
 import type { AssistantActionResult } from '../../types/assistant';
 
@@ -145,14 +146,32 @@ export function AIAssistantScreen() {
       ]);
       setLoading(false);
 
+      let results: AssistantActionResult[] = [];
       if (response.actions && response.actions.length > 0) {
         setRunningActions(true);
-        const results = await executeAssistantActions(response.actions, executorDeps, text);
+        results = await executeAssistantActions(response.actions, executorDeps, text);
         setMessages((prev) =>
           prev.map((m) => (m.id === assistantId ? { ...m, actionResults: results } : m))
         );
         setRunningActions(false);
       }
+
+      const isSongCommand = results.some((r) =>
+        [
+          'search_and_play',
+          'add_to_queue',
+          'play_playlist',
+          'join_group_room',
+          'join_live_room',
+          'create_live_room',
+          'add_to_room_queue',
+        ].includes(r.type)
+      );
+      trackAnalyticsEvent({
+        type: 'ai_query',
+        uid: user.uid,
+        kind: isSongCommand ? 'song_command' : 'non_playback',
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach AI assistant.');
       setLoading(false);
@@ -181,7 +200,7 @@ export function AIAssistantScreen() {
       {!user ? (
         <section className="flex flex-col gap-5 rounded-2xl border border-white/[0.08] bg-[#121217] p-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-[#E34855]">
+            <div className="flex items-center gap-2 text-[var(--accent-color)]">
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               <span className="text-xs font-semibold uppercase tracking-wider">Sign in required</span>
             </div>
@@ -215,7 +234,7 @@ export function AIAssistantScreen() {
                       key={prompt}
                       type="button"
                       onClick={() => handleSend(prompt)}
-                      className="min-h-[44px] rounded-xl border border-white/[0.08] bg-[#19191F] p-4 text-left text-sm leading-relaxed text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 hover:bg-[#761B2B]/20"
+                      className="min-h-[44px] rounded-xl border border-white/[0.08] bg-[#19191F] p-4 text-left text-sm leading-relaxed text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 hover:bg-[var(--accent-soft)]/20"
                     >
                       {prompt}
                     </button>

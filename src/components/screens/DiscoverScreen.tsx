@@ -138,7 +138,7 @@ export function DiscoverScreen() {
                 onClick={() => loadMood(item.label, item.searchQuery, 1, false)}
                 className={`min-h-[40px] rounded-lg border px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
                   selectedTitle === item.label
-                    ? 'border-[#E34855]/60 bg-[#761B2B]/25 text-[#F4F1F2]'
+                    ? 'border-[var(--accent-color)]/60 bg-[var(--accent-soft)]/25 text-[#F4F1F2]'
                     : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA] hover:border-white/[0.16] hover:text-[#F4F1F2]'
                 }`}
               >

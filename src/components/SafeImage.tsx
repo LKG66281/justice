@@ -8,7 +8,7 @@ interface SafeImageProps {
   accentColor?: string;
 }
 
-export function SafeImage({ src, alt, className = '', accentColor = '#E34855' }: SafeImageProps) {
+export function SafeImage({ src, alt, className = '', accentColor = 'var(--accent-color)' }: SafeImageProps) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -20,7 +20,7 @@ export function SafeImage({ src, alt, className = '', accentColor = '#E34855' }:
       <div
         className={`flex items-center justify-center bg-[#121217] ${className}`}
         style={{
-          backgroundImage: `radial-gradient(circle at 30% 25%, ${accentColor}26, transparent 70%)`,
+          backgroundImage: `radial-gradient(circle at 30% 25%, color-mix(in srgb, ${accentColor} 15%, transparent), transparent 70%)`,
         }}
         role="img"
         aria-label={alt}

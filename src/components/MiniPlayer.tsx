@@ -75,7 +75,7 @@ export function MiniPlayer() {
         />
         <div
           className={`relative h-full transition-[width] duration-200 ${
-            isSyncedRoom ? 'bg-emerald-400' : 'bg-[#E34855]'
+            isSyncedRoom ? 'bg-emerald-400' : 'bg-[var(--accent-color)]'
           } ${currentTrack.isLive && isPlaying ? 'opacity-80' : ''}`}
           style={{ width: `${progress}%` }}
         />

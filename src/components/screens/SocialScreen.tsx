@@ -506,7 +506,7 @@ export function SocialScreen() {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#E34855] px-3 py-1.5 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[var(--accent-color)] px-3 py-1.5 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90"
           >
             <Plus className="h-3.5 w-3.5" />
             Create group
@@ -556,7 +556,7 @@ export function SocialScreen() {
               aria-label="Switch chat group"
               className="flex min-h-[42px] min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-xl border border-white/[0.08] bg-[#19191F] px-3 py-2 text-left transition-colors hover:border-[#E34855]/45 sm:max-w-[360px] sm:px-3.5"
             >
-              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#E34855]/30 bg-[#761B2B]/25 text-[#E34855]">
+              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#E34855]/30 bg-[var(--accent-soft)]/25 text-[#E34855]">
                 <Users className="h-3.5 w-3.5" aria-hidden="true" />
                 {groups.some((g) => g.id !== activeGroup.id && unreadGroupIds.has(g.id)) && (
                   <span

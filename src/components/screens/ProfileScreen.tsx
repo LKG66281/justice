@@ -1,8 +1,9 @@
 import { AlertCircle, Camera, LogIn, LogOut, Mic, Plus, RotateCcw, Save, ShieldCheck, Trash2, User, Volume2, X } from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { usePlayer } from '../../context/PlayerContext';
-import { buildPreferenceProfile } from '../../lib/recommendations';
+import { db } from '../../lib/firebase';
 import { getTopTasteCategories, TASTE_CATEGORIES } from '../../lib/tasteProfile';
 import {
   DEFAULT_WAKE_LANG,
@@ -105,6 +106,7 @@ export function ProfileScreen() {
     loadSelectedTtsVoiceUri()
   );
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -141,7 +143,52 @@ export function ProfileScreen() {
     }
   }, [profile]);
 
-  const prefProfile = useMemo(() => buildPreferenceProfile(recentEvents), [recentEvents]);
+  useEffect(() => {
+    const trimmed = username.trim();
+    if (!user || !profile || !trimmed) {
+      setUsernameStatus('idle');
+      return;
+    }
+    const lower = trimmed.toLowerCase();
+    const currentLower = (profile.usernameLower || profile.username || '').toLowerCase();
+    if (lower === currentLower) {
+      setUsernameStatus('idle');
+      return;
+    }
+    if (!/^[a-zA-Z0-9_]{3,30}$/.test(trimmed)) {
+      setUsernameStatus('invalid');
+      return;
+    }
+    let cancelled = false;
+    setUsernameStatus('checking');
+    const timer = window.setTimeout(() => {
+      getDoc(doc(db, 'usernames', lower))
+        .then((snap) => {
+          if (cancelled) return;
+          if (snap.exists() && snap.data().uid !== user.uid) {
+            setUsernameStatus('taken');
+          } else {
+            setUsernameStatus('available');
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setUsernameStatus('idle');
+        });
+    }, 280);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [username, user, profile]);
+
+  const searchEventCount = useMemo(
+    () => recentEvents.filter((e) => e.eventType === 'search_performed').length,
+    [recentEvents]
+  );
+  const playlistAddCount = useMemo(
+    () => recentEvents.filter((e) => e.eventType === 'playlist_added').length,
+    [recentEvents]
+  );
   const topTaste = useMemo(() => getTopTasteCategories(tasteProfile, 12), [tasteProfile]);
   const maxTasteScore = topTaste[0]?.score ?? 1;
 
@@ -149,6 +196,14 @@ export function ProfileScreen() {
     e.preventDefault();
     setSaveMessage(null);
     setSaveError(null);
+    if (usernameStatus === 'taken') {
+      setSaveError(`@${username.trim()} is already taken. Usernames are unique ignoring case.`);
+      return;
+    }
+    if (usernameStatus === 'invalid') {
+      setSaveError('Username must be 3–30 letters, numbers, or underscores.');
+      return;
+    }
     try {
       await saveProfile({
         displayName,
@@ -280,7 +335,7 @@ export function ProfileScreen() {
       {authError && (
         <div
           role="alert"
-          className="flex items-start justify-between gap-3 rounded-2xl border border-[#E34855]/30 bg-[#761B2B]/25 p-4 text-sm text-[#F4F1F2]"
+          className="flex items-start justify-between gap-3 rounded-2xl border border-[var(--accent-color)]/30 bg-[var(--accent-soft)]/25 p-4 text-sm text-[#F4F1F2]"
         >
           <div className="flex items-start gap-2.5">
             <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#E34855]" aria-hidden="true" />
@@ -401,7 +456,7 @@ export function ProfileScreen() {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   maxLength={60}
-                  className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] focus:border-[#E34855] focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] focus:border-[var(--accent-color)] focus:outline-none"
                 />
               </label>
               <label className="space-y-1.5">
@@ -409,10 +464,29 @@ export function ProfileScreen() {
                 <input
                   type="text"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value.toLowerCase())}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    if (saveError) setSaveError(null);
+                  }}
                   maxLength={30}
-                  className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 font-mono text-sm text-[#F4F1F2] focus:border-[#E34855] focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 font-mono text-sm text-[#F4F1F2] focus:border-[var(--accent-color)] focus:outline-none"
                 />
+                {usernameStatus === 'checking' && (
+                  <p className="text-[11px] text-[#A1A1AA]">Checking handle availability…</p>
+                )}
+                {usernameStatus === 'available' && (
+                  <p className="text-[11px] text-emerald-300">@{username.trim()} is available.</p>
+                )}
+                {usernameStatus === 'taken' && (
+                  <p className="text-[11px] text-[var(--accent-color)]">
+                    @{username.trim()} is already taken (unique ignoring case).
+                  </p>
+                )}
+                {usernameStatus === 'invalid' && (
+                  <p className="text-[11px] text-[var(--accent-color)]">
+                    Use 3–30 letters, numbers, or underscores.
+                  </p>
+                )}
               </label>
             </div>
 
@@ -424,7 +498,7 @@ export function ProfileScreen() {
                 rows={2}
                 maxLength={240}
                 placeholder="Share a short note about what you enjoy listening to…"
-                className="w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 py-2.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 py-2.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
               />
             </label>
 
@@ -436,7 +510,7 @@ export function ProfileScreen() {
                   value={artistsText}
                   onChange={(e) => setArtistsText(e.target.value)}
                   placeholder="Up to 10 artists"
-                  className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
                 />
               </label>
               <label className="space-y-1.5">
@@ -446,7 +520,7 @@ export function ProfileScreen() {
                   value={interestsText}
                   onChange={(e) => setInterestsText(e.target.value)}
                   placeholder="e.g. Hindi Indie, Ambient, Acoustic"
-                  className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
                 />
               </label>
             </div>
@@ -454,11 +528,11 @@ export function ProfileScreen() {
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <div className="text-xs">
                 {saveMessage && <span className="text-emerald-300">{saveMessage}</span>}
-                {saveError && <span className="text-[#E34855]">{saveError}</span>}
+                {saveError && <span className="text-[var(--accent-color)]">{saveError}</span>}
               </div>
               <button
                 type="submit"
-                disabled={authBusy}
+                disabled={authBusy || usernameStatus === 'taken' || usernameStatus === 'invalid'}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#F4F1F2] px-4 py-2.5 text-xs font-semibold text-[#09090C] transition-colors hover:bg-white disabled:opacity-50 whitespace-nowrap"
               >
                 <Save className="h-3.5 w-3.5" aria-hidden="true" />
@@ -763,39 +837,39 @@ export function ProfileScreen() {
       <section className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-[#F4F1F2]">Listening stats</h2>
+            <h2 className="text-base font-semibold text-[#F4F1F2]">Activity summary</h2>
             <p className="text-xs text-[#A1A1AA]">
-              Computed strictly from your recorded listening events.
+              Saved searches, playlist additions, and overall taste signals.
             </p>
           </div>
           <button
             type="button"
             onClick={clearListeningEvents}
             disabled={recentEvents.length === 0 && tasteProfile.totalSignals === 0}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 disabled:opacity-40 whitespace-nowrap"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[var(--accent-color)]/45 disabled:opacity-40 whitespace-nowrap"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Reset profile
+            Clear history
           </button>
         </div>
 
         <div className="grid gap-4 border-t border-white/[0.08] pt-4 sm:grid-cols-3">
           <div>
-            <p className="text-xs text-[#A1A1AA]">Recorded events</p>
+            <p className="text-xs text-[#A1A1AA]">Searches saved</p>
             <p className="mt-1 font-mono text-2xl font-semibold text-[#F4F1F2] tabular-nums">
-              {prefProfile.totalEvents}
+              {searchEventCount}
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#A1A1AA]">Completion rate</p>
+            <p className="text-xs text-[#A1A1AA]">Playlist additions</p>
             <p className="mt-1 font-mono text-2xl font-semibold text-[#F4F1F2] tabular-nums">
-              {Math.round(prefProfile.avgCompletionRate * 100)}%
+              {playlistAddCount}
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#A1A1AA]">Skip rate</p>
+            <p className="text-xs text-[#A1A1AA]">Taste signals</p>
             <p className="mt-1 font-mono text-2xl font-semibold text-[#F4F1F2] tabular-nums">
-              {Math.round(prefProfile.skipRate * 100)}%
+              {tasteProfile.totalSignals}
             </p>
           </div>
         </div>

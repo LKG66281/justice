@@ -66,6 +66,7 @@ export interface AssistantExecutorDeps {
   onRequestPlaylistChoice?: (candidates: AssistantPlaylistRef[], promptText: string) => void;
   onRequestDeleteMergedSources?: (sources: AssistantPlaylistRef[], mergedTitle: string, promptText: string) => void;
   onProgress?: (statusText: string) => void;
+  onDanceRobot?: () => void;
   onBeforeStartPlayback?: () => Promise<void> | void;
   groups: ChatGroupSummary[];
   activeGroupId: string | null;
@@ -2311,6 +2312,17 @@ export async function executeAssistantActions(
             type: action.type,
             status: 'success',
             summary,
+          });
+          break;
+        }
+
+        case 'dance_robot': {
+          deps.onDanceRobot?.();
+          results.push({
+            id,
+            type: action.type,
+            status: 'success',
+            summary: 'Grooving in disco mode for 15 seconds!',
           });
           break;
         }

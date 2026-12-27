@@ -20,7 +20,7 @@ export function AboutScreen() {
 
       <section className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#121217] p-5 sm:p-6">
         <div className="flex items-center gap-2">
-          <Disc3 className="h-4.5 w-4.5 text-[#E34855]" aria-hidden="true" />
+          <Disc3 className="h-4.5 w-4.5 text-[var(--accent-color)]" aria-hidden="true" />
           <h2 className="text-base font-semibold text-[#F4F1F2]">Music Sources</h2>
         </div>
         <div className="divide-y divide-white/[0.06] border-t border-white/[0.08]">

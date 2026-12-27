@@ -1,4 +1,9 @@
 import { useEffect, useRef } from 'react';
+import {
+  getActiveAccentHex,
+  hasCustomAccentOverride,
+  subscribeAccentChange,
+} from '../lib/themeAccent';
 
 interface Ripple {
   x: number;
@@ -40,22 +45,30 @@ export function AmbientCanvas({ accentColor, isPlaying, dynamicMode = true }: Am
   const playingRef = useRef(isPlaying);
 
   useEffect(() => {
-    colorRef.current = hexToRgb(accentColor);
-    if (!dynamicMode) {
-      const canvas = canvasRef.current;
-      const ctx = canvas?.getContext('2d');
-      if (canvas && ctx) {
-        const w = window.innerWidth;
-        const h = window.innerHeight;
-        const { r, g, b } = colorRef.current;
-        ctx.clearRect(0, 0, w, h);
-        const grad = ctx.createRadialGradient(w * 0.72, h * 0.18, 10, w * 0.72, h * 0.18, w * 0.65);
-        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.08)`);
-        grad.addColorStop(1, 'rgba(9, 9, 12, 0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, w, h);
+    const syncColor = (hex: string) => {
+      colorRef.current = hexToRgb(hex);
+      if (!dynamicMode) {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext('2d');
+        if (canvas && ctx) {
+          const w = window.innerWidth;
+          const h = window.innerHeight;
+          const { r, g, b } = colorRef.current;
+          ctx.clearRect(0, 0, w, h);
+          const grad = ctx.createRadialGradient(w * 0.72, h * 0.18, 10, w * 0.72, h * 0.18, w * 0.65);
+          grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.08)`);
+          grad.addColorStop(1, 'rgba(9, 9, 12, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+        }
       }
-    }
+    };
+
+    syncColor(hasCustomAccentOverride() ? getActiveAccentHex() : accentColor);
+    const unsub = subscribeAccentChange((hex) => {
+      syncColor(hex);
+    });
+    return unsub;
   }, [accentColor, dynamicMode]);
 
   useEffect(() => {

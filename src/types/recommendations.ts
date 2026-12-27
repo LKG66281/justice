@@ -22,6 +22,8 @@ export interface ListeningEvent {
   artist?: string;
   mood?: string;
   query?: string;
+  playlistTitle?: string;
+  trackTitle?: string;
 }
 
 export interface UserMusicPreferenceProfile {

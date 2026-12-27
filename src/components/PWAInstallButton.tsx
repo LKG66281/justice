@@ -27,7 +27,7 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
           onClick={handleClick}
           aria-label="Add Justice to Home Screen"
           title="Add to Home Screen"
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121217] px-2.5 text-[11px] font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/35 hover:bg-[#19191F] whitespace-nowrap"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121217] px-2.5 text-[11px] font-medium text-[#F4F1F2] transition-colors hover:border-[var(--accent-color)]/35 hover:bg-[#19191F] whitespace-nowrap"
         >
           <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#E34855]" aria-hidden="true" />
           <span>Add App</span>

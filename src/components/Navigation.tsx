@@ -7,6 +7,7 @@ import {
   MessageSquare,
   Plus,
   Search,
+  ShieldCheck,
   Sparkles,
   User,
   Users,
@@ -47,7 +48,7 @@ const MOBILE_TABS: NavItem[] = [
 
 export function DesktopSidebar() {
   const { activeScreen, setActiveScreen } = usePlayer();
-  const { user, profile } = useAuth();
+  const { user, profile, isAnalyticsAdmin } = useAuth();
   const {
     groups,
     activeGroupId,
@@ -93,11 +94,11 @@ export function DesktopSidebar() {
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-full bg-[#E34855]"
+                    className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-full bg-[var(--accent-color)]"
                   />
                 )}
                 <Icon
-                  className={`h-4 w-4 shrink-0 ${active ? 'text-[#E34855]' : 'text-[#71717A]'}`}
+                  className={`h-4 w-4 shrink-0 ${active ? 'text-[var(--accent-color)]' : 'text-[#71717A]'}`}
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
@@ -110,6 +111,33 @@ export function DesktopSidebar() {
               </button>
             );
           })}
+          {isAnalyticsAdmin && (() => {
+            const active = activeScreen === 'admin';
+            return (
+              <button
+                type="button"
+                onClick={() => setActiveScreen('admin')}
+                className={`relative flex min-h-[36px] items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-[#121217] text-[#F4F1F2]'
+                    : 'text-[#A1A1AA] hover:bg-[#121217]/70 hover:text-[#F4F1F2]'
+                }`}
+                aria-current={active ? 'page' : undefined}
+              >
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-full bg-[var(--accent-color)]"
+                  />
+                )}
+                <ShieldCheck
+                  className={`h-4 w-4 shrink-0 ${active ? 'text-[var(--accent-color)]' : 'text-[#71717A]'}`}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 truncate text-left">Analytics</span>
+              </button>
+            );
+          })()}
         </nav>
 
         {/* Chat Groups Section */}
@@ -247,6 +275,7 @@ export function DesktopSidebar() {
 
 export function MobileTopHeader() {
   const { activeScreen, setActiveScreen, dynamicMode, toggleDynamicMode } = usePlayer();
+  const { isAnalyticsAdmin } = useAuth();
 
   return (
     <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-white/[0.08] bg-[#09090C] px-4 md:hidden">
@@ -270,31 +299,50 @@ export function MobileTopHeader() {
           title={dynamicMode ? 'Dynamic mode: On' : 'Dynamic mode: Off'}
           className={`flex min-h-[36px] items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
             dynamicMode
-              ? 'border-[#E34855]/45 bg-[#761B2B]/25 text-[#F4F1F2]'
+              ? 'border-[var(--accent-color)]/45 bg-[var(--accent-soft)]/25 text-[#F4F1F2]'
               : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA]'
           }`}
         >
           <Sparkles
-            className={`h-3 w-3 shrink-0 ${dynamicMode ? 'text-[#E34855]' : 'text-[#71717A]'}`}
+            className={`h-3 w-3 shrink-0 ${dynamicMode ? 'text-[var(--accent-color)]' : 'text-[#71717A]'}`}
             aria-hidden="true"
           />
           <span>Dynamic</span>
         </button>
         <PWAInstallButton compact />
+        {isAnalyticsAdmin && (
+          <button
+            type="button"
+            onClick={() => setActiveScreen('admin')}
+            aria-label="Admin Analytics"
+            aria-current={activeScreen === 'admin' ? 'page' : undefined}
+            className={`relative flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
+              activeScreen === 'admin' ? 'text-[var(--accent-color)]' : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
+            }`}
+          >
+            <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
+            {activeScreen === 'admin' && (
+              <span
+                aria-hidden="true"
+                className="absolute bottom-1.5 left-1/2 h-[2px] w-4 -translate-x-1/2 rounded-full bg-[var(--accent-color)]"
+              />
+            )}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setActiveScreen('about')}
           aria-label="About Justice"
           aria-current={activeScreen === 'about' ? 'page' : undefined}
           className={`relative flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
-            activeScreen === 'about' ? 'text-[#E34855]' : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
+            activeScreen === 'about' ? 'text-[var(--accent-color)]' : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
           }`}
         >
           <Info className="h-4.5 w-4.5" aria-hidden="true" />
           {activeScreen === 'about' && (
             <span
               aria-hidden="true"
-              className="absolute bottom-1.5 left-1/2 h-[2px] w-4 -translate-x-1/2 rounded-full bg-[#E34855]"
+              className="absolute bottom-1.5 left-1/2 h-[2px] w-4 -translate-x-1/2 rounded-full bg-[var(--accent-color)]"
             />
           )}
         </button>
@@ -304,14 +352,14 @@ export function MobileTopHeader() {
           aria-label="Profile"
           aria-current={activeScreen === 'profile' ? 'page' : undefined}
           className={`relative flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
-            activeScreen === 'profile' ? 'text-[#E34855]' : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
+            activeScreen === 'profile' ? 'text-[var(--accent-color)]' : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
           }`}
         >
           <User className="h-4.5 w-4.5" aria-hidden="true" />
           {activeScreen === 'profile' && (
             <span
               aria-hidden="true"
-              className="absolute bottom-1.5 left-1/2 h-[2px] w-4 -translate-x-1/2 rounded-full bg-[#E34855]"
+              className="absolute bottom-1.5 left-1/2 h-[2px] w-4 -translate-x-1/2 rounded-full bg-[var(--accent-color)]"
             />
           )}
         </button>
@@ -347,12 +395,12 @@ export function MobileBottomNav() {
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-0 left-1/2 h-[2px] w-6 -translate-x-1/2 rounded-b-full bg-[#E34855]"
+                  className="absolute top-0 left-1/2 h-[2px] w-6 -translate-x-1/2 rounded-b-full bg-[var(--accent-color)]"
                 />
               )}
               <span className="relative inline-flex">
                 <Icon
-                  className={`h-5 w-5 ${active ? 'text-[#E34855]' : 'text-[#A1A1AA]'}`}
+                  className={`h-5 w-5 ${active ? 'text-[var(--accent-color)]' : 'text-[#A1A1AA]'}`}
                   aria-hidden="true"
                 />
                 {showUnreadDot && (

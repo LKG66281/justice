@@ -414,6 +414,16 @@ const ASSISTANT_TOOLS = [
       required: ['title', 'description', 'targetEnergy', 'recommendedTrackCount'],
     },
   },
+  {
+    type: 'function' as const,
+    name: 'dance_robot',
+    description:
+      'Make the Justice robot mascot land on screen and perform a 15-second disco dance when the user says "dance", "bro, dance", "do a dance", or asks the robot to groove.',
+    parameters: {
+      type: 'object',
+      properties: {},
+    },
+  },
 ];
 
 async function runServerCatalogueSearch(query: string, provider = 'all', limit = 6) {
@@ -702,6 +712,10 @@ function mapToolCallToClientActions(
       };
       break;
 
+    case 'dance_robot':
+      collectedActions.push({ type: 'dance_robot' });
+      break;
+
     default:
       break;
   }
@@ -733,6 +747,8 @@ function summarizeQueuedActionsFallback(actions: Array<Record<string, unknown>>)
       return `Posting to group chat.`;
     case 'send_live_room_message':
       return `Posting to Live Room chat.`;
+    case 'dance_robot':
+      return 'Dancing for 15 seconds!';
     default:
       return 'Running that right now.';
   }
@@ -786,7 +802,8 @@ aiRouter.post('/ai/assistant', async (req, res) => {
     '- Public Live Rooms (`liveRoomNames`): Open worldwide music rooms with synced playback, collaborative queue, and chat. Use `create_live_room`, `join_live_room`, `queue_songs_in_room`, `control_room`, and `send_live_room_message`.',
     '- Room sync rules: Music rooms and Live Rooms run continuously from the server clock and cannot be paused locally. If a user asks to stop listening while in a room (`activeRoomSummary` is non-null), call `control_room` with `command: "leave"` (or inform them it cannot be paused without leaving).',
     '- Queue routing: If the user specifies a room ("in room 1", "in live room") OR `activeRoomSummary` is non-null and they say "add X to queue" / "queue X" / "skip song in the room", use `queue_songs_in_room` / `control_room`. Otherwise use `queue_songs` / `control_playback` for personal playback.',
-    '- Mood detection & proportional suggestions: Detect mood or vibe cues in the message (such as romantic, phonk, sad, english, movie/OST, lofi, chill, acoustic, devotional) and pair them with the listener mood weights. For open-ended requests ("play something good", "suggest songs", "surprise me", mood queues), vary picks proportionally across the listener mood shares instead of repeating a single category every time.',
+    '- Mood detection & proportional suggestions: Detect mood or vibe cues in the message (such as romantic, phonk, funk, sad, hip hop, rap, pop, rock, lofi, english, hindi, movie/OST, bhakti, ambient, workout, or live radio) and pair them with the listener mood weights. For open-ended requests ("play something good", "suggest songs", "surprise me", mood queues), vary picks proportionally across the listener mood shares instead of repeating a single category every time.',
+    '- Dance trigger: If the user says "dance", "bro, dance", or asks you to dance, call `dance_robot`.',
     '- Discovery vs Action: Use `search_catalogue` ONLY when you need to inspect real available songs before recommending/replying; otherwise call action tools directly in parallel or sequence.',
     '- Keep spoken/written replies concise, plain prose, zero markdown tables or emojis.',
     `- Connected music provider(s): ${providerSummary}.`,
@@ -897,7 +914,7 @@ aiRouter.post('/ai/assistant', async (req, res) => {
   } catch (err) {
     const detail = err instanceof Error ? err.message : 'Unable to reach Music Assistant right now.';
     res.status(502).json({
-      code: 'GEMINI_REQUEST_FAILED',
+      code: 'AI_REQUEST_FAILED',
       error: detail,
     });
   }

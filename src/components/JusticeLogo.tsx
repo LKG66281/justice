@@ -16,7 +16,7 @@ export function JusticeLogoMark({ className = 'h-6 w-6' }: JusticeLogoMarkProps)
     >
       <path
         d="M15.4 29.4 C11.4 21.8 10.6 13.0 15.2 6.8 C15.8 12.5 20.0 16.8 26.8 18.8 C22.5 20.6 18.4 24.4 15.4 29.4 Z"
-        fill="#E34855"
+        fill="var(--accent-color)"
       />
       <path
         d="M48.6 29.4 C52.6 21.8 53.4 13.0 48.8 6.8 C48.2 12.5 44.0 16.8 37.2 18.8 C41.5 20.6 45.6 24.4 48.6 29.4 Z"
@@ -25,7 +25,7 @@ export function JusticeLogoMark({ className = 'h-6 w-6' }: JusticeLogoMarkProps)
       <circle cx="32" cy="36" r="18" stroke="#F4F1F2" strokeWidth="4.5" />
       <path
         d="M21.5 44.5 A13.5 13.5 0 0 0 42.5 44.5"
-        stroke="#761B2B"
+        stroke="var(--accent-soft)"
         strokeWidth="2.6"
         strokeLinecap="round"
       />
