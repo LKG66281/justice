@@ -74,23 +74,45 @@ export function normalizeUsernameHandle(raw: string): string {
   return raw.trim().replace(/^@+/, '').toLowerCase();
 }
 
+const SHARED_TRACK_AVAILABILITY = new Set<Track['availability']>([
+  'full',
+  'preview',
+  'embed_only',
+  'region_restricted',
+  'unavailable',
+  'local_synth_demo',
+]);
+
 export function toSharedTrackPayload(track: Track): SharedTrackPayload {
+  const safeId = (track.id?.trim() || `${track.providerId}_${track.providerTrackId}` || 'track').slice(0, 160);
+  const safeProviderId = (track.providerId?.trim() || 'audius').slice(0, 64);
+  const safeProviderTrackId = (track.providerTrackId?.trim() || safeId).slice(0, 160);
+  const safeAvailability: Track['availability'] = SHARED_TRACK_AVAILABILITY.has(track.availability)
+    ? track.availability
+    : 'full';
+
   const payload: SharedTrackPayload = {
-    id: track.id.slice(0, 160),
-    title: (track.title || 'Untitled').slice(0, 160),
-    artist: (track.artist || 'Unknown Artist').slice(0, 120),
-    providerId: track.providerId.slice(0, 64),
-    providerTrackId: track.providerTrackId.slice(0, 160),
-    availability: track.availability,
+    id: safeId,
+    title: (track.title?.trim() || 'Untitled').slice(0, 160),
+    artist: (track.artist?.trim() || 'Unknown Artist').slice(0, 120),
+    providerId: safeProviderId,
+    providerTrackId: safeProviderTrackId,
+    availability: safeAvailability,
     durationSec: Number.isFinite(track.durationSec)
       ? Math.max(0, Math.min(86400, track.durationSec))
       : 0,
   };
-  if (track.artworkUrl && track.artworkUrl.length <= 600 && !track.artworkUrl.startsWith('data:')) {
+  if (
+    typeof track.artworkUrl === 'string' &&
+    track.artworkUrl.length > 0 &&
+    track.artworkUrl.length <= 600 &&
+    !track.artworkUrl.startsWith('data:')
+  ) {
     payload.artworkUrl = track.artworkUrl;
   }
   if (
-    track.streamUrl &&
+    typeof track.streamUrl === 'string' &&
+    track.streamUrl.length > 0 &&
     track.streamUrl.length <= 1000 &&
     track.providerId !== 'local' &&
     !track.streamUrl.startsWith('blob:')

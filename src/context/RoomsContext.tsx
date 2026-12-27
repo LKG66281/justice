@@ -95,22 +95,80 @@ function isShareableTrack(track: Track): boolean {
   );
 }
 
+const VALID_AVAILABILITY = new Set<Track['availability']>([
+  'full',
+  'preview',
+  'embed_only',
+  'region_restricted',
+  'unavailable',
+  'local_synth_demo',
+]);
+
 function parseSharedTrack(raw: unknown): SharedTrackPayload | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.id !== 'string' || typeof r.title !== 'string') return null;
-  return {
-    id: r.id,
-    title: r.title,
-    artist: typeof r.artist === 'string' ? r.artist : 'Unknown Artist',
-    providerId: typeof r.providerId === 'string' ? r.providerId : 'audius',
-    providerTrackId: typeof r.providerTrackId === 'string' ? r.providerTrackId : r.id,
-    availability: (r.availability as Track['availability']) ?? 'full',
-    artworkUrl: typeof r.artworkUrl === 'string' ? r.artworkUrl : undefined,
-    durationSec: typeof r.durationSec === 'number' ? r.durationSec : 0,
-    streamUrl: typeof r.streamUrl === 'string' ? r.streamUrl : undefined,
-    isLive: typeof r.isLive === 'boolean' ? r.isLive : undefined,
+
+  const id = r.id.trim().slice(0, 160);
+  const title = (r.title.trim() || 'Untitled').slice(0, 160);
+  const artist =
+    typeof r.artist === 'string' && r.artist.trim()
+      ? r.artist.trim().slice(0, 120)
+      : 'Unknown Artist';
+  const providerId =
+    typeof r.providerId === 'string' && r.providerId.trim()
+      ? r.providerId.trim().slice(0, 64)
+      : 'audius';
+  const providerTrackId =
+    typeof r.providerTrackId === 'string' && r.providerTrackId.trim()
+      ? r.providerTrackId.trim().slice(0, 160)
+      : id;
+
+  if (!id || !providerTrackId) return null;
+
+  const rawAvailability = r.availability as Track['availability'];
+  const availability: Track['availability'] = VALID_AVAILABILITY.has(rawAvailability)
+    ? rawAvailability
+    : 'full';
+
+  const durationSec =
+    typeof r.durationSec === 'number' && Number.isFinite(r.durationSec)
+      ? Math.max(0, Math.min(86400, r.durationSec))
+      : 0;
+
+  const parsed: SharedTrackPayload = {
+    id,
+    title,
+    artist,
+    providerId,
+    providerTrackId,
+    availability,
+    durationSec,
   };
+
+  if (
+    typeof r.artworkUrl === 'string' &&
+    r.artworkUrl.length > 0 &&
+    r.artworkUrl.length <= 600 &&
+    !r.artworkUrl.startsWith('data:')
+  ) {
+    parsed.artworkUrl = r.artworkUrl;
+  }
+
+  if (
+    typeof r.streamUrl === 'string' &&
+    r.streamUrl.length > 0 &&
+    r.streamUrl.length <= 1000 &&
+    !r.streamUrl.startsWith('blob:')
+  ) {
+    parsed.streamUrl = r.streamUrl;
+  }
+
+  if (typeof r.isLive === 'boolean') {
+    parsed.isLive = r.isLive;
+  }
+
+  return parsed;
 }
 
 function parseGroupRoomDoc(
