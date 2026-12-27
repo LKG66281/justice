@@ -206,7 +206,7 @@ export function RobotMascot({
       last = now;
 
       setFloatPhase((p) =>
-        p + dt * (voiceMode === 'listening' || voiceMode === 'speaking' ? 6.5 : isPlaying ? 5.2 : 2.6)
+        p + dt * (voiceMode === 'listening' || voiceMode === 'speaking' ? 4.2 : isPlaying ? 3.2 : 1.8)
       );
 
       if (squashTimerRef.current > 0) {
@@ -301,17 +301,17 @@ export function RobotMascot({
 
         if (!shouldStandStill && walkingEnabled && Math.abs(gamma) > 8) {
           setIsTilted(true);
-          const accel = gamma * 7.5;
-          vxRef.current = Math.max(-220, Math.min(220, vxRef.current * 0.92 + accel * dt));
+          const accel = gamma * 4.2;
+          vxRef.current = Math.max(-120, Math.min(120, vxRef.current * 0.92 + accel * dt));
           const next = Math.max(minX, Math.min(maxX, xRef.current + vxRef.current * dt));
           if (next === minX || next === maxX) vxRef.current *= -0.3;
           xRef.current = next;
           setX(next);
           onPositionChange?.(next);
           setFacing(gamma >= 0 ? 1 : -1);
-          setTiltAngle(Math.max(-14, Math.min(14, gamma * 0.35)));
-          setIsWalking(Math.abs(vxRef.current) > 12);
-          setStepPhase((p) => p + dt * 14);
+          setTiltAngle(Math.max(-11, Math.min(11, gamma * 0.25)));
+          setIsWalking(Math.abs(vxRef.current) > 10);
+          setStepPhase((p) => p + dt * 8);
         } else if (!shouldStandStill && walkingEnabled) {
           setIsTilted(false);
           setTiltAngle(0);
@@ -332,14 +332,14 @@ export function RobotMascot({
             setIsWalking(false);
           } else {
             const diff = targetXRef.current - xRef.current;
-            const speed = 56;
+            const speed = 26;
             if (Math.abs(diff) <= speed * dt + 2) {
               xRef.current = targetXRef.current;
               setX(targetXRef.current);
               onPositionChange?.(targetXRef.current);
               targetXRef.current = null;
               setIsWalking(false);
-              pauseUntilRef.current = curTime + 2000 + Math.random() * 3400;
+              pauseUntilRef.current = curTime + 3200 + Math.random() * 4800;
             } else {
               const dir: -1 | 1 = diff > 0 ? 1 : -1;
               setFacing(dir);
@@ -348,7 +348,7 @@ export function RobotMascot({
               setX(next);
               onPositionChange?.(next);
               setIsWalking(true);
-              setStepPhase((p) => p + dt * 11);
+              setStepPhase((p) => p + dt * 6.2);
             }
           }
         } else {
@@ -507,9 +507,18 @@ export function RobotMascot({
   const shadowScale = Math.max(0.28, 1 - yFromFloor / 420);
   const shadowOpacity = Math.max(0.12, 0.72 - yFromFloor / 460);
 
-  // Place live speech bubble cleanly above or below robot depending on height
+  // Place live speech & transcript bubbles strictly inside [12px, winW - 12px] so mobile never overflows
   const winW = typeof window !== 'undefined' ? window.innerWidth : 1024;
-  const nearRightEdge = x > winW - 230;
+  const nearRightHalf = x + ROBOT_WIDTH / 2 > winW / 2;
+  const statusBubbleMaxW = nearRightHalf
+    ? Math.max(150, Math.min(230, x + ROBOT_WIDTH - 12))
+    : Math.max(150, Math.min(230, winW - 12 - x));
+  const listenBubbleW = Math.min(256, Math.max(200, winW - 24));
+  const clampedListenScreenLeft = Math.max(
+    12,
+    Math.min(winW - 12 - listenBubbleW, x + ROBOT_WIDTH / 2 - listenBubbleW / 2)
+  );
+  const listenOffsetLeft = clampedListenScreenLeft - x;
   const nearTopEdge = typeof window !== 'undefined' && floorOffset + yFromFloor + ROBOT_HEIGHT > window.innerHeight - 150;
 
   return (
@@ -517,6 +526,7 @@ export function RobotMascot({
       style={{
         left: `${Math.round(x)}px`,
         bottom: `${floorOffset}px`,
+        width: `${ROBOT_WIDTH}px`,
       }}
       className="fixed z-40 pointer-events-none select-none"
     >
@@ -537,7 +547,7 @@ export function RobotMascot({
         <div
           aria-live="polite"
           className={`pointer-events-none absolute z-50 flex flex-col ${
-            nearRightEdge ? 'right-0 items-end' : 'left-0 items-start'
+            nearRightHalf ? 'right-0 items-end' : 'left-0 items-start'
           }`}
           style={
             nearTopEdge
@@ -545,9 +555,12 @@ export function RobotMascot({
               : { bottom: `${Math.round(yFromFloor) + ROBOT_HEIGHT + 12}px` }
           }
         >
-          <div className="flex max-w-[230px] items-center gap-2 rounded-2xl border border-white/[0.12] bg-[#19191F] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] shadow-[0_12px_28px_rgba(0,0,0,0.65)]">
+          <div
+            style={{ maxWidth: `${Math.round(statusBubbleMaxW)}px` }}
+            className="flex items-center gap-2 rounded-2xl border border-white/[0.12] bg-[#19191F] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] shadow-[0_12px_28px_rgba(0,0,0,0.65)]"
+          >
             {statusText ? (
-              <span className="line-clamp-2 leading-snug">{statusText}</span>
+              <span className="line-clamp-2 leading-snug break-words [overflow-wrap:anywhere]">{statusText}</span>
             ) : isSearching ? (
               <>
                 <Search className="h-3.5 w-3.5 shrink-0 text-[#E34855]" aria-hidden="true" />
@@ -566,9 +579,9 @@ export function RobotMascot({
           </div>
           {/* Little floating thought-cloud puff trail leading to the robot head */}
           {!nearTopEdge && (
-            <div className={`mt-1 flex flex-col gap-1 ${nearRightEdge ? 'mr-4 items-end' : 'ml-4 items-start'}`}>
+            <div className={`mt-1 flex flex-col gap-1 ${nearRightHalf ? 'mr-4 items-end' : 'ml-4 items-start'}`}>
               <span className="block h-2.5 w-2.5 rounded-full border border-white/[0.1] bg-[#19191F] shadow-sm" />
-              <span className={`block h-1.5 w-1.5 rounded-full border border-white/[0.1] bg-[#121217] shadow-sm ${nearRightEdge ? 'mr-1' : 'ml-1'}`} />
+              <span className={`block h-1.5 w-1.5 rounded-full border border-white/[0.1] bg-[#121217] shadow-sm ${nearRightHalf ? 'mr-1' : 'ml-1'}`} />
             </div>
           )}
         </div>
@@ -577,14 +590,14 @@ export function RobotMascot({
       {/* Live Voice Transcript Bubble when a wake phrase activates listening */}
       {isListening && (
         <div
-          className={`pointer-events-auto absolute z-50 w-64 rounded-2xl border border-[#E34855]/50 bg-[#121217] p-3 shadow-[0_14px_40px_rgba(0,0,0,0.75)] ${
-            nearRightEdge ? 'right-0' : 'left-0'
-          }`}
-          style={
-            nearTopEdge
+          className="pointer-events-auto absolute z-50 rounded-2xl border border-[#E34855]/50 bg-[#121217] p-3 shadow-[0_14px_40px_rgba(0,0,0,0.75)]"
+          style={{
+            left: `${Math.round(listenOffsetLeft)}px`,
+            width: `${Math.round(listenBubbleW)}px`,
+            ...(nearTopEdge
               ? { top: `calc(100% + 12px - ${Math.round(yFromFloor)}px)` }
-              : { bottom: `${Math.round(yFromFloor) + ROBOT_HEIGHT + 16}px` }
-          }
+              : { bottom: `${Math.round(yFromFloor) + ROBOT_HEIGHT + 16}px` }),
+          }}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#E34855]">

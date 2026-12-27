@@ -152,11 +152,11 @@ export function RoomPlayerQueuePanel({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4 overflow-hidden">
       {/* Top Synced Song Bar */}
-      <div className="rounded-2xl border border-white/[0.08] bg-[#09090C] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
-          <div className="min-w-0 flex-1">
+      <div className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#09090C] p-3.5 sm:p-4">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.08] pb-3 sm:gap-3">
+          <div className="min-w-0 flex-1 overflow-hidden">
             {editingName ? (
               <form onSubmit={handleSaveName} className="flex items-center gap-2">
                 <input
@@ -257,8 +257,8 @@ export function RoomPlayerQueuePanel({
         </div>
 
         {/* Currently Playing Row */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
             {currentTrack?.artworkUrl ? (
               <SafeImage
                 src={currentTrack.artworkUrl}
@@ -270,7 +270,7 @@ export function RoomPlayerQueuePanel({
                 <Music2 className="h-5 w-5" />
               </div>
             )}
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 overflow-hidden">
               <p className="truncate text-sm font-semibold text-[#F4F1F2]">
                 {currentTrack ? currentTrack.title : 'Nothing playing right now'}
               </p>
@@ -286,10 +286,10 @@ export function RoomPlayerQueuePanel({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {currentTrack && isPlaying ? (
               <span className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-300">
-                <Radio className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                <Radio className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
                 <span>Synced Live</span>
               </span>
             ) : canControl && (queue.length > 0 || Boolean(currentTrack)) ? (
@@ -326,25 +326,25 @@ export function RoomPlayerQueuePanel({
       </div>
 
       {errorText && (
-        <p role="alert" className="text-xs text-[#E34855]">
+        <p role="alert" className="text-xs text-[#E34855] break-words [overflow-wrap:anywhere]">
           {errorText}
         </p>
       )}
 
       {/* Search & Add Song to Room Queue */}
       {canControl && (
-        <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#121217] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0 max-w-full space-y-3 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217] p-3.5 sm:p-4">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[#F4F1F2]">Add any song to this room</span>
             {canSharePersonal && personalTrack && (
               <button
                 type="button"
                 onClick={() => handleQueueTrack(personalTrack)}
                 disabled={Boolean(busyAction)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-2.5 py-1.5 text-[11px] font-medium text-[#F4F1F2] hover:border-[#E34855]/45"
+                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-2.5 py-1.5 text-[11px] font-medium text-[#F4F1F2] hover:border-[#E34855]/45"
               >
-                <Plus className="h-3 w-3 text-[#E34855]" />
-                Queue &ldquo;{personalTrack.title.slice(0, 26)}&rdquo;
+                <Plus className="h-3 w-3 shrink-0 text-[#E34855]" />
+                <span className="truncate">Queue &ldquo;{personalTrack.title.slice(0, 26)}&rdquo;</span>
               </button>
             )}
           </div>
@@ -388,7 +388,7 @@ export function RoomPlayerQueuePanel({
               {searchResults.map((tr) => (
                 <div
                   key={tr.id}
-                  className="flex items-center gap-2.5 rounded-xl border border-white/[0.06] bg-[#09090C] p-2"
+                  className="flex min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-xl border border-white/[0.06] bg-[#09090C] p-2 sm:gap-2.5"
                 >
                   {tr.artworkUrl ? (
                     <SafeImage src={tr.artworkUrl} alt={tr.title} className="h-9 w-9 shrink-0 rounded-lg" />
@@ -397,7 +397,7 @@ export function RoomPlayerQueuePanel({
                       <Music2 className="h-4 w-4" />
                     </div>
                   )}
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 overflow-hidden">
                     <p className="truncate text-xs font-semibold text-[#F4F1F2]">{tr.title}</p>
                     <p className="truncate text-[11px] text-[#A1A1AA]">
                       {tr.artist} · {tr.providerId}
@@ -408,16 +408,16 @@ export function RoomPlayerQueuePanel({
                       type="button"
                       onClick={() => handlePlayTrack(tr)}
                       disabled={Boolean(busyAction)}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#19191F] px-2.5 text-[11px] font-medium text-[#F4F1F2] hover:border-[#E34855]/50"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#19191F] px-2 text-[11px] font-medium text-[#F4F1F2] hover:border-[#E34855]/50 sm:px-2.5"
                     >
                       <Play className="h-3 w-3 text-[#E34855]" />
-                      Play
+                      <span className="hidden xs:inline sm:inline">Play</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleQueueTrack(tr)}
                       disabled={Boolean(busyAction)}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#E34855] px-2.5 text-[11px] font-semibold text-[#09090C] hover:bg-[#E34855]/90"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#E34855] px-2 text-[11px] font-semibold text-[#09090C] hover:bg-[#E34855]/90 sm:px-2.5"
                     >
                       <Plus className="h-3 w-3" />
                       Queue
@@ -431,11 +431,11 @@ export function RoomPlayerQueuePanel({
       )}
 
       {/* Room Queue List */}
-      <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-4">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ListMusic className="h-4 w-4 text-[#E34855]" aria-hidden="true" />
-            <h4 className="text-xs font-semibold text-[#F4F1F2]">
+      <div className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217] p-3.5 sm:p-4">
+        <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <ListMusic className="h-4 w-4 shrink-0 text-[#E34855]" aria-hidden="true" />
+            <h4 className="truncate text-xs font-semibold text-[#F4F1F2]">
               Room Queue ({queue.length})
             </h4>
           </div>
@@ -443,7 +443,7 @@ export function RoomPlayerQueuePanel({
             <button
               type="button"
               onClick={() => clearRoomQueue(target)}
-              className="text-[11px] font-medium text-[#A1A1AA] hover:text-[#E34855]"
+              className="shrink-0 text-[11px] font-medium text-[#A1A1AA] hover:text-[#E34855]"
             >
               Clear queue
             </button>
@@ -455,13 +455,13 @@ export function RoomPlayerQueuePanel({
             Queue is empty. Search above or ask the AI assistant to add tracks here.
           </p>
         ) : (
-          <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
+          <div className="max-h-52 space-y-1.5 overflow-x-hidden overflow-y-auto pr-1">
             {queue.map((item, idx) => (
               <div
                 key={`${item.id}_${idx}`}
-                className="flex items-center gap-2.5 rounded-xl border border-white/[0.06] bg-[#09090C] px-2.5 py-2"
+                className="flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-xl border border-white/[0.06] bg-[#09090C] px-2 py-2 sm:gap-2.5 sm:px-2.5"
               >
-                <span className="w-5 text-center font-mono text-[11px] text-[#71717A] tabular-nums">
+                <span className="w-4 shrink-0 text-center font-mono text-[11px] text-[#71717A] tabular-nums sm:w-5">
                   {idx + 1}
                 </span>
                 {item.artworkUrl ? (
@@ -471,7 +471,7 @@ export function RoomPlayerQueuePanel({
                     <Music2 className="h-3.5 w-3.5" />
                   </div>
                 )}
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 overflow-hidden">
                   <p className="truncate text-xs font-medium text-[#F4F1F2]">{item.title}</p>
                   <p className="truncate text-[11px] text-[#A1A1AA]">{item.artist}</p>
                 </div>
@@ -482,7 +482,7 @@ export function RoomPlayerQueuePanel({
                       type="button"
                       onClick={() => handlePlayTrack(sharedTrackToTrack(item))}
                       aria-label={`Play ${item.title} now`}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#E34855] hover:bg-[#19191F]"
+                      className="flex h-8 w-7 items-center justify-center rounded-lg text-[#E34855] hover:bg-[#19191F] sm:w-8"
                     >
                       <Play className="h-3.5 w-3.5" />
                     </button>
@@ -491,7 +491,7 @@ export function RoomPlayerQueuePanel({
                       onClick={() => moveRoomQueueItem(target, idx, idx - 1)}
                       disabled={idx === 0}
                       aria-label="Move up"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] disabled:opacity-30"
+                      className="flex h-8 w-7 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] disabled:opacity-30 sm:w-8"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -500,7 +500,7 @@ export function RoomPlayerQueuePanel({
                       onClick={() => moveRoomQueueItem(target, idx, idx + 1)}
                       disabled={idx === queue.length - 1}
                       aria-label="Move down"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] disabled:opacity-30"
+                      className="flex h-8 w-7 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] disabled:opacity-30 sm:w-8"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
@@ -508,7 +508,7 @@ export function RoomPlayerQueuePanel({
                       type="button"
                       onClick={() => removeTrackFromRoomQueue(target, idx)}
                       aria-label="Remove from queue"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#E34855]"
+                      className="flex h-8 w-7 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#E34855] sm:w-8"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>

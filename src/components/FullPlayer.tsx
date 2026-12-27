@@ -160,7 +160,7 @@ export function FullPlayer() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#09090C]"
+      className="fixed inset-0 z-50 flex max-w-full flex-col overflow-hidden bg-[#09090C]"
       role="dialog"
       aria-modal="true"
       aria-label="Full-screen audio player"
@@ -174,19 +174,19 @@ export function FullPlayer() {
         }}
       />
 
-      <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
+      <div className="relative z-10 mx-auto flex min-h-0 w-full min-w-0 max-w-5xl flex-1 flex-col overflow-hidden">
         {/* Top pinned controls (fixed h-14 = 56px so PersistentYouTubeStage always docks cleanly at top-[68px]) */}
-        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-4 sm:px-8">
+        <div className="flex h-14 min-w-0 max-w-full shrink-0 items-center justify-between gap-1.5 border-b border-white/[0.06] px-2.5 sm:gap-2 sm:px-8">
           <button
             type="button"
             onClick={() => setFullPlayerOpen(false)}
             aria-label="Minimize full-screen player"
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
+            className="flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F] sm:w-11"
           >
             <ChevronDown className="h-6 w-6" aria-hidden="true" />
           </button>
 
-          <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121217] p-1">
+          <div className="flex min-w-0 shrink items-center gap-0.5 overflow-hidden rounded-lg border border-white/[0.08] bg-[#121217] p-1 sm:gap-1">
             {(
               [
                 { id: 'now', label: 'Player' },
@@ -198,7 +198,7 @@ export function FullPlayer() {
                 key={tab.id}
                 type="button"
                 onClick={() => setPanel(tab.id)}
-                className={`min-h-[34px] rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`min-h-[34px] rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap sm:px-3 sm:text-xs ${
                   panel === tab.id
                     ? 'bg-[#19191F] text-[#F4F1F2]'
                     : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
@@ -213,7 +213,7 @@ export function FullPlayer() {
             type="button"
             onClick={() => setShowPlaylistPicker((prev) => !prev)}
             aria-label="Add to playlist"
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F]"
+            className="flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F] sm:w-11"
           >
             <ListPlus className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -288,14 +288,14 @@ export function FullPlayer() {
         )}
 
         {/* Dedicated scrollable panel body cleanly below pinned YouTube slot */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 pb-safe sm:px-8 sm:py-6">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-4 py-4 pb-safe sm:px-8 sm:py-6">
 
         {/* Main view */}
         {panel === 'now' && (
           currentTrack.availability === 'embed_only' ? (
-            <div className="mx-auto flex w-full max-w-[620px] flex-1 flex-col justify-start gap-4 pb-6">
+            <div className="mx-auto flex w-full min-w-0 max-w-[620px] flex-1 flex-col justify-start gap-4 pb-6">
               {/* Compact Audio-focused Track Card: Album Art + Track Metadata */}
-              <div className="flex items-center gap-3.5 rounded-xl border border-white/[0.08] bg-[#121217]/90 p-3 sm:gap-4 sm:p-4">
+              <div className="flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]/90 p-3 sm:gap-4 sm:p-4">
                 <SafeImage
                   src={currentTrack.artworkUrl}
                   alt={currentTrack.title}
@@ -303,10 +303,10 @@ export function FullPlayer() {
                   className="aspect-square h-16 w-16 shrink-0 rounded-lg border border-white/[0.08] shadow-lg shadow-black/60 sm:h-20 sm:w-20"
                 />
                 <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className={`text-[11px] font-medium ${isSyncedRoom ? 'text-emerald-300' : 'text-[#E34855]'}`}>
+                  <div className="min-w-0 flex-1 overflow-hidden">
+                    <p className={`truncate text-[11px] font-medium ${isSyncedRoom ? 'text-emerald-300' : 'text-[#E34855]'}`}>
                       {isSyncedRoom
-                        ? `Live Sync · ${roomName} · Cannot be paused locally`
+                        ? `Live Sync · ${roomName} · Cannot pause`
                         : 'YouTube Music · Official embedded stream'}
                     </p>
                     <h2 className="mt-0.5 line-clamp-1 font-display text-base font-bold text-[#F4F1F2] sm:text-xl">
@@ -508,8 +508,8 @@ export function FullPlayer() {
               </div>
             </div>
           ) : (
-          <div className="my-auto grid flex-1 items-center gap-8 py-6 lg:grid-cols-[1fr_1.05fr] lg:gap-12">
-            <div className="mx-auto w-full max-w-sm">
+          <div className="my-auto grid w-full min-w-0 flex-1 items-center gap-8 py-6 lg:grid-cols-[1fr_1.05fr] lg:gap-12">
+            <div className="mx-auto w-full min-w-0 max-w-sm">
               <SafeImage
                 src={currentTrack.artworkUrl}
                 alt={currentTrack.title}
@@ -518,8 +518,8 @@ export function FullPlayer() {
               />
             </div>
 
-            <div className="flex flex-col justify-center">
-              <p className={`text-xs ${isSyncedRoom ? 'text-emerald-300' : 'text-[#A1A1AA]'}`}>
+            <div className="flex min-w-0 flex-col justify-center">
+              <p className={`truncate text-xs ${isSyncedRoom ? 'text-emerald-300' : 'text-[#A1A1AA]'}`}>
                 {isSyncedRoom
                   ? `Live Sync · ${roomName}`
                   : currentTrack.isDemoSynth
@@ -531,12 +531,12 @@ export function FullPlayer() {
                   : currentTrack.album || currentTrack.genre || 'Now playing'}
               </p>
 
-              <div className="mt-2 flex items-start justify-between gap-4">
-                <div className="min-w-0">
+              <div className="mt-2 flex min-w-0 items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
                   <h2 className="truncate font-display text-2xl font-bold tracking-tight text-[#F4F1F2] sm:text-3xl">
                     {currentTrack.title}
                   </h2>
-                  <p className="mt-1 text-base text-[#A1A1AA]">{currentTrack.artist}</p>
+                  <p className="mt-1 truncate text-base text-[#A1A1AA]">{currentTrack.artist}</p>
                 </div>
                 <button
                   type="button"
@@ -552,9 +552,9 @@ export function FullPlayer() {
 
               {/* Real AnalyserNode Visualizer (local Web Audio only) */}
               {isSyncedRoom ? (
-                <div className="mt-6 flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-[#F4F1F2]">
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-[#F4F1F2]">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
-                    <Radio className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                    <Radio className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
                     SERVER-CLOCKED LIVE BROADCAST
                   </span>
                   <span className="text-[#A1A1AA]">Synced across all listeners · cannot pause locally</span>
@@ -868,7 +868,7 @@ export function FullPlayer() {
                   return (
                     <div
                       key={track.id}
-                      className={`flex items-center gap-2 px-3 py-2.5 transition-colors sm:px-4 ${
+                      className={`flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden px-2.5 py-2.5 transition-colors sm:gap-2 sm:px-4 ${
                         isDragging ? 'relative z-10 rounded-lg bg-[#19191F] ring-1 ring-[#E34855]/60' : ''
                       }`}
                     >
@@ -879,7 +879,7 @@ export function FullPlayer() {
                         onPointerUp={handleQueuePointerUp}
                         onPointerCancel={handleQueuePointerUp}
                         aria-label={`Drag to reorder ${track.title}`}
-                        className="flex h-11 w-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-[#71717A] hover:bg-[#19191F] hover:text-[#F4F1F2] active:cursor-grabbing"
+                        className="flex h-11 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-[#71717A] hover:bg-[#19191F] hover:text-[#F4F1F2] active:cursor-grabbing sm:w-8"
                       >
                         <GripVertical className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -887,7 +887,7 @@ export function FullPlayer() {
                       <button
                         type="button"
                         onClick={() => playTrack(track)}
-                        className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
+                        className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 overflow-hidden text-left sm:gap-3"
                       >
                         <SafeImage
                           src={track.artworkUrl}
@@ -895,7 +895,7 @@ export function FullPlayer() {
                           accentColor={track.accentColor}
                           className="h-10 w-10 shrink-0 rounded-lg border border-white/[0.08]"
                         />
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1 overflow-hidden">
                           <p className={`truncate text-sm font-medium ${active ? 'text-[#E34855]' : 'text-[#F4F1F2]'}`}>
                             {track.title}
                           </p>

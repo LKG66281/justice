@@ -56,7 +56,7 @@ export function MiniPlayer() {
   const liked = likedIds.includes(currentTrack.id);
 
   return (
-    <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-[35] border-t border-white/[0.1] bg-[#121217] shadow-[0_-8px_24px_rgba(0,0,0,0.45)] md:bottom-0 md:left-60">
+    <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-[35] max-w-full overflow-hidden border-t border-white/[0.1] bg-[#121217] shadow-[0_-8px_24px_rgba(0,0,0,0.45)] md:bottom-0 md:left-60">
       {/* Dual-layer live fetching + playback progress bar */}
       <div
         className="relative h-[2px] w-full overflow-hidden bg-white/[0.08]"
@@ -76,7 +76,7 @@ export function MiniPlayer() {
         />
       </div>
 
-      <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 md:h-16">
+      <div className="flex h-14 min-w-0 max-w-full items-center justify-between gap-1.5 px-2.5 sm:gap-3 sm:px-5 md:h-16">
         {/* Track summary opens full-screen player */}
         <button
           type="button"
@@ -84,7 +84,7 @@ export function MiniPlayer() {
             setPlayerPanel('now');
             setFullPlayerOpen(true);
           }}
-          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3"
+          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 text-left sm:gap-3"
           aria-label="Open full-screen player"
         >
           <SafeImage
@@ -93,7 +93,7 @@ export function MiniPlayer() {
             accentColor={currentTrack.accentColor}
             className="h-9 w-9 shrink-0 rounded-lg border border-white/[0.08] md:h-10 md:w-10"
           />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 overflow-hidden">
             <p className="truncate text-sm font-medium text-[#F4F1F2]">{currentTrack.title}</p>
             <p className="truncate text-xs text-[#A1A1AA]">
               {isBuffering && !currentTrack.isDemoSynth ? (
@@ -124,7 +124,7 @@ export function MiniPlayer() {
             }}
             aria-label="Open playback queue"
             title="Queue"
-            className="flex h-11 w-10 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2] md:h-10"
+            className="flex h-11 w-9 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2] sm:w-10 md:h-10"
           >
             <ListMusic className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -163,9 +163,9 @@ export function MiniPlayer() {
               onClick={() => leaveRoom()}
               aria-label="Leave synced room"
               title="Leave listening room"
-              className="flex h-11 items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#19191F] px-3 text-xs font-semibold text-[#F4F1F2] transition-colors hover:border-[#E34855]/50 hover:text-[#E34855] md:h-10"
+              className="flex h-10 items-center gap-1 rounded-full border border-white/[0.12] bg-[#19191F] px-2.5 text-xs font-semibold text-[#F4F1F2] transition-colors hover:border-[#E34855]/50 hover:text-[#E34855] sm:h-11 sm:gap-1.5 sm:px-3 md:h-10"
             >
-              <LogOut className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
+              <LogOut className="h-3.5 w-3.5 shrink-0 text-[#E34855]" aria-hidden="true" />
               <span>Leave</span>
             </button>
           ) : (
@@ -173,7 +173,7 @@ export function MiniPlayer() {
               type="button"
               onClick={togglePlayPause}
               aria-label={isBuffering ? 'Buffering' : isPlaying ? 'Pause' : 'Play'}
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 md:h-10 md:w-10"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 sm:h-11 sm:w-11 md:h-10 md:w-10"
             >
               {isBuffering && isPlaying ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -197,7 +197,7 @@ export function MiniPlayer() {
             disabled={isSyncedRoom && (!user || (roomQueueLen === 0 && !currentTrack))}
             aria-label={isSyncedRoom ? 'Next song in room' : 'Next track'}
             title={isSyncedRoom ? (user ? 'Skip to next song in room' : 'Sign in to skip room track') : 'Next track'}
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F] disabled:opacity-40 md:h-10 md:w-10"
+            className="flex h-11 w-9 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F] disabled:opacity-40 sm:w-11 md:h-10 md:w-10"
           >
             <SkipForward className="h-4 w-4" aria-hidden="true" />
           </button>

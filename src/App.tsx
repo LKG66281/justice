@@ -49,13 +49,13 @@ function AppShell() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#09090C] text-[#F4F1F2]">
+    <div className="relative min-h-screen max-w-full overflow-x-clip bg-[#09090C] text-[#F4F1F2]">
       <AmbientCanvas accentColor={accentColor} isPlaying={isPlaying} />
 
-      <div className="relative z-10 flex min-h-screen">
+      <div className="relative z-10 flex min-h-screen max-w-full overflow-x-clip">
         <DesktopSidebar />
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 max-w-full flex-1 flex-col overflow-x-clip">
           <MobileTopHeader />
 
           {!isOnline && (
@@ -73,7 +73,7 @@ function AppShell() {
               role="alert"
               className="flex items-center justify-between gap-3 border-b border-[#E34855]/30 bg-[#761B2B]/25 px-4 py-2 text-xs text-[#F4F1F2]"
             >
-              <span>{playerError}</span>
+              <span className="min-w-0 break-words">{playerError}</span>
               <button
                 type="button"
                 onClick={clearPlayerError}
@@ -86,7 +86,7 @@ function AppShell() {
           )}
 
           <main
-            className={`mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9 ${
+            className={`mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-clip px-4 py-6 sm:px-6 lg:px-10 lg:py-9 ${
               currentTrack
                 ? 'pb-[calc(10rem+env(safe-area-inset-bottom,0px))] md:pb-36'
                 : 'pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-24'

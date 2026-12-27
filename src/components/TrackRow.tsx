@@ -52,13 +52,13 @@ export function TrackRow({ track, queueContext }: TrackRowProps) {
   };
 
   return (
-    <div className="relative px-3 py-2 transition-colors hover:bg-[#121217]/80 sm:px-4">
-      <div className="flex items-center justify-between gap-3">
+    <div className="relative max-w-full overflow-hidden px-3 py-2 transition-colors hover:bg-[#121217]/80 sm:px-4">
+      <div className="flex min-w-0 items-center justify-between gap-2 sm:gap-3">
         <button
           type="button"
           onClick={handlePrimary}
           disabled={!playable}
-          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3.5 text-left disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50 sm:gap-3.5"
         >
           <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/[0.08]">
             <SafeImage
@@ -82,7 +82,7 @@ export function TrackRow({ track, queueContext }: TrackRowProps) {
             )}
           </div>
 
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 overflow-hidden">
             <p className={`truncate text-sm font-medium ${active ? 'text-[#E34855]' : 'text-[#F4F1F2]'}`}>
               {track.title}
             </p>
