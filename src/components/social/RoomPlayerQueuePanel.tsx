@@ -386,7 +386,7 @@ export function RoomPlayerQueuePanel({
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[#F4F1F2]">
               {target.kind === 'group'
-                ? 'Queue a song (members can add without interrupting the playing track)'
+                ? 'Queue a song (adds to the end; members can remove queued songs)'
                 : 'Add or play any song (Admin control)'}
             </span>
             {canSharePersonal && personalTrack && (
@@ -532,7 +532,7 @@ export function RoomPlayerQueuePanel({
             {queue.map((item, idx) => {
               const canRemoveThisItem =
                 effectiveCanManageQueue ||
-                (target.kind === 'group' && Boolean(currentUserId) && item.addedBy === currentUserId);
+                (target.kind === 'group' && Boolean(currentUserId));
 
               return (
                 <div

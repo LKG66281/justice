@@ -11,11 +11,11 @@ import {
   type WakeWordConfig,
 } from '../lib/voiceAssistant';
 
-export type VoiceMode = 'off' | 'armed' | 'listening' | 'thinking' | 'searching' | 'speaking';
+export type VoiceMode = 'armed' | 'listening' | 'thinking' | 'searching' | 'speaking';
 
-const STORAGE_WAKE_KEY = 'justit_wake_word_enabled_v1';
 const SILENCE_SUBMIT_MS = 3000;
 const EMPTY_LISTENING_TIMEOUT_MS = 9000;
+const WATCHDOG_INTERVAL_MS = 3500;
 
 interface UseWakeWordVoiceOptions {
   onWakeDetected: () => void;
@@ -24,43 +24,30 @@ interface UseWakeWordVoiceOptions {
 
 export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWordVoiceOptions) {
   const supported = isSpeechRecognitionSupported();
-  const [wakeWordEnabled, setWakeWordEnabled] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || !isSpeechRecognitionSupported()) return false;
-    try {
-      const saved = localStorage.getItem(STORAGE_WAKE_KEY);
-      if (saved === null) return true;
-      return saved === '1';
-    } catch {
-      return true;
-    }
-  });
-
   const [wakeConfig, setWakeConfig] = useState<WakeWordConfig>(() => loadWakeWordConfig());
-  const [mode, setMode] = useState<VoiceMode>('off');
+  const [mode, setMode] = useState<VoiceMode>('armed');
   const [liveTranscript, setLiveTranscript] = useState('');
   const [silenceProgress, setSilenceProgress] = useState(0); // 0 -> 1 as 3s elapses
   const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const modeRef = useRef<VoiceMode>('off');
-  const wakeEnabledRef = useRef(wakeWordEnabled);
+  const modeRef = useRef<VoiceMode>('armed');
   const wakeConfigRef = useRef<WakeWordConfig>(wakeConfig);
   const commandTextRef = useRef('');
-  const baseCommandRef = useRef(''); // text already spoken right after the wake phrase
   const wakeResultStartRef = useRef<number | null>(null);
   const restartTimerRef = useRef<number | null>(null);
   const silenceTimerRef = useRef<number | null>(null);
   const emptyTimeoutRef = useRef<number | null>(null);
   const countdownIntervalRef = useRef<number | null>(null);
   const silenceStartedAtRef = useRef<number | null>(null);
-  const manualOnlyRef = useRef(false);
   const activeSilenceMsRef = useRef(SILENCE_SUBMIT_MS);
   const activeEmptyTimeoutMsRef = useRef(EMPTY_LISTENING_TIMEOUT_MS);
   const onEmptyTimeoutRef = useRef<(() => void) | null>(null);
   const permissionDeniedRef = useRef(false);
-  const playbackSuspendedRef = useRef(false);
   const armedWaitersRef = useRef<Array<() => void>>([]);
   const isUnmountedRef = useRef(false);
+
+  const isBusyMode = (m: VoiceMode) => m === 'thinking' || m === 'searching' || m === 'speaking';
 
   const flushArmedWaiters = useCallback(() => {
     if (armedWaitersRef.current.length === 0) return;
@@ -73,7 +60,6 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
   const onCommandRef = useRef(onCommandReady);
   onWakeRef.current = onWakeDetected;
   onCommandRef.current = onCommandReady;
-  wakeEnabledRef.current = wakeWordEnabled;
   wakeConfigRef.current = wakeConfig;
 
   const setSyncedMode = useCallback((next: VoiceMode) => {
@@ -120,53 +106,61 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
     }
   }, []);
 
-  const returnToStandby = useCallback((options?: { keepMicOff?: boolean }) => {
+  const resetListeningState = useCallback(() => {
     clearTimers();
     commandTextRef.current = '';
-    baseCommandRef.current = '';
     wakeResultStartRef.current = null;
-    manualOnlyRef.current = false;
     activeSilenceMsRef.current = SILENCE_SUBMIT_MS;
     activeEmptyTimeoutMsRef.current = EMPTY_LISTENING_TIMEOUT_MS;
     onEmptyTimeoutRef.current = null;
     setLiveTranscript('');
-    const shouldStayOff = Boolean(options?.keepMicOff) || playbackSuspendedRef.current;
-    if (shouldStayOff) {
+  }, [clearTimers]);
+
+  const startRecognitionLoopRef = useRef<(initialMode: 'armed' | 'listening') => void>(() => undefined);
+
+  const scheduleRestart = useCallback(
+    (delayMs = 240) => {
+      if (isUnmountedRef.current || permissionDeniedRef.current) return;
+      if (isBusyMode(modeRef.current)) return;
       clearRestartTimer();
-      stopRecognitionInstance();
-      setSyncedMode('off');
-      return;
+      restartTimerRef.current = window.setTimeout(() => {
+        restartTimerRef.current = null;
+        if (isUnmountedRef.current || permissionDeniedRef.current) return;
+        if (isBusyMode(modeRef.current)) return;
+        const targetMode: 'armed' | 'listening' =
+          modeRef.current === 'listening' ? 'listening' : 'armed';
+        startRecognitionLoopRef.current(targetMode);
+      }, delayMs);
+    },
+    [clearRestartTimer]
+  );
+
+  const returnToArmed = useCallback(() => {
+    resetListeningState();
+    setSyncedMode('armed');
+    if (!permissionDeniedRef.current && !isUnmountedRef.current) {
+      startRecognitionLoopRef.current('armed');
     }
-    if (wakeEnabledRef.current && !permissionDeniedRef.current) {
-      setSyncedMode('armed');
-    } else {
-      setSyncedMode('off');
-      stopRecognitionInstance();
-    }
-  }, [clearRestartTimer, clearTimers, setSyncedMode, stopRecognitionInstance]);
+  }, [resetListeningState, setSyncedMode]);
 
   const submitCommand = useCallback(
     (raw?: string) => {
       const text = (raw ?? commandTextRef.current).trim();
-      clearTimers();
-      commandTextRef.current = '';
-      baseCommandRef.current = '';
-      wakeResultStartRef.current = null;
-      manualOnlyRef.current = false;
-      setLiveTranscript('');
+      resetListeningState();
 
       if (!text) {
         playVoiceChime('cancel');
-        returnToStandby();
+        returnToArmed();
         return;
       }
 
       playVoiceChime('send');
+      clearRestartTimer();
       stopRecognitionInstance();
       setSyncedMode('thinking');
       onCommandRef.current(text);
     },
-    [clearTimers, returnToStandby, setSyncedMode, stopRecognitionInstance]
+    [clearRestartTimer, resetListeningState, returnToArmed, setSyncedMode, stopRecognitionInstance]
   );
 
   const scheduleSilenceSubmit = useCallback(
@@ -200,18 +194,19 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
             onEmptyTimeoutRef.current = null;
             if (timeoutCb) {
               clearTimers();
+              clearRestartTimer();
               stopRecognitionInstance();
               setLiveTranscript('');
               timeoutCb();
             } else {
               playVoiceChime('cancel');
-              returnToStandby();
+              returnToArmed();
             }
           }
         }, emptyMs);
       }
     },
-    [clearTimers, returnToStandby, stopRecognitionInstance, submitCommand]
+    [clearRestartTimer, clearTimers, returnToArmed, stopRecognitionInstance, submitCommand]
   );
 
   const startRecognitionLoop = useCallback(
@@ -219,9 +214,17 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
       const Ctor = getSpeechRecognitionCtor();
       if (!Ctor) {
         setVoiceError('Voice recognition is not supported in this browser. Try Chrome or Edge.');
+        flushArmedWaiters();
         return;
       }
-      if (isUnmountedRef.current || permissionDeniedRef.current) return;
+      if (isUnmountedRef.current || permissionDeniedRef.current) {
+        flushArmedWaiters();
+        return;
+      }
+      if (isBusyMode(modeRef.current)) {
+        flushArmedWaiters();
+        return;
+      }
 
       clearRestartTimer();
       stopRecognitionInstance();
@@ -235,10 +238,8 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
 
       rec.onstart = () => {
         setVoiceError(null);
-        if (modeRef.current === 'off' && initialMode === 'armed') {
-          setSyncedMode('armed');
-        }
-        if (initialMode === 'armed') {
+        permissionDeniedRef.current = false;
+        if (initialMode === 'armed' && modeRef.current === 'armed') {
           flushArmedWaiters();
         }
       };
@@ -255,13 +256,11 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
           const wake = detectWakeWord(combined, wakeConfigRef.current.words);
           if (!wake.matched) return;
 
-          // Wake word triggered! Stop music, turn robot face into mic, start capturing command!
           stopSpeaking();
           playVoiceChime('wake');
           onWakeRef.current();
 
           wakeResultStartRef.current = event.resultIndex;
-          baseCommandRef.current = wake.commandAfter;
           commandTextRef.current = wake.commandAfter;
           setLiveTranscript(wake.commandAfter);
           setSyncedMode('listening');
@@ -274,7 +273,6 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
           const startIdx = wakeResultStartRef.current;
 
           if (startIdx !== null) {
-            // Re-read everything starting from where wake word occurred and extract after wake word
             let fullFromWake = '';
             for (let i = startIdx; i < event.results.length; i += 1) {
               fullFromWake += ` ${event.results[i][0]?.transcript ?? ''}`;
@@ -283,14 +281,12 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
             if (parsed.matched) {
               spoken = parsed.commandAfter;
             } else {
-              // If the session rolled over past wake word, keep newer speech
               for (let i = Math.max(0, startIdx); i < event.results.length; i += 1) {
                 spoken += ` ${event.results[i][0]?.transcript ?? ''}`;
               }
               spoken = spoken.trim();
             }
           } else {
-            // Manual mic button capture — read entire session transcript
             for (let i = 0; i < event.results.length; i += 1) {
               spoken += ` ${event.results[i][0]?.transcript ?? ''}`;
             }
@@ -309,26 +305,20 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
         const code = event.error;
         if (code === 'not-allowed' || code === 'service-not-allowed') {
           permissionDeniedRef.current = true;
-          wakeEnabledRef.current = false;
-          setWakeWordEnabled(false);
-          try {
-            localStorage.setItem(STORAGE_WAKE_KEY, '0');
-          } catch {
-            // Ignore
-          }
-          clearTimers();
-          setSyncedMode('off');
-          setVoiceError('Microphone access was blocked. Allow microphone permission to use Justice voice wake words.');
+          setVoiceError('Microphone access is blocked. Allow microphone permission in your browser so Justice can listen automatically.');
           flushArmedWaiters();
           return;
         }
-        if (code === 'no-speech' || code === 'aborted') {
-          // Normal during background listening — handled gently in onend
+        if (code === 'audio-capture') {
+          setVoiceError('No active microphone detected. Retrying automatically…');
+          scheduleRestart(1500);
           return;
         }
         if (code === 'network') {
-          setVoiceError('Voice recognition had a brief network glitch. Retrying…');
+          scheduleRestart(1200);
+          return;
         }
+        // no-speech / aborted are normal during always-on background listening; onend restarts automatically
       };
 
       rec.onend = () => {
@@ -336,81 +326,147 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
           recognitionRef.current = null;
         }
         if (isUnmountedRef.current || permissionDeniedRef.current) return;
+        if (isBusyMode(modeRef.current)) return;
 
-        // If user was actively speaking when browser ended recognition, wait or submit cleanly
+        // If user was actively speaking when browser rolled the session, keep silence submit running
         if (modeRef.current === 'listening') {
           if (commandTextRef.current.trim()) {
-            // Keep the 3-second silence countdown alive if still running; don't lose transcript!
             if (silenceTimerRef.current === null) {
               scheduleSilenceSubmit(true);
             }
             return;
           }
-          // Nothing spoken yet and session cut off — restart briefly
-          if (manualOnlyRef.current) {
-            clearRestartTimer();
-            restartTimerRef.current = window.setTimeout(() => {
-              if (modeRef.current === 'listening') {
-                wakeResultStartRef.current = null;
-                startRecognitionLoop('listening');
-              }
-            }, 220);
-            return;
-          }
+          // Nothing spoken yet and browser ended session — immediately restart listening so it never dies!
+          wakeResultStartRef.current = null;
+          scheduleRestart(220);
+          return;
         }
 
-        // If armed for wake words, restart background wake listening automatically!
-        if (modeRef.current === 'armed' && wakeEnabledRef.current && !playbackSuspendedRef.current) {
-          clearRestartTimer();
-          restartTimerRef.current = window.setTimeout(() => {
-            if (
-              modeRef.current === 'armed' &&
-              wakeEnabledRef.current &&
-              !permissionDeniedRef.current &&
-              !playbackSuspendedRef.current
-            ) {
-              startRecognitionLoop('armed');
-            }
-          }, 260);
-        }
+        // Armed mode — keep listening continuously without ever dropping off
+        scheduleRestart(220);
       };
 
       try {
         rec.start();
       } catch {
-        // Retry lightly if browser reports AlreadyStarted
-        clearRestartTimer();
-        restartTimerRef.current = window.setTimeout(() => {
-          if (modeRef.current === 'armed' || modeRef.current === 'listening') {
-            startRecognitionLoop(initialMode);
-          }
-        }, 400);
+        if (recognitionRef.current === rec) {
+          recognitionRef.current = null;
+        }
+        scheduleRestart(450);
       }
     },
-    [clearRestartTimer, clearTimers, flushArmedWaiters, scheduleSilenceSubmit, setSyncedMode, stopRecognitionInstance]
+    [
+      clearRestartTimer,
+      flushArmedWaiters,
+      scheduleRestart,
+      scheduleSilenceSubmit,
+      setSyncedMode,
+      stopRecognitionInstance,
+    ]
   );
 
-  // Sync recognition lifecycle when wakeWordEnabled changes
+  startRecognitionLoopRef.current = startRecognitionLoop;
+
+  // Always-on automatic startup + screen wake / visibility / focus / online / gesture recovery + watchdog
   useEffect(() => {
     isUnmountedRef.current = false;
-    if (!supported) return;
-
-    if (wakeWordEnabled) {
-      permissionDeniedRef.current = false;
-      if (modeRef.current === 'off' && !playbackSuspendedRef.current) {
-        setSyncedMode('armed');
-        startRecognitionLoop('armed');
-      }
-    } else if (modeRef.current === 'armed') {
-      clearRestartTimer();
-      stopRecognitionInstance();
-      setSyncedMode('off');
+    if (!supported) {
+      setVoiceError('Voice recognition is not supported in this browser. Try Chrome or Edge.');
+      return;
     }
 
-    return () => {
-      // Only full teardown on unmount below
+    const ensureAlwaysListening = (forcePermissionRetry = false) => {
+      if (isUnmountedRef.current || isBusyMode(modeRef.current)) return;
+      if (forcePermissionRetry) {
+        permissionDeniedRef.current = false;
+      }
+      if (permissionDeniedRef.current) return;
+      if (!recognitionRef.current) {
+        const target: 'armed' | 'listening' =
+          modeRef.current === 'listening' ? 'listening' : 'armed';
+        startRecognitionLoopRef.current(target);
+      }
     };
-  }, [wakeWordEnabled, supported, clearRestartTimer, setSyncedMode, startRecognitionLoop, stopRecognitionInstance]);
+
+    // Start immediately when user enters the website
+    ensureAlwaysListening(true);
+
+    // Re-arm immediately when screen turns back on, tab returns to foreground, window regains focus, or network returns
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        ensureAlwaysListening(true);
+      }
+    };
+    const handleWakeEvent = () => {
+      ensureAlwaysListening(true);
+    };
+    const handleGesture = () => {
+      // Recovers automatically if the browser required a user gesture before activating the mic
+      if (!recognitionRef.current && !isBusyMode(modeRef.current)) {
+        ensureAlwaysListening(true);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleWakeEvent);
+    window.addEventListener('pageshow', handleWakeEvent);
+    window.addEventListener('online', handleWakeEvent);
+    window.addEventListener('pointerdown', handleGesture, { passive: true });
+    window.addEventListener('touchstart', handleGesture, { passive: true });
+    window.addEventListener('keydown', handleGesture, { passive: true });
+
+    // Watch permissions API so granting mic permission immediately re-arms without reload
+    let micPermStatus: PermissionStatus | null = null;
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'microphone' as PermissionName })
+        .then((status) => {
+          if (isUnmountedRef.current) return;
+          micPermStatus = status;
+          if (status.state === 'granted' && !recognitionRef.current) {
+            ensureAlwaysListening(true);
+          }
+          status.onchange = () => {
+            if (status.state === 'granted') {
+              setVoiceError(null);
+              ensureAlwaysListening(true);
+            } else if (status.state === 'denied') {
+              permissionDeniedRef.current = true;
+              stopRecognitionInstance();
+              setVoiceError('Microphone access is blocked. Allow microphone permission in your browser so Justice can listen automatically.');
+            }
+          };
+        })
+        .catch(() => undefined);
+    }
+
+    // Periodic health watchdog guarantees the mic never silently stays dead after browser timeouts or screen locks
+    const watchdogId = window.setInterval(() => {
+      if (isUnmountedRef.current || document.hidden || isBusyMode(modeRef.current)) return;
+      if (!permissionDeniedRef.current && !recognitionRef.current && restartTimerRef.current === null) {
+        const target: 'armed' | 'listening' =
+          modeRef.current === 'listening' ? 'listening' : 'armed';
+        startRecognitionLoopRef.current(target);
+      }
+    }, WATCHDOG_INTERVAL_MS);
+
+    return () => {
+      isUnmountedRef.current = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleWakeEvent);
+      window.removeEventListener('pageshow', handleWakeEvent);
+      window.removeEventListener('online', handleWakeEvent);
+      window.removeEventListener('pointerdown', handleGesture);
+      window.removeEventListener('touchstart', handleGesture);
+      window.removeEventListener('keydown', handleGesture);
+      if (micPermStatus) micPermStatus.onchange = null;
+      window.clearInterval(watchdogId);
+      clearTimers();
+      clearRestartTimer();
+      stopRecognitionInstance();
+      stopSpeaking();
+    };
+  }, [supported, clearRestartTimer, clearTimers, stopRecognitionInstance]);
 
   // Listen live for custom wake-word or recognition-language updates from Profile settings
   useEffect(() => {
@@ -420,94 +476,17 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
       const prevLang = wakeConfigRef.current.lang;
       wakeConfigRef.current = next;
       setWakeConfig(next);
-      // Restart recognizer immediately if language changed while armed
-      if (prevLang !== next.lang && modeRef.current === 'armed' && wakeEnabledRef.current && !permissionDeniedRef.current) {
-        startRecognitionLoop('armed');
+      if (prevLang !== next.lang && modeRef.current === 'armed' && !permissionDeniedRef.current) {
+        startRecognitionLoopRef.current('armed');
       }
     };
     window.addEventListener(WAKE_CONFIG_EVENT, handleConfigChange);
     return () => window.removeEventListener(WAKE_CONFIG_EVENT, handleConfigChange);
-  }, [startRecognitionLoop]);
-
-  // Ensure clean teardown when unmounted
-  useEffect(() => {
-    return () => {
-      isUnmountedRef.current = true;
-      clearTimers();
-      clearRestartTimer();
-      stopRecognitionInstance();
-      stopSpeaking();
-    };
-  }, [clearRestartTimer, clearTimers, stopRecognitionInstance]);
-
-  const toggleWakeWord = useCallback(() => {
-    if (!supported) {
-      setVoiceError('Voice recognition is not supported in this browser. Try Chrome or Edge.');
-      return;
-    }
-    setVoiceError(null);
-    permissionDeniedRef.current = false;
-    setWakeWordEnabled((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(STORAGE_WAKE_KEY, next ? '1' : '0');
-      } catch {
-        // Ignore
-      }
-      if (next) {
-        if (!playbackSuspendedRef.current) {
-          setSyncedMode('armed');
-          startRecognitionLoop('armed');
-        }
-      } else {
-        playbackSuspendedRef.current = false;
-        clearTimers();
-        clearRestartTimer();
-        stopRecognitionInstance();
-        setLiveTranscript('');
-        setSyncedMode('off');
-      }
-      return next;
-    });
-  }, [supported, clearRestartTimer, clearTimers, setSyncedMode, startRecognitionLoop, stopRecognitionInstance]);
-
-  const startManualListening = useCallback(() => {
-    if (!supported) {
-      setVoiceError('Voice recognition is not supported in this browser. Try Chrome or Edge.');
-      return;
-    }
-    setVoiceError(null);
-    permissionDeniedRef.current = false;
-    stopSpeaking();
-    playVoiceChime('wake');
-    onWakeRef.current();
-
-    clearTimers();
-    clearRestartTimer();
-    commandTextRef.current = '';
-    baseCommandRef.current = '';
-    wakeResultStartRef.current = null;
-    manualOnlyRef.current = true;
-    activeSilenceMsRef.current = SILENCE_SUBMIT_MS;
-    activeEmptyTimeoutMsRef.current = EMPTY_LISTENING_TIMEOUT_MS;
-    onEmptyTimeoutRef.current = null;
-    setLiveTranscript('');
-    setSyncedMode('listening');
-    startRecognitionLoop('listening');
-    scheduleSilenceSubmit(false);
-  }, [
-    supported,
-    clearRestartTimer,
-    clearTimers,
-    scheduleSilenceSubmit,
-    setSyncedMode,
-    startRecognitionLoop,
-  ]);
+  }, []);
 
   const startFollowUpListening = useCallback(
     (options?: { emptyTimeoutMs?: number; silenceMs?: number; onTimeout?: () => void }) => {
       if (!supported || permissionDeniedRef.current) {
-        // Fallback so callers still get their timeout behavior even without mic support
         if (options?.onTimeout) {
           clearTimers();
           const emptyMs = options.emptyTimeoutMs ?? 5000;
@@ -531,9 +510,7 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
       clearTimers();
       clearRestartTimer();
       commandTextRef.current = '';
-      baseCommandRef.current = '';
       wakeResultStartRef.current = null;
-      manualOnlyRef.current = true;
       activeSilenceMsRef.current = options?.silenceMs ?? 1600;
       activeEmptyTimeoutMsRef.current = options?.emptyTimeoutMs ?? 5000;
       onEmptyTimeoutRef.current = options?.onTimeout ?? null;
@@ -545,63 +522,32 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
     [supported, clearRestartTimer, clearTimers, scheduleSilenceSubmit, setSyncedMode, startRecognitionLoop]
   );
 
-  const cancelListening = useCallback(() => {
-    playVoiceChime('cancel');
+  const resetToArmed = useCallback(() => {
     stopSpeaking();
-    returnToStandby();
-    if (wakeEnabledRef.current && !permissionDeniedRef.current) {
-      startRecognitionLoop('armed');
-    }
-  }, [returnToStandby, startRecognitionLoop]);
+    returnToArmed();
+  }, [returnToArmed]);
 
-  const notifyProcessingDone = useCallback(
-    (options?: { keepMicOff?: boolean }) => {
-      if (options?.keepMicOff) {
-        playbackSuspendedRef.current = true;
-      }
-      if (modeRef.current === 'thinking' || modeRef.current === 'searching' || modeRef.current === 'speaking') {
-        const stayOff = Boolean(options?.keepMicOff) || playbackSuspendedRef.current;
-        returnToStandby({ keepMicOff: stayOff });
-        if (!stayOff && wakeEnabledRef.current && !permissionDeniedRef.current) {
-          startRecognitionLoop('armed');
-        }
-      }
-    },
-    [returnToStandby, startRecognitionLoop]
-  );
+  const notifyProcessingDone = useCallback(() => {
+    if (isBusyMode(modeRef.current) || modeRef.current === 'listening') {
+      returnToArmed();
+    }
+  }, [returnToArmed]);
 
   const setSpeakingState = useCallback(
-    (speaking: boolean, options?: { keepMicOff?: boolean }) => {
+    (speaking: boolean) => {
       if (speaking) {
+        clearRestartTimer();
         stopRecognitionInstance();
         setSyncedMode('speaking');
       } else {
-        notifyProcessingDone(options);
+        notifyProcessingDone();
       }
     },
-    [notifyProcessingDone, setSyncedMode, stopRecognitionInstance]
+    [clearRestartTimer, notifyProcessingDone, setSyncedMode, stopRecognitionInstance]
   );
 
-  const suspendForPlayback = useCallback(() => {
-    playbackSuspendedRef.current = true;
-    if (modeRef.current === 'armed') {
-      clearRestartTimer();
-      stopRecognitionInstance();
-      setSyncedMode('off');
-    }
-  }, [clearRestartTimer, setSyncedMode, stopRecognitionInstance]);
-
-  const resumeFromPlayback = useCallback(() => {
-    playbackSuspendedRef.current = false;
-    if (modeRef.current === 'off' && wakeEnabledRef.current && !permissionDeniedRef.current) {
-      setSyncedMode('armed');
-      startRecognitionLoop('armed');
-    }
-  }, [setSyncedMode, startRecognitionLoop]);
-
   const ensureArmedForPlayback = useCallback(async (): Promise<void> => {
-    playbackSuspendedRef.current = false;
-    if (!supported || !wakeEnabledRef.current || permissionDeniedRef.current || isUnmountedRef.current) {
+    if (!supported || permissionDeniedRef.current || isUnmountedRef.current) {
       return;
     }
     if (modeRef.current === 'armed' && recognitionRef.current) {
@@ -613,7 +559,6 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
         if (settled) return;
         settled = true;
         window.clearTimeout(safetyTimer);
-        // Brief settle so mobile OS finishes locking in the mic audio session before video/audio starts
         window.setTimeout(resolve, 120);
       };
       const safetyTimer = window.setTimeout(done, 750);
@@ -625,7 +570,6 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
 
   return {
     supported,
-    wakeWordEnabled,
     wakeWords: wakeConfig.words,
     wakeLang: wakeConfig.lang,
     mode,
@@ -633,23 +577,20 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
     silenceProgress,
     voiceError,
     clearVoiceError: () => setVoiceError(null),
-    toggleWakeWord,
-    startManualListening,
     startFollowUpListening,
-    submitNow: () => submitCommand(),
-    cancelListening,
+    resetToArmed,
     setThinking: () => {
+      clearRestartTimer();
       stopRecognitionInstance();
       setSyncedMode('thinking');
     },
     setSearching: () => {
+      clearRestartTimer();
       stopRecognitionInstance();
       setSyncedMode('searching');
     },
     setSpeakingState,
     notifyProcessingDone,
     ensureArmedForPlayback,
-    suspendForPlayback,
-    resumeFromPlayback,
   };
 }

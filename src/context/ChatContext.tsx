@@ -125,11 +125,16 @@ export function toSharedTrackPayload(
   if (typeof track.isLive === 'boolean') {
     payload.isLive = track.isLive;
   }
-  if (addedBy?.uid?.trim()) {
-    payload.addedBy = addedBy.uid.trim().slice(0, 128);
+  if (addedBy?.uid?.trim() && /^[a-zA-Z0-9_-]{1,128}$/.test(addedBy.uid.trim())) {
+    payload.addedBy = addedBy.uid.trim();
   }
-  if (addedBy?.username?.trim()) {
-    payload.addedByUsername = addedBy.username.trim().toLowerCase().slice(0, 30);
+  const safeAddedHandle = (addedBy?.username ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '')
+    .slice(0, 30);
+  if (safeAddedHandle.length >= 3) {
+    payload.addedByUsername = safeAddedHandle;
   }
   return payload;
 }

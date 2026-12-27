@@ -3,14 +3,11 @@ import {
   BookmarkPlus,
   CheckCircle2,
   Compass,
-  Ear,
-  EarOff,
   Footprints,
   Info,
   LogIn,
   Maximize2,
   Mic,
-  MicOff,
   Minimize2,
   Search,
   Send,
@@ -233,10 +230,8 @@ export function FloatingAIChat({
   onToggleRef.current = onToggle;
   isOpenRef.current = isOpen;
 
-  const notifyVoiceDoneRef = useRef<(options?: { keepMicOff?: boolean }) => void>(() => undefined);
-  const setSpeakingStateRef = useRef<
-    (s: boolean, options?: { keepMicOff?: boolean }) => void
-  >(() => undefined);
+  const notifyVoiceDoneRef = useRef<() => void>(() => undefined);
+  const setSpeakingStateRef = useRef<(s: boolean) => void>(() => undefined);
   const setThinkingRef = useRef<() => void>(() => undefined);
   const setSearchingRef = useRef<() => void>(() => undefined);
   const ensureArmedForPlaybackRef = useRef<() => Promise<void>>(() => Promise.resolve());
@@ -798,8 +793,6 @@ export function FloatingAIChat({
         liveTranscript={voice.liveTranscript}
         silenceProgress={voice.silenceProgress}
         onTap={onToggle}
-        onCancelVoice={voice.cancelListening}
-        onSendVoiceNow={voice.submitNow}
       />
 
       {isOpen && (
@@ -845,37 +838,14 @@ export function FloatingAIChat({
                     ? 'Searching…'
                     : voice.mode === 'thinking'
                     ? 'Thinking…'
-                    : voice.mode === 'armed'
-                    ? `Say ${voice.wakeWords.slice(0, 2).map((w) => `"${w}"`).join(' / ')} anytime`
-                    : topTaste.length > 0
-                    ? `Controls Justice · ${topTaste.map((t) => t.label).join(', ')}`
-                    : 'Voice & text control for Justice'}
+                    : voice.mode === 'speaking'
+                    ? 'Speaking…'
+                    : `Always listening · say ${voice.wakeWords.slice(0, 2).map((w) => `"${w}"`).join(' / ')}`}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={voice.toggleWakeWord}
-                aria-label={
-                  voice.wakeWordEnabled
-                    ? 'Turn off wake-word listening'
-                    : 'Turn on wake-word listening'
-                }
-                title={
-                  voice.wakeWordEnabled
-                    ? `Wake words on: ${voice.wakeWords.join(', ')}`
-                    : `Enable wake words (${voice.wakeWords.slice(0, 2).join(', ')})`
-                }
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                  voice.wakeWordEnabled
-                    ? 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'
-                    : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
-                }`}
-              >
-                {voice.wakeWordEnabled ? <Ear className="h-4 w-4" /> : <EarOff className="h-4 w-4" />}
-              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -968,26 +938,6 @@ export function FloatingAIChat({
             </div>
           ) : (
             <>
-              {/* Wake-word banner inside drawer */}
-              <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#19191F] px-4 py-2 text-[11px]">
-                <span className={`truncate ${voice.wakeWordEnabled ? 'text-emerald-300' : 'text-[#A1A1AA]'}`}>
-                  {voice.wakeWordEnabled
-                    ? `Listening for ${voice.wakeWords.slice(0, 3).map((w) => `"${w}"`).join(', ')}${voice.wakeWords.length > 3 ? ` +${voice.wakeWords.length - 3}` : ''}`
-                    : `Enable wake words (${voice.wakeWords.slice(0, 2).map((w) => `"${w}"`).join(', ')})`}
-                </span>
-                <button
-                  type="button"
-                  onClick={voice.toggleWakeWord}
-                  className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    voice.wakeWordEnabled
-                      ? 'bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
-                      : 'border border-[#E34855]/40 bg-[#761B2B]/30 text-[#F4F1F2] hover:bg-[#761B2B]/45'
-                  }`}
-                >
-                  {voice.wakeWordEnabled ? 'On' : 'Enable'}
-                </button>
-              </div>
-
               {/* Messages */}
               <div className="flex-1 space-y-3.5 overflow-y-auto p-4">
                 {voice.voiceError && (
@@ -1013,7 +963,7 @@ export function FloatingAIChat({
                 {messages.length === 0 && !error && (
                   <div className="space-y-3">
                     <p className="text-xs leading-relaxed text-[#A1A1AA]">
-                      Say <strong className="text-[#F4F1F2]">&ldquo;{voice.wakeWords[0] ?? 'hey justice'}&rdquo;</strong>, tap the mic, or type a command below. Customize up to 5 English/Hinglish wake words inside Profile!
+                      Say <strong className="text-[#F4F1F2]">&ldquo;{voice.wakeWords[0] ?? 'hey justice'}&rdquo;</strong> anytime or type a command below. Listening runs automatically and pauses only while Justice is thinking or speaking.
                     </p>
                     <div className="grid gap-2">
                       {COMMAND_EXAMPLES.map((prompt) => (
@@ -1123,7 +1073,7 @@ export function FloatingAIChat({
                       <button
                         type="button"
                         onClick={() => {
-                          voice.cancelListening();
+                          voice.resetToArmed();
                           resolveMergeDelete(true);
                         }}
                         className="rounded-xl border border-[#E34855]/50 bg-[#761B2B]/40 px-3 py-1.5 font-medium text-[#F4F1F2] transition-colors hover:bg-[#E34855]/30"
@@ -1133,7 +1083,7 @@ export function FloatingAIChat({
                       <button
                         type="button"
                         onClick={() => {
-                          voice.cancelListening();
+                          voice.resetToArmed();
                           resolveMergeDelete(false);
                         }}
                         className="rounded-xl border border-white/[0.08] bg-[#19191F] px-3 py-1.5 font-medium text-[#F4F1F2] transition-colors hover:border-white/25 hover:bg-[#121217]"
@@ -1155,7 +1105,7 @@ export function FloatingAIChat({
                           key={pl.id}
                           type="button"
                           onClick={() => {
-                            voice.cancelListening();
+                            voice.resetToArmed();
                             resolvePlaylistChoice(pl, 'user').catch(() => undefined);
                           }}
                           className="rounded-xl border border-white/[0.08] bg-[#19191F] px-3 py-1.5 font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855] hover:bg-[#761B2B]/35"
@@ -1166,7 +1116,7 @@ export function FloatingAIChat({
                       <button
                         type="button"
                         onClick={() => {
-                          voice.cancelListening();
+                          voice.resetToArmed();
                           const randomPick =
                             pendingPlaylistChoice.candidates[
                               Math.floor(Math.random() * pendingPlaylistChoice.candidates.length)
@@ -1193,35 +1143,14 @@ export function FloatingAIChat({
                 <div ref={endRef} />
               </div>
 
-              {/* Active Voice Listening Strip inside Drawer */}
+              {/* Passive Voice Listening Indicator inside Drawer */}
               {voice.mode === 'listening' && (
                 <div className="border-t border-[#E34855]/35 bg-[#761B2B]/20 px-3.5 py-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Mic className="h-4 w-4 shrink-0 animate-pulse text-[#E34855]" />
-                      <p className="truncate text-xs font-medium text-[#F4F1F2]">
-                        {voice.liveTranscript.trim() || 'Listening… speak now'}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {voice.liveTranscript.trim() && (
-                        <button
-                          type="button"
-                          onClick={voice.submitNow}
-                          className="rounded-lg bg-[#E34855] px-2.5 py-1 text-[11px] font-semibold text-[#09090C] hover:bg-[#E34855]/90"
-                        >
-                          Send
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={voice.cancelListening}
-                        aria-label="Stop listening"
-                        className="rounded-lg border border-white/[0.08] bg-[#19191F] p-1 text-[#A1A1AA] hover:text-[#F4F1F2]"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Mic className="h-4 w-4 shrink-0 animate-pulse text-[#E34855]" aria-hidden="true" />
+                    <p className="truncate text-xs font-medium text-[#F4F1F2]">
+                      {voice.liveTranscript.trim() || 'Listening… speak now'}
+                    </p>
                   </div>
                   {voice.liveTranscript.trim() && (
                     <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[0.1]">
@@ -1234,7 +1163,7 @@ export function FloatingAIChat({
                 </div>
               )}
 
-              {/* Composer: Both Voice Mic AND Text Writing */}
+              {/* Composer: Text Input (voice listening runs automatically) */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1242,31 +1171,11 @@ export function FloatingAIChat({
                 }}
                 className="flex items-center gap-2 border-t border-white/[0.08] bg-[#09090C] p-3"
               >
-                <button
-                  type="button"
-                  onClick={() =>
-                    voice.mode === 'listening' ? voice.cancelListening() : voice.startManualListening()
-                  }
-                  disabled={loading || runningActions}
-                  aria-label={voice.mode === 'listening' ? 'Stop voice input' : 'Speak command'}
-                  title="Tap to speak (auto-sends after 3s silence)"
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-40 ${
-                    voice.mode === 'listening'
-                      ? 'border-[#E34855] bg-[#E34855] text-[#09090C]'
-                      : 'border-white/[0.08] bg-[#121217] text-[#F4F1F2] hover:border-[#E34855]/50 hover:bg-[#19191F]'
-                  }`}
-                >
-                  {voice.mode === 'listening' ? (
-                    <MicOff className="h-4.5 w-4.5" aria-hidden="true" />
-                  ) : (
-                    <Mic className="h-4.5 w-4.5" aria-hidden="true" />
-                  )}
-                </button>
                 <input
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder="Type or tap the mic to control Justice…"
+                  placeholder="Type a command or just call Justice…"
                   className="h-11 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#121217] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
                 />
                 <button

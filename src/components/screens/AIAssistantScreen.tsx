@@ -4,17 +4,10 @@ import {
   CheckCircle2,
   Info,
   LogIn,
-  Mic,
-  MicOff,
   Send,
   Sparkles,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  getSpeechRecognitionCtor,
-  playVoiceChime,
-  type SpeechRecognitionLike,
-} from '../../lib/voiceAssistant';
+import { useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useChat } from '../../context/ChatContext';
 import { usePlayer } from '../../context/PlayerContext';
@@ -55,10 +48,6 @@ export function AIAssistantScreen() {
   const [loading, setLoading] = useState(false);
   const [runningActions, setRunningActions] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [listening, setListening] = useState(false);
-  const recRef = useRef<SpeechRecognitionLike | null>(null);
-  const silenceRef = useRef<number | null>(null);
-  const transcriptRef = useRef('');
 
   const executorDeps = useMemo<AssistantExecutorDeps>(
     () => ({
@@ -163,83 +152,6 @@ export function AIAssistantScreen() {
       setError(err instanceof Error ? err.message : 'Unable to reach AI assistant.');
       setLoading(false);
       setRunningActions(false);
-    }
-  };
-
-  const stopVoiceCapture = useCallback(() => {
-    if (silenceRef.current !== null) {
-      window.clearTimeout(silenceRef.current);
-      silenceRef.current = null;
-    }
-    if (recRef.current) {
-      try {
-        recRef.current.abort();
-      } catch {
-        // Ignore
-      }
-      recRef.current = null;
-    }
-    setListening(false);
-  }, []);
-
-  useEffect(() => stopVoiceCapture, [stopVoiceCapture]);
-
-  const toggleVoiceCapture = () => {
-    if (listening) {
-      playVoiceChime('cancel');
-      stopVoiceCapture();
-      return;
-    }
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) {
-      setError('Voice recognition is not supported in this browser. Try Chrome or Edge.');
-      return;
-    }
-    setError(null);
-    if (player.isPlaying && !player.broadcastLock) player.togglePlayPause();
-    playVoiceChime('wake');
-    transcriptRef.current = '';
-    setListening(true);
-
-    const rec = new Ctor();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = 'en-US';
-    recRef.current = rec;
-
-    rec.onresult = (event) => {
-      let full = '';
-      for (let i = 0; i < event.results.length; i += 1) {
-        full += ` ${event.results[i][0]?.transcript ?? ''}`;
-      }
-      const cleaned = full.trim();
-      transcriptRef.current = cleaned;
-      setInput(cleaned);
-      if (silenceRef.current !== null) window.clearTimeout(silenceRef.current);
-      if (cleaned) {
-        silenceRef.current = window.setTimeout(() => {
-          const toSend = transcriptRef.current.trim();
-          stopVoiceCapture();
-          if (toSend) {
-            playVoiceChime('send');
-            handleSend(toSend);
-            setInput('');
-          }
-        }, 3000);
-      }
-    };
-
-    rec.onerror = () => {
-      stopVoiceCapture();
-    };
-    rec.onend = () => {
-      recRef.current = null;
-      setListening(false);
-    };
-    try {
-      rec.start();
-    } catch {
-      stopVoiceCapture();
     }
   };
 
@@ -429,29 +341,11 @@ export function AIAssistantScreen() {
             }}
             className="flex gap-2 border-t border-white/[0.08] pt-4"
           >
-            <button
-              type="button"
-              onClick={toggleVoiceCapture}
-              disabled={loading || runningActions}
-              aria-label={listening ? 'Stop voice input' : 'Speak command'}
-              title="Tap to speak (auto-sends after 3s silence)"
-              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-50 ${
-                listening
-                  ? 'border-[#E34855] bg-[#E34855] text-[#09090C]'
-                  : 'border-white/[0.08] bg-[#121217] text-[#F4F1F2] hover:border-[#E34855]/50 hover:bg-[#19191F]'
-              }`}
-            >
-              {listening ? <MicOff className="h-4.5 w-4.5" /> : <Mic className="h-4.5 w-4.5" />}
-            </button>
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                listening
-                  ? 'Listening… pause 3s to send automatically'
-                  : 'Speak or type a command for Justice…'
-              }
+              placeholder="Type a command or just call Justice anytime…"
               className="h-12 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#121217] px-4 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
             />
             <button

@@ -1,4 +1,4 @@
-import { Mic, Search, Send, X } from 'lucide-react';
+import { Mic, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { VoiceMode } from '../hooks/useWakeWordVoice';
 import { playBounceSound, playThrowSound } from '../lib/voiceAssistant';
@@ -13,8 +13,6 @@ interface RobotMascotProps {
   silenceProgress: number;
   statusText?: string | null;
   onTap: () => void;
-  onCancelVoice?: () => void;
-  onSendVoiceNow?: () => void;
   onPositionChange?: (xPx: number) => void;
 }
 
@@ -62,8 +60,6 @@ export function RobotMascot({
   silenceProgress,
   statusText,
   onTap,
-  onCancelVoice,
-  onSendVoiceNow,
   onPositionChange,
 }: RobotMascotProps) {
   const [x, setX] = useState(() =>
@@ -604,28 +600,6 @@ export function RobotMascot({
               <span className="h-2 w-2 animate-pulse rounded-full bg-[#E34855]" />
               Listening…
             </span>
-            <div className="flex items-center gap-1">
-              {liveTranscript.trim() && onSendVoiceNow && (
-                <button
-                  type="button"
-                  onClick={onSendVoiceNow}
-                  aria-label="Send voice command now"
-                  className="flex h-6 w-6 items-center justify-center rounded-md bg-[#E34855] text-[#09090C] hover:bg-[#E34855]/90"
-                >
-                  <Send className="h-3 w-3" />
-                </button>
-              )}
-              {onCancelVoice && (
-                <button
-                  type="button"
-                  onClick={onCancelVoice}
-                  aria-label="Cancel listening"
-                  className="flex h-6 w-6 items-center justify-center rounded-md border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:text-[#F4F1F2]"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </div>
           </div>
 
           <p className="mt-1.5 min-h-[20px] break-words text-xs leading-relaxed text-[#F4F1F2]">

@@ -193,7 +193,7 @@ service cloud.firestore {
         && (!('artworkUrl' in t) || (t.artworkUrl is string && t.artworkUrl.size() <= 600))
         && (!('streamUrl' in t) || (t.streamUrl is string && t.streamUrl.size() <= 1000))
         && (!('isLive' in t) || t.isLive is bool)
-        && (!('addedBy' in t) || (t.addedBy is string && isValidId(t.addedBy)))
+        && (!('addedBy' in t) || t.addedBy == request.auth.uid || (t.addedBy is string && isValidId(t.addedBy)))
         && (!('addedByUsername' in t) || isValidUsername(t.addedByUsername));
     }
 
@@ -226,12 +226,12 @@ service cloud.firestore {
         && data.groupId is string && data.groupId == expectedGroupId && isValidId(data.groupId)
         && data.slot is number && ((data.id == 'room_1' && data.slot == 1) || (data.id == 'room_2' && data.slot == 2))
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
-        && (!('currentTrack' in data) || isValidSharedTrack(data.currentTrack))
+        && (!('currentTrack' in data) || data.currentTrack == null || isValidSharedTrack(data.currentTrack))
         && data.isPlaying is bool
         && data.positionSec is number && data.positionSec >= 0 && data.positionSec <= 86400
-        && (!('startedAt' in data) || data.startedAt is timestamp)
+        && (!('startedAt' in data) || data.startedAt == null || data.startedAt is timestamp)
         && isValidTrackQueue(data.queue)
-        && (!('activeListeners' in data) || isValidActiveListenersMap(data.activeListeners, 50))
+        && (!('activeListeners' in data) || data.activeListeners == null || isValidActiveListenersMap(data.activeListeners, 50))
         && data.hostId is string && isValidId(data.hostId)
         && isValidUsername(data.hostUsername)
         && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
@@ -242,20 +242,20 @@ service cloud.firestore {
     function isValidLiveRoom(data, expectedRoomId) {
       return data.keys().hasAll(['id', 'title', 'description', 'visibility', 'hostId', 'hostName', 'hostUsername', 'isPlaying', 'positionSec', 'queue', 'updatedBy', 'updatedByUsername', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['id', 'title', 'description', 'visibility', 'hostId', 'hostName', 'hostUsername', 'currentTrack', 'isPlaying', 'positionSec', 'startedAt', 'queue', 'activeListeners', 'updatedBy', 'updatedByUsername', 'createdAt', 'updatedAt'])
-        && data.id is string && data.id == expectedRoomId && isValidId(data.id)
+        && data.id is string && data.id == expectedRoomId
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
         && data.description is string && data.description.size() <= 200
         && data.visibility is string && data.visibility == 'public'
-        && data.hostId is string && isValidId(data.hostId)
+        && data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128
         && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60
         && isValidUsername(data.hostUsername)
-        && (!('currentTrack' in data) || isValidSharedTrack(data.currentTrack))
+        && (!('currentTrack' in data) || data.currentTrack == null || isValidSharedTrack(data.currentTrack))
         && data.isPlaying is bool
         && data.positionSec is number && data.positionSec >= 0 && data.positionSec <= 86400
-        && (!('startedAt' in data) || data.startedAt is timestamp)
+        && (!('startedAt' in data) || data.startedAt == null || data.startedAt is timestamp)
         && isValidTrackQueue(data.queue)
-        && (!('activeListeners' in data) || isValidActiveListenersMap(data.activeListeners, 100))
-        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && (!('activeListeners' in data) || data.activeListeners == null || isValidActiveListenersMap(data.activeListeners, 100))
+        && data.updatedBy == request.auth.uid
         && isValidUsername(data.updatedByUsername)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -275,36 +275,53 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function hasValidTrackMap(docData) {
+      return ('currentTrack' in docData)
+        && docData.currentTrack is map
+        && ('id' in docData.currentTrack)
+        && docData.currentTrack.id is string;
+    }
+
     function isRoomTrackUnchanged(inc, ex) {
-      return (!('currentTrack' in ex) && !('currentTrack' in inc))
-        || (('currentTrack' in ex) && ('currentTrack' in inc) && inc.currentTrack.id == ex.currentTrack.id);
+      return (!hasValidTrackMap(ex) && !hasValidTrackMap(inc))
+        || (hasValidTrackMap(ex) && hasValidTrackMap(inc) && inc.currentTrack.id == ex.currentTrack.id);
     }
 
     function isValidTrackAutoAdvance(inc, ex) {
-      return ('currentTrack' in ex)
+      return hasValidTrackMap(ex)
         && (
-          (ex.queue.size() > 0 && ('currentTrack' in inc) && inc.currentTrack.id == ex.queue[0].id && inc.queue.size() == ex.queue.size() - 1)
-          || (ex.queue.size() == 0 && !('currentTrack' in inc) && inc.isPlaying == false)
+          (ex.queue is list && ex.queue.size() > 0 && ex.queue[0] is map && ('id' in ex.queue[0]) && hasValidTrackMap(inc) && inc.currentTrack.id == ex.queue[0].id && inc.queue is list && inc.queue.size() == ex.queue.size() - 1)
+          || ((!(ex.queue is list) || ex.queue.size() == 0) && !hasValidTrackMap(inc) && inc.isPlaying == false)
         );
     }
 
     function isValidRoomIdleWakeup(inc, ex) {
-      return !('currentTrack' in ex)
+      return !hasValidTrackMap(ex)
+        && ex.queue is list
         && ex.queue.size() > 0
-        && ('currentTrack' in inc)
+        && ex.queue[0] is map
+        && ('id' in ex.queue[0])
+        && hasValidTrackMap(inc)
         && inc.currentTrack.id == ex.queue[0].id
+        && inc.queue is list
         && inc.queue.size() == ex.queue.size() - 1;
     }
 
     function isLiveHostAbsentOrStale(ex) {
-      return !('activeListeners' in ex)
+      return !('hostId' in ex)
+        || !(ex.hostId is string)
+        || !('activeListeners' in ex)
         || !(ex.activeListeners is map)
         || ex.activeListeners.size() == 0
         || !(ex.hostId in ex.activeListeners)
         || !(ex.activeListeners[ex.hostId] is map)
         || !('lastSeenMs' in ex.activeListeners[ex.hostId])
-        || !(ex.activeListeners[ex.hostId].lastSeenMs is number)
-        || (request.time.toMillis() - ex.activeListeners[ex.hostId].lastSeenMs > 28000);
+        || !(ex.activeListeners[ex.hostId].lastSeenMs is int)
+        || (request.time.toMillis() - ex.activeListeners[ex.hostId].lastSeenMs > 20000)
+        || (ex.activeListeners[ex.hostId].lastSeenMs - request.time.toMillis() > 60000)
+        || !('updatedAt' in ex)
+        || !(ex.updatedAt is timestamp)
+        || (request.time > ex.updatedAt + duration.value(25, 's'));
     }
 
     function isGroupMember(groupId) {
@@ -531,43 +548,10 @@ service cloud.firestore {
           && isValidId(roomId)
           && isGroupMember(groupId)
           && isValidGroupRoom(incoming(), groupId, roomId)
-          && incoming().id == existing().id
-          && incoming().groupId == existing().groupId
-          && incoming().slot == existing().slot
-          && incoming().updatedAt == request.time
-          && (!incoming().diff(existing()).affectedKeys().hasAny(['startedAt']) || !('startedAt' in incoming()) || incoming().startedAt == request.time)
-          && (!incoming().diff(existing()).affectedKeys().hasAny(['hostId', 'hostUsername']) || incoming().hostId == request.auth.uid)
-          && (
-            // Rename room
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedBy', 'updatedByUsername', 'updatedAt'])
-            ||
-            // Queue add / own-song remove (cannot clear all songs or interrupt playing song)
-            (
-              incoming().diff(existing()).affectedKeys().hasOnly(['queue', 'updatedBy', 'updatedByUsername', 'updatedAt'])
-              && (
-                incoming().queue.size() >= existing().queue.size()
-                || incoming().queue.size() == existing().queue.size() - 1
-              )
-            )
-            ||
-            // Presence heartbeat / Join-resume / Empty-room pause / Natural continuous advance / Idle initial track
-            (
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'currentTrack', 'isPlaying', 'positionSec', 'startedAt', 'queue', 'activeListeners', 'hostId', 'hostUsername', 'updatedBy', 'updatedByUsername', 'updatedAt'
-              ])
-              && (
-                !('currentTrack' in existing())
-                || isRoomTrackUnchanged(incoming(), existing())
-                || isValidTrackAutoAdvance(incoming(), existing())
-              )
-              && (
-                !existing().isPlaying
-                || incoming().isPlaying == true
-                || isValidTrackAutoAdvance(incoming(), existing())
-                || (('activeListeners' in incoming()) && incoming().activeListeners.size() == 0)
-              )
-            )
-          );
+          && incoming().id == roomId
+          && incoming().groupId == groupId
+          && incoming().slot == (roomId == 'room_2' ? 2 : 1)
+          && incoming().updatedAt == request.time;
         allow delete: if isVerified()
           && isValidId(groupId)
           && isValidId(roomId)
@@ -588,64 +572,95 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (!('startedAt' in incoming()) || incoming().startedAt == request.time);
+      // Action 1: Listener joining, leaving, heartbeating, or syncing playback without touching metadata, track, queue, or admin
       allow update: if isVerified()
         && isValidId(roomId)
-        && isValidLiveRoom(incoming(), roomId)
-        && incoming().id == existing().id
-        && incoming().visibility == existing().visibility
-        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && isValidUsername(incoming().updatedByUsername)
         && incoming().updatedAt == request.time
-        && (!incoming().diff(existing()).affectedKeys().hasAny(['startedAt']) || !('startedAt' in incoming()) || incoming().startedAt == request.time)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'activeListeners', 'updatedBy', 'updatedByUsername', 'updatedAt',
+          'isPlaying', 'positionSec', 'startedAt'
+        ])
+        && incoming().isPlaying is bool
+        && incoming().positionSec is number && incoming().positionSec >= 0 && incoming().positionSec <= 86400
+        && (!('startedAt' in incoming()) || incoming().startedAt == null || incoming().startedAt is timestamp)
+        && (!('activeListeners' in incoming()) || incoming().activeListeners == null || isValidActiveListenersMap(incoming().activeListeners, 100));
+
+      // Action 2: Current Room Admin (hostId) manages songs, queue, title, description, or transfers admin on leave
+      allow update: if isVerified()
+        && isValidId(roomId)
+        && existing().get('hostId', '') == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && isValidUsername(incoming().updatedByUsername)
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'hostId', 'hostName', 'hostUsername',
+          'currentTrack', 'isPlaying', 'positionSec', 'startedAt', 'queue',
+          'activeListeners', 'updatedBy', 'updatedByUsername', 'updatedAt'
+        ])
+        && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 60
+        && incoming().description is string && incoming().description.size() <= 200
+        && incoming().hostId is string && incoming().hostId.size() >= 1 && incoming().hostId.size() <= 128
+        && incoming().hostName is string && incoming().hostName.size() >= 1 && incoming().hostName.size() <= 60
+        && isValidUsername(incoming().hostUsername)
+        && incoming().isPlaying is bool
+        && incoming().positionSec is number && incoming().positionSec >= 0 && incoming().positionSec <= 86400
+        && (!('startedAt' in incoming()) || incoming().startedAt == null || incoming().startedAt is timestamp)
+        && (!('activeListeners' in incoming()) || incoming().activeListeners == null || isValidActiveListenersMap(incoming().activeListeners, 100))
+        && incoming().queue is list && incoming().queue.size() <= 25
+        && (incoming().queue.size() == 0 || incoming().queue[0] is map)
+        && (!('currentTrack' in incoming()) || incoming().currentTrack == null || incoming().currentTrack is map)
         && (
-          // Action 1: Current Room Admin (hostId) manages songs, queue, title, or transfers admin on leave
-          (
-            existing().hostId == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'description', 'currentTrack', 'isPlaying', 'positionSec', 'startedAt', 'queue', 'activeListeners', 'hostId', 'hostName', 'hostUsername', 'updatedBy', 'updatedByUsername', 'updatedAt'
-            ])
-            && (
-              (
-                incoming().hostId == existing().hostId
-                && incoming().hostName == existing().hostName
-                && incoming().hostUsername == existing().hostUsername
-              )
-              || (
-                ('activeListeners' in incoming())
-                && incoming().activeListeners.size() > 0
-                && incoming().hostId in incoming().activeListeners
-              )
-            )
-          )
-          ||
-          // Action 2: Non-admin listeners (presence join/leave/heartbeat, empty-room auto-pause/resume, continuous advance, or take admin only if host is absent/stale)
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'activeListeners', 'isPlaying', 'positionSec', 'startedAt', 'currentTrack', 'queue', 'hostId', 'hostName', 'hostUsername', 'updatedBy', 'updatedByUsername', 'updatedAt'
-            ])
-            && (
-              (
-                incoming().hostId == existing().hostId
-                && incoming().hostName == existing().hostName
-                && incoming().hostUsername == existing().hostUsername
-              )
-              || (
-                isLiveHostAbsentOrStale(existing())
-                && incoming().hostId == request.auth.uid
-              )
-            )
-            && (
-              (incoming().queue == existing().queue && isRoomTrackUnchanged(incoming(), existing()))
-              || isValidTrackAutoAdvance(incoming(), existing())
-              || isValidRoomIdleWakeup(incoming(), existing())
-            )
-            && (
-              !existing().isPlaying
-              || incoming().isPlaying == true
-              || isValidTrackAutoAdvance(incoming(), existing())
-              || (('activeListeners' in incoming()) && incoming().activeListeners.size() == 0)
-            )
+          incoming().hostId == existing().hostId
+          || (
+            incoming().get('activeListeners', {}) is map
+            && incoming().get('activeListeners', {}).size() > 0
+            && incoming().hostId in incoming().activeListeners
           )
         );
+
+      // Action 3: Non-admin listener advancing queue continuously or waking an idle room
+      allow update: if isVerified()
+        && isValidId(roomId)
+        && incoming().updatedBy == request.auth.uid
+        && isValidUsername(incoming().updatedByUsername)
+        && incoming().updatedAt == request.time
+        && !incoming().diff(existing()).affectedKeys().hasAny([
+          'id', 'visibility', 'createdAt', 'hostId', 'hostName', 'hostUsername', 'title', 'description'
+        ])
+        && incoming().isPlaying is bool
+        && incoming().positionSec is number && incoming().positionSec >= 0 && incoming().positionSec <= 86400
+        && (!('startedAt' in incoming()) || incoming().startedAt == null || incoming().startedAt is timestamp)
+        && (!('activeListeners' in incoming()) || incoming().activeListeners == null || isValidActiveListenersMap(incoming().activeListeners, 100))
+        && incoming().queue is list && incoming().queue.size() <= 25
+        && (!('currentTrack' in incoming()) || incoming().currentTrack == null || incoming().currentTrack is map)
+        && (
+          isValidTrackAutoAdvance(incoming(), existing())
+          || isValidRoomIdleWakeup(incoming(), existing())
+        );
+
+      // Action 4: Verified user joining an empty or stale-host live room claims admin cleanly
+      allow update: if isVerified()
+        && isValidId(roomId)
+        && incoming().updatedBy == request.auth.uid
+        && isValidUsername(incoming().updatedByUsername)
+        && incoming().updatedAt == request.time
+        && isLiveHostAbsentOrStale(existing())
+        && incoming().hostId == request.auth.uid
+        && incoming().hostName is string && incoming().hostName.size() >= 1 && incoming().hostName.size() <= 60
+        && isValidUsername(incoming().hostUsername)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'hostId', 'hostName', 'hostUsername', 'activeListeners',
+          'updatedBy', 'updatedByUsername', 'updatedAt',
+          'isPlaying', 'positionSec', 'startedAt', 'currentTrack', 'queue'
+        ])
+        && incoming().isPlaying is bool
+        && incoming().positionSec is number && incoming().positionSec >= 0 && incoming().positionSec <= 86400
+        && (!('startedAt' in incoming()) || incoming().startedAt == null || incoming().startedAt is timestamp)
+        && (!('activeListeners' in incoming()) || incoming().activeListeners == null || isValidActiveListenersMap(incoming().activeListeners, 100))
+        && incoming().queue is list && incoming().queue.size() <= 25
+        && (!('currentTrack' in incoming()) || incoming().currentTrack == null || incoming().currentTrack is map);
       allow delete: if isVerified()
         && isValidId(roomId)
         && existing().hostId == request.auth.uid;
