@@ -14,7 +14,7 @@ export function AboutScreen() {
       <div>
         <h1 className="font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">About Justice</h1>
         <p className="mt-1 max-w-xl text-sm text-[#A1A1AA]">
-          Fast, private music discovery, synchronized listening rooms, and hands-free voice control.
+          Fast, private music discovery, synchronized listening rooms, and automatic voice control.
         </p>
       </div>
 

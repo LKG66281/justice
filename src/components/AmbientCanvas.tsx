@@ -18,6 +18,7 @@ interface TrailPoint {
 interface AmbientCanvasProps {
   accentColor: string;
   isPlaying: boolean;
+  dynamicMode?: boolean;
 }
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -30,19 +31,32 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
 
 /**
  * Lightweight 2D Canvas ambient background.
- * - Responds to touch/click with subtle expanding ripples.
- * - Responds to pointer drag with a soft fading light trail.
- * - Smoothly shifts ambient radial glow based on the current artwork accent color.
- * - Pauses rendering when tab is hidden and respects prefers-reduced-motion.
+ * - When dynamicMode is enabled: responds to touch/drag with ripples and soft trails.
+ * - When dynamicMode is disabled: renders a crisp static tint with zero animation overhead.
  */
-export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
+export function AmbientCanvas({ accentColor, isPlaying, dynamicMode = true }: AmbientCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const colorRef = useRef(hexToRgb(accentColor));
   const playingRef = useRef(isPlaying);
 
   useEffect(() => {
     colorRef.current = hexToRgb(accentColor);
-  }, [accentColor]);
+    if (!dynamicMode) {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (canvas && ctx) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const { r, g, b } = colorRef.current;
+        ctx.clearRect(0, 0, w, h);
+        const grad = ctx.createRadialGradient(w * 0.72, h * 0.18, 10, w * 0.72, h * 0.18, w * 0.65);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.08)`);
+        grad.addColorStop(1, 'rgba(9, 9, 12, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+  }, [accentColor, dynamicMode]);
 
   useEffect(() => {
     playingRef.current = isPlaying;
@@ -63,12 +77,21 @@ export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
     let isHidden = document.hidden;
     let phase = 0;
 
-    // Smoothly interpolated RGB for fluid song transitions
     const currentRgb = { ...colorRef.current };
     const ripples: Ripple[] = [];
     const trail: TrailPoint[] = [];
     let pointerDown = false;
     let lastTrailAt = 0;
+
+    const drawStatic = () => {
+      ctx.clearRect(0, 0, width, height);
+      const { r, g, b } = colorRef.current;
+      const g1 = ctx.createRadialGradient(width * 0.72, height * 0.18, 10, width * 0.72, height * 0.18, width * 0.65);
+      g1.addColorStop(0, `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, 0.08)`);
+      g1.addColorStop(1, 'rgba(9, 9, 12, 0)');
+      ctx.fillStyle = g1;
+      ctx.fillRect(0, 0, width, height);
+    };
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -77,8 +100,18 @@ export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!dynamicMode || reducedMotion) {
+        drawStatic();
+      }
     };
     resize();
+
+    if (!dynamicMode) {
+      window.addEventListener('resize', resize, { passive: true });
+      return () => {
+        window.removeEventListener('resize', resize);
+      };
+    }
 
     const addRipple = (x: number, y: number) => {
       if (reducedMotion) return;
@@ -110,23 +143,12 @@ export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
       pointerDown = false;
     };
 
-    const drawStatic = () => {
-      ctx.clearRect(0, 0, width, height);
-      const { r, g, b } = currentRgb;
-      const g1 = ctx.createRadialGradient(width * 0.72, height * 0.18, 10, width * 0.72, height * 0.18, width * 0.65);
-      g1.addColorStop(0, `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, 0.09)`);
-      g1.addColorStop(1, 'rgba(9, 9, 12, 0)');
-      ctx.fillStyle = g1;
-      ctx.fillRect(0, 0, width, height);
-    };
-
     const tick = () => {
       if (isHidden) {
         rafId = null;
         return;
       }
 
-      // Ease ambient tint toward target track accent
       currentRgb.r += (colorRef.current.r - currentRgb.r) * 0.04;
       currentRgb.g += (colorRef.current.g - currentRgb.g) * 0.04;
       currentRgb.b += (colorRef.current.b - currentRgb.b) * 0.04;
@@ -146,7 +168,6 @@ export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
       const g = Math.round(currentRgb.g);
       const b = Math.round(currentRgb.b);
 
-      // Primary drifting ambient glow
       const cx1 = width * (0.68 + Math.sin(phase) * 0.09);
       const cy1 = height * (0.2 + Math.cos(phase * 0.7) * 0.07);
       const rad1 = Math.max(width, height) * (playingRef.current ? 0.56 : 0.46);
@@ -157,7 +178,6 @@ export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
       ctx.fillStyle = glow1;
       ctx.fillRect(0, 0, width, height);
 
-      // Secondary counter-drifting subtle base glow
       const cx2 = width * (0.22 + Math.cos(phase * 0.6) * 0.07);
       const cy2 = height * (0.82 + Math.sin(phase * 0.8) * 0.05);
       const rad2 = Math.max(width, height) * 0.42;
@@ -167,7 +187,6 @@ export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
       ctx.fillStyle = glow2;
       ctx.fillRect(0, 0, width, height);
 
-      // Soft drag trail
       for (let i = trail.length - 1; i >= 0; i--) {
         const pt = trail[i];
         pt.alpha *= 0.92;
@@ -184,7 +203,6 @@ export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
         ctx.fill();
       }
 
-      // Expanding touch/click ripples
       for (let i = ripples.length - 1; i >= 0; i--) {
         const rip = ripples[i];
         rip.radius += (rip.maxRadius - rip.radius) * 0.065 + 0.8;
@@ -241,7 +259,7 @@ export function AmbientCanvas({ accentColor, isPlaying }: AmbientCanvasProps) {
       document.removeEventListener('visibilitychange', onVisibility);
       motionQuery.removeEventListener('change', onMotionChange);
     };
-  }, []);
+  }, [dynamicMode]);
 
   return (
     <canvas

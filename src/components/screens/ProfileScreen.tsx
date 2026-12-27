@@ -1,4 +1,4 @@
-import { AlertCircle, Camera, LogIn, LogOut, Mic, Plus, RotateCcw, Save, ShieldCheck, Trash2, User, X } from 'lucide-react';
+import { AlertCircle, Camera, LogIn, LogOut, Mic, Plus, RotateCcw, Save, ShieldCheck, Trash2, User, Volume2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { usePlayer } from '../../context/PlayerContext';
@@ -7,10 +7,16 @@ import { getTopTasteCategories, TASTE_CATEGORIES } from '../../lib/tasteProfile'
 import {
   DEFAULT_WAKE_LANG,
   DEFAULT_WAKE_WORDS,
+  getAvailableLocalVoices,
+  getDefaultPreferredVoice,
+  isSpeechSynthesisSupported,
+  loadSelectedTtsVoiceUri,
   loadWakeWordConfig,
   MAX_WAKE_WORDS,
   sanitizeWakePhrase,
+  saveSelectedTtsVoiceUri,
   saveWakeWordConfig,
+  speakReply,
   WAKE_LANGUAGE_OPTIONS,
   type WakeLanguageCode,
   type WakeWordConfig,
@@ -92,8 +98,38 @@ export function ProfileScreen() {
   const [wakeConfig, setWakeConfig] = useState<WakeWordConfig>(() => loadWakeWordConfig());
   const [newWakePhrase, setNewWakePhrase] = useState('');
   const [wakeHint, setWakeHint] = useState<string | null>(null);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>(() =>
+    getAvailableLocalVoices()
+  );
+  const [selectedVoiceUri, setSelectedVoiceUri] = useState<string>(() =>
+    loadSelectedTtsVoiceUri()
+  );
   const [photoBusy, setPhotoBusy] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isSpeechSynthesisSupported()) return;
+    const syncVoices = () => {
+      const list = getAvailableLocalVoices();
+      setAvailableVoices(list);
+      const saved = loadSelectedTtsVoiceUri();
+      if (saved && list.some((v) => v.voiceURI === saved)) {
+        setSelectedVoiceUri(saved);
+      } else {
+        const def = getDefaultPreferredVoice(list);
+        if (def) {
+          setSelectedVoiceUri(def.voiceURI);
+          saveSelectedTtsVoiceUri(def.voiceURI);
+        }
+      }
+    };
+    syncVoices();
+    const synth = window.speechSynthesis;
+    synth.addEventListener?.('voiceschanged', syncVoices);
+    return () => {
+      synth.removeEventListener?.('voiceschanged', syncVoices);
+    };
+  }, []);
 
   useEffect(() => {
     if (profile) {
@@ -621,6 +657,55 @@ export function ProfileScreen() {
               );
             })}
           </div>
+        </div>
+
+        {/* Local TTS Voice */}
+        <div className="border-t border-white/[0.08] pt-4">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-[#F4F1F2]">Justice reply voice</p>
+              <p className="mt-0.5 text-[11px] text-[#A1A1AA]">
+                Used automatically when you ask something while no music is playing.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                speakReply('Hi, this is how Justice sounds when no music is playing.')
+              }
+              disabled={!isSpeechSynthesisSupported()}
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 disabled:opacity-40 whitespace-nowrap"
+            >
+              <Volume2 className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
+              Test voice
+            </button>
+          </div>
+          {availableVoices.length > 0 ? (
+            <select
+              aria-label="Justice reply voice"
+              value={selectedVoiceUri}
+              onChange={(e) => {
+                const nextUri = e.target.value;
+                setSelectedVoiceUri(nextUri);
+                saveSelectedTtsVoiceUri(nextUri);
+                const chosen = availableVoices.find((v) => v.voiceURI === nextUri);
+                if (chosen) {
+                  setWakeHint(`Saved reply voice: ${chosen.name}`);
+                }
+              }}
+              className="min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#19191F] px-3.5 py-2.5 text-xs text-[#F4F1F2] focus:border-[#E34855] focus:outline-none"
+            >
+              {availableVoices.map((voice) => (
+                <option key={voice.voiceURI} value={voice.voiceURI}>
+                  {voice.name} ({voice.lang}){voice.localService ? ' · Local' : ''}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <p className="rounded-xl border border-white/[0.08] bg-[#19191F] px-3.5 py-2.5 text-xs text-[#A1A1AA]">
+              Using your device default speech voice (no extra local voices detected yet).
+            </p>
+          )}
         </div>
 
         {wakeHint && <p className="text-xs text-emerald-300">{wakeHint}</p>}

@@ -120,3 +120,36 @@ export interface GroupMessage {
   reactions: Record<string, string[]>;
   createdAt: string;
 }
+
+export type GroupMemberRole = 'admin' | 'member';
+
+export interface GroupMemberPermissions {
+  canInvite: boolean;
+  canManageRooms: boolean;
+  canRemoveMembers: boolean;
+}
+
+export interface DirectoryUser {
+  uid: string;
+  username: string;
+  displayName: string;
+  avatarUrl?: string;
+  allowGroupInvites: boolean;
+}
+
+export interface GroupInviteSummary {
+  id: string;
+  groupId: string;
+  groupName: string;
+  fromUid: string;
+  fromUsername: string;
+  fromDisplayName: string;
+  toUid: string;
+  toUsername: string;
+  role: GroupMemberRole;
+  permissions: GroupMemberPermissions;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt: string;
+  updatedAt: string;
+}
+

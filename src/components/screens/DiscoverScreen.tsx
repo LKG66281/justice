@@ -1,8 +1,10 @@
 import { Radio } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { usePlayer } from '../../context/PlayerContext';
 import { fetchRadioStations, searchCatalogue } from '../../lib/api';
 import { MOOD_COLLECTIONS } from '../../lib/mediaAssets';
+import { biasTracksByMoodWeights } from '../../lib/recommendations';
+import { getMoodWeights, scoreTrackByMoodWeights } from '../../lib/tasteProfile';
 import type { Track } from '../../types/music';
 import { SafeImage } from '../SafeImage';
 import { TrackRow } from '../TrackRow';
@@ -21,7 +23,7 @@ const RADIO_GENRES = [
 ];
 
 export function DiscoverScreen() {
-  const { setActiveScreen } = usePlayer();
+  const { setActiveScreen, tasteProfile } = usePlayer();
   const [selectedTitle, setSelectedTitle] = useState<string | null>(null);
   const [selectedQuery, setSelectedQuery] = useState('');
   const [mode, setMode] = useState<'search' | 'radio'>('search');
@@ -58,7 +60,7 @@ export function DiscoverScreen() {
         setError(data.error || 'Unable to load tracks right now.');
         return;
       }
-      const items = data.items ?? [];
+      const items = biasTracksByMoodWeights(data.items ?? [], tasteProfile);
       setTracks((prev) => {
         if (!append) return items;
         const seen = new Set(prev.map((t) => t.id));
@@ -73,6 +75,20 @@ export function DiscoverScreen() {
       setLoadingMore(false);
     }
   };
+
+  const weightedMoods = useMemo(
+    () => getMoodWeights(tasteProfile).ranked.slice(0, 6),
+    [tasteProfile]
+  );
+
+  const orderedMoods = useMemo(() => {
+    if (tasteProfile.totalSignals <= 0) return MOOD_COLLECTIONS;
+    return [...MOOD_COLLECTIONS].sort(
+      (a, b) =>
+        scoreTrackByMoodWeights({ title: b.title, mood: b.subtitle, genre: b.searchQuery }, tasteProfile) -
+        scoreTrackByMoodWeights({ title: a.title, mood: a.subtitle, genre: a.searchQuery }, tasteProfile)
+    );
+  }, [tasteProfile]);
 
   const loadRadioGenre = async (label: string, tag: string, nextPage = 1, append = false) => {
     setMode('radio');
@@ -111,10 +127,32 @@ export function DiscoverScreen() {
         </p>
       </div>
 
+      {weightedMoods.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="font-display text-xl font-semibold text-[#F4F1F2]">Your Mood Mix</h2>
+          <div className="flex flex-wrap gap-2">
+            {weightedMoods.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => loadMood(item.label, item.searchQuery, 1, false)}
+                className={`min-h-[40px] rounded-lg border px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                  selectedTitle === item.label
+                    ? 'border-[#E34855]/60 bg-[#761B2B]/25 text-[#F4F1F2]'
+                    : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA] hover:border-white/[0.16] hover:text-[#F4F1F2]'
+                }`}
+              >
+                {item.label} · {item.percent}%
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className="space-y-4">
         <h2 className="font-display text-xl font-semibold text-[#F4F1F2]">Mood & Soundscapes</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {MOOD_COLLECTIONS.map((mood) => (
+          {orderedMoods.map((mood) => (
             <button
               key={mood.id}
               type="button"

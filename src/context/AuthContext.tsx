@@ -94,10 +94,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const userPath = `users/${uid}`;
     const prefPath = `userPreferences/${uid}`;
 
+    let resolvedUsername = '';
+    let resolvedDisplayName = 'Justice Listener';
+    let resolvedAvatarUrl: string | undefined;
+    let resolvedAllowInvites = DEFAULT_PRIVACY_SETTINGS.allowGroupInvites;
+
     try {
       const userSnap = await getDoc(doc(db, 'users', uid));
       if (userSnap.exists()) {
         const data = userSnap.data();
+        resolvedUsername = String(data.username ?? '');
+        resolvedDisplayName = String(data.displayName ?? 'Justice Listener');
+        resolvedAvatarUrl = typeof data.avatarUrl === 'string' && data.avatarUrl ? data.avatarUrl : undefined;
         setProfile({
           uid: data.uid,
           displayName: data.displayName,
@@ -123,6 +131,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         const displayName = (firebaseUser.displayName?.trim() || 'Justice Listener').slice(0, 60);
         const avatarUrl = firebaseUser.photoURL?.slice(0, 500);
+        resolvedUsername = chosenUsername;
+        resolvedDisplayName = displayName;
+        resolvedAvatarUrl = avatarUrl;
 
         const batch = writeBatch(db);
         batch.set(doc(db, 'usernames', chosenUsername), {
@@ -162,11 +173,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const prefSnap = await getDoc(doc(db, 'userPreferences', uid));
       if (prefSnap.exists()) {
         const d = prefSnap.data();
+        resolvedAllowInvites = Boolean(d.allowGroupInvites);
         setPreferences({
           shareActivity: Boolean(d.shareActivity),
           shareRecentlyPlayed: Boolean(d.shareRecentlyPlayed),
           showOnlineStatus: Boolean(d.showOnlineStatus),
-          allowGroupInvites: Boolean(d.allowGroupInvites),
+          allowGroupInvites: resolvedAllowInvites,
           publicProfile: Boolean(d.publicProfile),
         });
         if (d.eqPreset) {
@@ -184,6 +196,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, prefPath);
+    }
+
+    if (resolvedUsername) {
+      setDoc(doc(db, 'userDirectory', uid), {
+        uid,
+        username: resolvedUsername,
+        displayName: resolvedDisplayName.slice(0, 60) || resolvedUsername,
+        ...(resolvedAvatarUrl && resolvedAvatarUrl.length <= 35000 ? { avatarUrl: resolvedAvatarUrl } : {}),
+        allowGroupInvites: resolvedAllowInvites,
+        updatedAt: serverTimestamp(),
+      }).catch(() => undefined);
     }
   }, []);
 
@@ -310,6 +333,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               }
             : prev
         );
+
+        const directoryAvatar =
+          nextAvatarUrl !== undefined ? nextAvatarUrl || undefined : profile.avatarUrl;
+        setDoc(doc(db, 'userDirectory', uid), {
+          uid,
+          username,
+          displayName,
+          ...(directoryAvatar && directoryAvatar.length <= 35000 ? { avatarUrl: directoryAvatar } : {}),
+          allowGroupInvites: preferences.allowGroupInvites,
+          updatedAt: serverTimestamp(),
+        }).catch(() => undefined);
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unable to save profile.';
         setAuthError(message);
@@ -321,7 +355,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthBusy(false);
       }
     },
-    [user, profile]
+    [user, profile, preferences.allowGroupInvites]
   );
 
   const updatePreferences = useCallback(
@@ -345,11 +379,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           eqPreset: nextEq,
           updatedAt: serverTimestamp(),
         });
+        if (patch.allowGroupInvites !== undefined && profile) {
+          setDoc(doc(db, 'userDirectory', user.uid), {
+            uid: user.uid,
+            username: profile.username,
+            displayName: (profile.displayName || profile.username).slice(0, 60),
+            ...(profile.avatarUrl && profile.avatarUrl.length <= 35000
+              ? { avatarUrl: profile.avatarUrl }
+              : {}),
+            allowGroupInvites: nextPrivacy.allowGroupInvites,
+            updatedAt: serverTimestamp(),
+          }).catch(() => undefined);
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, prefPath);
       }
     },
-    [user, preferences, eqPresetPref]
+    [user, profile, preferences, eqPresetPref]
   );
 
   const deleteAccount = useCallback(async () => {
@@ -381,6 +427,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await deleteDoc(doc(db, 'usernames', profile.username));
       }
       await deleteDoc(doc(db, 'tasteProfiles', uid)).catch(() => undefined);
+      await deleteDoc(doc(db, 'userDirectory', uid)).catch(() => undefined);
       await deleteDoc(doc(db, 'userPreferences', uid));
       await deleteDoc(doc(db, 'users', uid));
       await deleteUser(user);

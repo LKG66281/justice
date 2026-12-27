@@ -18,7 +18,7 @@ import {
   executeAssistantActions,
   type AssistantExecutorDeps,
 } from '../../lib/assistantActions';
-import { formatTasteSummaryForAI } from '../../lib/tasteProfile';
+import { formatTasteSummaryForAI, serializeMoodWeightsForAI } from '../../lib/tasteProfile';
 import type { AssistantActionResult } from '../../types/assistant';
 
 interface ChatMessage {
@@ -54,6 +54,9 @@ export function AIAssistantScreen() {
       currentTrack: player.currentTrack,
       queue: player.queue,
       likedIds: player.likedIds,
+      recentEvents: player.recentEvents,
+      tasteProfile: player.tasteProfile,
+      tasteWeights: serializeMoodWeightsForAI(player.tasteProfile),
       trackCache: player.trackCache,
       isPlaying: player.isPlaying,
       volume: player.volume,
@@ -75,6 +78,7 @@ export function AIAssistantScreen() {
       renamePlaylist: player.renamePlaylist,
       deletePlaylist: player.deletePlaylist,
       playlists: player.playlists,
+      localFiles: player.localFiles,
       addTrackToPlaylist: player.addTrackToPlaylist,
       removeTrackFromPlaylist: player.removeTrackFromPlaylist,
       reorderPlaylistTracks: player.reorderPlaylistTracks,
@@ -126,6 +130,7 @@ export function AIAssistantScreen() {
         history: nextHistory.slice(-8).map((m) => ({ role: m.role, text: m.text })),
         playerContext: buildAssistantAppContext(executorDeps),
         tasteSummary: formatTasteSummaryForAI(player.tasteProfile) || undefined,
+        tasteWeights: serializeMoodWeightsForAI(player.tasteProfile),
       });
 
       const assistantId = `a_${Date.now()}`;

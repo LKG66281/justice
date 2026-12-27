@@ -52,7 +52,7 @@ export function DesktopSidebar() {
     groups,
     activeGroupId,
     unreadGroupIds,
-    hasUnreadChat,
+    hasSocialNotification,
     openGroupChat,
     openCreateModal,
   } = useChat();
@@ -77,7 +77,7 @@ export function DesktopSidebar() {
           {ALL_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeScreen === item.id;
-            const showSocialUnread = item.id === 'social' && hasUnreadChat;
+            const showSocialUnread = item.id === 'social' && hasSocialNotification;
             return (
               <button
                 key={item.id}
@@ -246,7 +246,7 @@ export function DesktopSidebar() {
 }
 
 export function MobileTopHeader() {
-  const { activeScreen, setActiveScreen } = usePlayer();
+  const { activeScreen, setActiveScreen, dynamicMode, toggleDynamicMode } = usePlayer();
 
   return (
     <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-white/[0.08] bg-[#09090C] px-4 md:hidden">
@@ -262,6 +262,24 @@ export function MobileTopHeader() {
       </button>
 
       <div className="-mr-2 flex items-center gap-1">
+        <button
+          type="button"
+          onClick={toggleDynamicMode}
+          aria-pressed={dynamicMode}
+          aria-label={dynamicMode ? 'Disable dynamic animations' : 'Enable dynamic animations'}
+          title={dynamicMode ? 'Dynamic mode: On' : 'Dynamic mode: Off'}
+          className={`flex min-h-[36px] items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+            dynamicMode
+              ? 'border-[#E34855]/45 bg-[#761B2B]/25 text-[#F4F1F2]'
+              : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA]'
+          }`}
+        >
+          <Sparkles
+            className={`h-3 w-3 shrink-0 ${dynamicMode ? 'text-[#E34855]' : 'text-[#71717A]'}`}
+            aria-hidden="true"
+          />
+          <span>Dynamic</span>
+        </button>
         <PWAInstallButton compact />
         <button
           type="button"
@@ -304,7 +322,7 @@ export function MobileTopHeader() {
 
 export function MobileBottomNav() {
   const { activeScreen, setActiveScreen } = usePlayer();
-  const { hasUnreadChat } = useChat();
+  const { hasSocialNotification } = useChat();
 
   return (
     <nav
@@ -315,7 +333,7 @@ export function MobileBottomNav() {
         {MOBILE_TABS.map((item) => {
           const Icon = item.icon;
           const active = activeScreen === item.id;
-          const showUnreadDot = item.id === 'social' && hasUnreadChat;
+          const showUnreadDot = item.id === 'social' && hasSocialNotification;
           return (
             <button
               key={item.id}

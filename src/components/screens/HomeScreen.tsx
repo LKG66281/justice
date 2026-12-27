@@ -1,5 +1,5 @@
-import { ArrowRight, Play, Pause, Radio, Sparkles, Youtube } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { ArrowRight, Play, Pause, Radio, RefreshCw, Sparkles, Youtube } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePlayer } from '../../context/PlayerContext';
 import {
   fetchHealth,
@@ -8,10 +8,17 @@ import {
   fetchRadioStations,
   fetchTrendingTracks,
   fetchYouTubePopular,
+  searchCatalogue,
   type HealthResponse,
 } from '../../lib/api';
 import { formatDuration } from '../../lib/format';
 import { EDITORIAL_IMAGES, MOOD_COLLECTIONS } from '../../lib/mediaAssets';
+import {
+  biasTracksByMoodWeights,
+  buildPreferenceProfile,
+  rankCandidates,
+} from '../../lib/recommendations';
+import { pickProportionalCategories, scoreTrackByMoodWeights } from '../../lib/tasteProfile';
 import type { Track } from '../../types/music';
 import { SafeImage } from '../SafeImage';
 import { TrackRow } from '../TrackRow';
@@ -47,6 +54,8 @@ export function HomeScreen() {
     demoTracks,
     currentTrack,
     isPlaying,
+    tasteProfile,
+    recentEvents,
     playTrack,
     togglePlayPause,
     setActiveScreen,
@@ -56,6 +65,13 @@ export function HomeScreen() {
 
   const [, setHealth] = useState<HealthResponse | null>(null);
   const [, setHealthError] = useState<string | null>(null);
+
+  // Mood-weighted personalized track suggestions
+  const [moodMixTracks, setMoodMixTracks] = useState<Track[]>([]);
+  const [moodMixLabels, setMoodMixLabels] = useState<string[]>([]);
+  const [moodMixLoading, setMoodMixLoading] = useState(false);
+  const [moodMixSeed, setMoodMixSeed] = useState(0);
+  const lastMoodFetchBucketRef = useRef<number>(-1);
 
   // Audius trending state with timeframe, genre, and pagination
   const [trendTime, setTrendTime] = useState<'week' | 'month' | 'allTime'>('week');
@@ -199,6 +215,75 @@ export function HomeScreen() {
     loadRadio({ tag: radioTag, page: 1, append: false });
   }, [radioTag, loadRadio]);
 
+  const signalBucket = tasteProfile.totalSignals > 0 ? Math.floor(tasteProfile.totalSignals / 4) : -1;
+
+  useEffect(() => {
+    if (tasteProfile.totalSignals <= 0) {
+      setMoodMixTracks([]);
+      setMoodMixLabels([]);
+      lastMoodFetchBucketRef.current = -1;
+      return;
+    }
+    if (lastMoodFetchBucketRef.current === signalBucket && moodMixSeed === 0) {
+      return;
+    }
+    lastMoodFetchBucketRef.current = signalBucket;
+
+    const picks = pickProportionalCategories(tasteProfile, 3);
+    if (picks.length === 0) return;
+
+    let active = true;
+    setMoodMixLoading(true);
+    setMoodMixLabels(picks.map((p) => `${p.label} ${p.percent}%`));
+
+    Promise.allSettled(
+      picks.map((cat) => searchCatalogue<Track>(cat.searchQuery, 'tracks', 6, { provider: 'all' }))
+    )
+      .then((settled) => {
+        if (!active) return;
+        const pool: Track[] = [];
+        const seen = new Set<string>();
+        settled.forEach((res, idx) => {
+          if (res.status !== 'fulfilled' || res.value.status >= 400) return;
+          const items = res.value.data.items ?? [];
+          const quota = Math.max(2, Math.min(5, Math.round(picks[idx].weight * 8)));
+          let taken = 0;
+          for (const t of items) {
+            if (seen.has(t.id) || t.isLive) continue;
+            seen.add(t.id);
+            pool.push(t);
+            taken += 1;
+            if (taken >= quota) break;
+          }
+        });
+
+        const prefProfile = buildPreferenceProfile(recentEvents);
+        const ranked = rankCandidates(pool, prefProfile, tasteProfile);
+        const rankedMap = new Map(ranked.map((r, i) => [r.trackId, i]));
+        const ordered = [...pool].sort(
+          (a, b) => (rankedMap.get(a.id) ?? 999) - (rankedMap.get(b.id) ?? 999)
+        );
+        setMoodMixTracks(biasTracksByMoodWeights(ordered, tasteProfile).slice(0, 8));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setMoodMixLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [tasteProfile, recentEvents, signalBucket, moodMixSeed]);
+
+  const orderedMoodCollections = useMemo(() => {
+    if (tasteProfile.totalSignals <= 0) return MOOD_COLLECTIONS;
+    return [...MOOD_COLLECTIONS].sort(
+      (a, b) =>
+        scoreTrackByMoodWeights({ title: b.title, mood: b.subtitle, genre: b.searchQuery }, tasteProfile) -
+        scoreTrackByMoodWeights({ title: a.title, mood: a.subtitle, genre: a.searchQuery }, tasteProfile)
+    );
+  }, [tasteProfile]);
+
   const openMoodSearch = (query: string) => {
     setSearchSeedQuery(query);
     setActiveScreen('search');
@@ -245,6 +330,47 @@ export function HomeScreen() {
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#09090C]/70 via-[#09090C]/15 to-transparent" />
         </div>
       </section>
+
+      {/* Mood-Weighted Suggestions */}
+      {tasteProfile.totalSignals > 0 && (moodMixLoading || moodMixTracks.length > 0) && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F4F1F2]">
+                Suggested for your mood
+              </h2>
+              {moodMixLabels.length > 0 && (
+                <p className="mt-1 text-sm text-[#A1A1AA]">
+                  Weighted by your plays &amp; likes: {moodMixLabels.join(' · ')}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={moodMixLoading}
+              onClick={() => {
+                lastMoodFetchBucketRef.current = -1;
+                setMoodMixSeed((n) => n + 1);
+              }}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121217] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-[#E34855]/40 hover:text-[#F4F1F2] disabled:opacity-50 whitespace-nowrap"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${moodMixLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              Refresh mix
+            </button>
+          </div>
+          {moodMixLoading && moodMixTracks.length === 0 ? (
+            <div className="rounded-xl border border-white/[0.08] bg-[#121217] px-5 py-8 text-center text-sm text-[#A1A1AA]">
+              Building your mood mix…
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
+              {moodMixTracks.map((track) => (
+                <TrackRow key={track.id} track={track} queueContext={moodMixTracks} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Trending Tracks */}
       <section className="space-y-4">
@@ -494,7 +620,7 @@ export function HomeScreen() {
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {MOOD_COLLECTIONS.map((col) => (
+          {orderedMoodCollections.map((col) => (
             <button
               key={col.id}
               type="button"
@@ -518,7 +644,7 @@ export function HomeScreen() {
         </div>
       </section>
 
-      {/* Built-in Ambient Soundscapes for EQ */}
+      {/* Built-in Ambient Soundscapes */}
       <section className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -526,18 +652,18 @@ export function HomeScreen() {
               Ambient Soundscapes
             </h2>
             <p className="mt-1 text-xs text-[#A1A1AA]">
-              Built-in focus pads you can tune with the equalizer.
+              Built-in focus pads ready whenever you need calm background audio.
             </p>
           </div>
           <button
             type="button"
             onClick={() => {
-              playTrack(demoTracks[0], demoTracks);
+              playTrack(demoTracks[0], demoTracks, { preserveQueue: true });
               setFullPlayerOpen(true);
             }}
             className="min-h-[36px] text-xs font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F1F2] whitespace-nowrap"
           >
-            Open Equalizer
+            Open Player
           </button>
         </div>
 
@@ -548,7 +674,7 @@ export function HomeScreen() {
               <div key={track.id} className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-[#19191F]/50 sm:px-5">
                 <button
                   type="button"
-                  onClick={() => (active ? togglePlayPause() : playTrack(track, demoTracks))}
+                  onClick={() => (active ? togglePlayPause() : playTrack(track, demoTracks, { preserveQueue: true }))}
                   className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3.5 text-left"
                 >
                   <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-white/[0.08]">

@@ -230,6 +230,7 @@ export async function sendAssistantMessage(payload: {
   history: Array<{ role: 'user' | 'assistant'; text: string }>;
   playerContext: import('../types/assistant').AssistantAppContext;
   tasteSummary?: string;
+  tasteWeights?: Record<string, number>;
 }): Promise<AssistantResponse> {
   const res = await fetch('/api/ai/assistant', {
     method: 'POST',
@@ -247,6 +248,7 @@ export async function pickBestTrackWithAI(payload: {
   userRequest: string;
   query: string;
   tasteSummary?: string;
+  tasteWeights?: Record<string, number>;
   candidates: Array<{
     index: number;
     title: string;

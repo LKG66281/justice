@@ -8,6 +8,7 @@ interface RobotMascotProps {
   isPlaying: boolean;
   hasBottomPlayer: boolean;
   walkingEnabled: boolean;
+  dynamicMode?: boolean;
   voiceMode: VoiceMode;
   liveTranscript: string;
   silenceProgress: number;
@@ -55,6 +56,7 @@ export function RobotMascot({
   isPlaying,
   hasBottomPlayer,
   walkingEnabled,
+  dynamicMode = true,
   voiceMode,
   liveTranscript,
   silenceProgress,
@@ -75,6 +77,7 @@ export function RobotMascot({
   const [hop, setHop] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [stepPhase, setStepPhase] = useState(0);
+  const [wingPhase, setWingPhase] = useState(0);
   const [floatPhase, setFloatPhase] = useState(0);
   const [tiltAngle, setTiltAngle] = useState(0);
   const [squash, setSquash] = useState({ sx: 1, sy: 1 });
@@ -152,26 +155,45 @@ export function RobotMascot({
     return () => window.removeEventListener('resize', onResize);
   }, [onPositionChange]);
 
-  // Listen to device tilt sensors (mobile/tablet gravity walk!)
+  // Listen to device tilt sensors only while Dynamic mode is on
   useEffect(() => {
+    if (!dynamicMode) {
+      tiltGammaRef.current = 0;
+      setIsTilted(false);
+      return;
+    }
     const handleOrientation = (event: DeviceOrientationEvent) => {
       if (typeof event.gamma !== 'number' || Number.isNaN(event.gamma)) return;
       tiltGammaRef.current = Math.max(-45, Math.min(45, event.gamma));
     };
     window.addEventListener('deviceorientation', handleOrientation);
     return () => window.removeEventListener('deviceorientation', handleOrientation);
-  }, []);
+  }, [dynamicMode]);
 
-  // Gentle celebratory hop when waking into listening mode!
+  // Reset airborne state cleanly if Dynamic mode is switched off
   useEffect(() => {
-    if (voiceMode === 'listening' && !dragRef.current.active && yRef.current === 0) {
+    if (dynamicMode) return;
+    dragRef.current.active = false;
+    airborneRef.current = false;
+    vxRef.current = 0;
+    vyRef.current = 0;
+    setDragging(false);
+    setIsAirborne(false);
+    setYFromFloor(0);
+    setTiltAngle(0);
+    setSquash({ sx: 1, sy: 1 });
+  }, [dynamicMode]);
+
+  // Gentle celebratory hop when waking into listening mode (Dynamic mode only)
+  useEffect(() => {
+    if (dynamicMode && voiceMode === 'listening' && !dragRef.current.active && yRef.current === 0) {
       vyRef.current = 380;
       airborneRef.current = true;
       setIsAirborne(true);
       setSquash({ sx: 0.88, sy: 1.16 });
       squashTimerRef.current = 0.12;
     }
-  }, [voiceMode]);
+  }, [dynamicMode, voiceMode]);
 
   // Periodic cute blinking and occasional playful hop
   useEffect(() => {
@@ -179,6 +201,7 @@ export function RobotMascot({
       setBlink(true);
       window.setTimeout(() => setBlink(false), 140);
       if (
+        dynamicMode &&
         Math.random() < 0.13 &&
         !isOpen &&
         !dragging &&
@@ -190,9 +213,9 @@ export function RobotMascot({
       }
     }, 3200);
     return () => window.clearInterval(blinkTimer);
-  }, [isOpen, dragging, voiceMode]);
+  }, [dynamicMode, isOpen, dragging, voiceMode]);
 
-  // Unified physics & animation loop: float bob, 2D throw gravity + bounce, tilt slide, random walking
+  // Unified physics & animation loop: float bob, 2D throw gravity + bounce, tilt slide, random walking, wing flap
   useEffect(() => {
     let rafId = 0;
     let last = performance.now();
@@ -204,6 +227,15 @@ export function RobotMascot({
       setFloatPhase((p) =>
         p + dt * (voiceMode === 'listening' || voiceMode === 'speaking' ? 4.2 : isPlaying ? 3.2 : 1.8)
       );
+
+      // Advance wing flap smoothly whenever airborne, dragging, or hopping upward
+      const movingUpOrFlying =
+        dragRef.current.active || airborneRef.current || yRef.current > 1 || vyRef.current > 12;
+      if (movingUpOrFlying) {
+        setWingPhase((p) => p + dt * (vyRef.current > 60 || dragRef.current.active ? 26 : 19));
+      } else {
+        setWingPhase(0);
+      }
 
       if (squashTimerRef.current > 0) {
         squashTimerRef.current = Math.max(0, squashTimerRef.current - dt);
@@ -226,8 +258,8 @@ export function RobotMascot({
 
       const { minX, maxX, maxY } = getBounds();
 
-      // 1) Gravity / airborne projectile physics when thrown or hopping!
-      if (airborneRef.current || yRef.current > 0 || Math.abs(vyRef.current) > 4) {
+      // 1) Gravity / airborne projectile physics when thrown or hopping (Dynamic mode only)
+      if (dynamicMode && (airborneRef.current || yRef.current > 0 || Math.abs(vyRef.current) > 4)) {
         let nx = xRef.current;
         let ny = yRef.current;
         let nvx = vxRef.current;
@@ -293,7 +325,7 @@ export function RobotMascot({
       } else {
         // 2) Grounded on floor — check tilt sensor or autonomous wandering
         const shouldStandStill = isOpen || voiceMode === 'listening' || voiceMode === 'thinking';
-        const gamma = tiltGammaRef.current;
+        const gamma = dynamicMode ? tiltGammaRef.current : 0;
 
         if (!shouldStandStill && walkingEnabled && Math.abs(gamma) > 8) {
           setIsTilted(true);
@@ -360,9 +392,13 @@ export function RobotMascot({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [walkingEnabled, isOpen, isPlaying, voiceMode, onPositionChange]);
+  }, [dynamicMode, walkingEnabled, isOpen, isPlaying, voiceMode, onPositionChange]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!dynamicMode) {
+      onTap();
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     const now = performance.now();
     dragRef.current = {
@@ -470,8 +506,13 @@ export function RobotMascot({
   const isSpeaking = voiceMode === 'speaking';
   const isArmed = voiceMode === 'armed';
 
+  const isFlying = isAirborne || dragging || hop;
+  const wingFlapDeg = isFlying ? Math.sin(wingPhase) * 34 - 8 : 16;
+
   const floatY =
-    dragging || isAirborne
+    !dynamicMode
+      ? 0
+      : dragging || isAirborne
       ? 0
       : Math.sin(floatPhase) * (isListening ? 4.5 : isPlaying ? 5 : 3.5) + (hop ? -14 : 0);
 
@@ -624,7 +665,7 @@ export function RobotMascot({
         </div>
       )}
 
-      {/* Draggable & Throwable Robot Body */}
+      {/* Robot Body */}
       <button
         type="button"
         onPointerDown={handlePointerDown}
@@ -639,11 +680,13 @@ export function RobotMascot({
             : 'Open Justice robot assistant'
         }
         aria-expanded={isOpen}
-        title="Tap to chat · Drag & throw me up!"
+        title={dynamicMode ? 'Tap to chat · Drag & throw me up!' : 'Tap to chat with Justice'}
         style={{
           transform: `translateY(${(-yFromFloor + floatY).toFixed(1)}px) rotate(${tiltAngle.toFixed(1)}deg) scale(${squash.sx.toFixed(2)}, ${squash.sy.toFixed(2)})`,
         }}
-        className="pointer-events-auto relative -mt-3 flex flex-col items-center touch-none cursor-grab active:cursor-grabbing outline-none group"
+        className={`pointer-events-auto relative -mt-3 flex flex-col items-center outline-none group ${
+          dynamicMode ? 'touch-none cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+        }`}
       >
         {/* Expanding crimson mic sound waves when listening */}
         {isListening && (
@@ -694,7 +737,7 @@ export function RobotMascot({
           </svg>
         </div>
 
-        {/* Dark Metal Infernal Robot Head */}
+        {/* Dark Metal Infernal Robot Head with Animated Flight Wings */}
         <div
           className={`relative flex h-13 w-13 items-center justify-center rounded-2xl border transition-colors ${
             isListening
@@ -702,6 +745,58 @@ export function RobotMascot({
               : 'border-white/[0.14] bg-gradient-to-b from-[#22222A] to-[#121217] shadow-[0_10px_28px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.1)]'
           }`}
         >
+          {/* Left & Right animated robot wings (flap dynamically during flight/upward motion) */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 26"
+            style={{
+              transform: `rotate(${wingFlapDeg.toFixed(1)}deg) scale(${isFlying ? 1.08 : 0.86})`,
+              transformOrigin: '22px 14px',
+            }}
+            className="pointer-events-none absolute -left-[20px] top-1/2 -mt-3.5 h-6 w-5.5 transition-opacity"
+            fill="none"
+          >
+            <path
+              d="M22 14C15 11 9 5 2 3C4 9 7 13 11 15C7 16 4 19 3 23C9 22 16 19 22 17Z"
+              fill={isFlying ? '#761B2B' : '#1E1E26'}
+              stroke={isFlying ? '#F18A48' : 'rgba(255,255,255,0.18)'}
+              strokeWidth="1.1"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M20 15C14 13 9 9 5 6"
+              stroke={isFlying ? '#E34855' : 'rgba(255,255,255,0.1)'}
+              strokeWidth="0.9"
+              strokeLinecap="round"
+            />
+          </svg>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 26"
+            style={{
+              transform: `rotate(${(-wingFlapDeg).toFixed(1)}deg) scale(${isFlying ? 1.08 : 0.86})`,
+              transformOrigin: '2px 14px',
+            }}
+            className="pointer-events-none absolute -right-[20px] top-1/2 -mt-3.5 h-6 w-5.5 transition-opacity"
+            fill="none"
+          >
+            <g transform="translate(24 0) scale(-1 1)">
+              <path
+                d="M22 14C15 11 9 5 2 3C4 9 7 13 11 15C7 16 4 19 3 23C9 22 16 19 22 17Z"
+                fill={isFlying ? '#761B2B' : '#1E1E26'}
+                stroke={isFlying ? '#F18A48' : 'rgba(255,255,255,0.18)'}
+                strokeWidth="1.1"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M20 15C14 13 9 9 5 6"
+                stroke={isFlying ? '#E34855' : 'rgba(255,255,255,0.1)'}
+                strokeWidth="0.9"
+                strokeLinecap="round"
+              />
+            </g>
+          </svg>
+
           {/* Side ear pods with subtle ember core when listening */}
           <span
             className={`absolute -left-1.5 top-1/2 h-4 w-1.5 -translate-y-1/2 rounded-l-md transition-colors ${

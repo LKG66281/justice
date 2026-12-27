@@ -12,6 +12,8 @@ export function LibraryScreen() {
     isCloudSynced,
     playlists,
     likedIds,
+    localFiles,
+    addLocalFiles,
     recentEvents,
     demoTracks,
     trackCache,
@@ -33,7 +35,6 @@ export function LibraryScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [expandedPlaylistId, setExpandedPlaylistId] = useState<string | null>(null);
-  const [localFiles, setLocalFiles] = useState<Track[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -86,7 +87,7 @@ export function LibraryScreen() {
       return track;
     });
 
-    setLocalFiles((prev) => [...imported, ...prev]);
+    addLocalFiles(imported);
     setTab('local');
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -243,7 +244,12 @@ export function LibraryScreen() {
                         {plTracks.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => playTrack(plTracks[0], plTracks)}
+                            onClick={() =>
+                              playTrack(plTracks[0], plTracks, {
+                                playlistId: pl.id,
+                                playlistTitle: pl.title,
+                              })
+                            }
                             aria-label={`Play playlist ${pl.title}`}
                             className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90"
                           >
@@ -273,7 +279,12 @@ export function LibraryScreen() {
                               <div key={track.id} className="flex items-center justify-between gap-2 py-2.5">
                                 <button
                                   type="button"
-                                  onClick={() => playTrack(track, plTracks)}
+                                  onClick={() =>
+                                    playTrack(track, plTracks, {
+                                      playlistId: pl.id,
+                                      playlistTitle: pl.title,
+                                    })
+                                  }
                                   className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
                                 >
                                   <span className="w-5 shrink-0 text-right font-mono text-[11px] text-[#A1A1AA] tabular-nums">
@@ -361,7 +372,7 @@ export function LibraryScreen() {
                 <div key={track.id} className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-[#19191F]/50">
                   <button
                     type="button"
-                    onClick={() => playTrack(track, likedTracks)}
+                    onClick={() => playTrack(track, likedTracks, { preserveQueue: true })}
                     className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
                   >
                     <SafeImage src={track.artworkUrl} alt={track.title} accentColor={track.accentColor} className="h-10 w-10 shrink-0 rounded-lg border border-white/[0.08]" />
@@ -375,7 +386,7 @@ export function LibraryScreen() {
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => playTrack(track, likedTracks)}
+                      onClick={() => playTrack(track, likedTracks, { preserveQueue: true })}
                       aria-label={`Play ${track.title}`}
                       className="flex h-10 w-10 items-center justify-center rounded-lg text-[#F4F1F2] hover:bg-[#19191F]"
                     >
@@ -431,7 +442,7 @@ export function LibraryScreen() {
                 <div key={track.id} className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-[#19191F]/50">
                   <button
                     type="button"
-                    onClick={() => playTrack(track, localFiles)}
+                    onClick={() => playTrack(track, localFiles, { preserveQueue: true })}
                     className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
                   >
                     <SafeImage src={track.artworkUrl} alt={track.title} accentColor={track.accentColor} className="h-10 w-10 shrink-0 rounded-lg border border-white/[0.08]" />
@@ -442,7 +453,7 @@ export function LibraryScreen() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => playTrack(track, localFiles)}
+                    onClick={() => playTrack(track, localFiles, { preserveQueue: true })}
                     aria-label={`Play ${track.title}`}
                     className="flex h-10 w-10 items-center justify-center rounded-lg text-[#F4F1F2] hover:bg-[#19191F]"
                   >

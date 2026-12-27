@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -24,10 +25,28 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import type { Track } from '../types/music';
-import type { SharedTrackPayload } from '../types/social';
+import type {
+  DirectoryUser,
+  GroupInviteSummary,
+  GroupMemberPermissions,
+  GroupMemberRole,
+  SharedTrackPayload,
+} from '../types/social';
 import { useAuth } from './AuthContext';
 
 export type { SharedTrackPayload };
+
+export const DEFAULT_ADMIN_PERMISSIONS: GroupMemberPermissions = {
+  canInvite: true,
+  canManageRooms: true,
+  canRemoveMembers: true,
+};
+
+export const DEFAULT_MEMBER_PERMISSIONS: GroupMemberPermissions = {
+  canInvite: false,
+  canManageRooms: false,
+  canRemoveMembers: false,
+};
 
 export interface ChatGroupSummary {
   id: string;
@@ -36,10 +55,39 @@ export interface ChatGroupSummary {
   ownerId: string;
   memberIds: string[];
   memberUsernames: Record<string, string>;
+  memberRoles?: Record<string, GroupMemberRole>;
+  memberPermissions?: Record<string, GroupMemberPermissions>;
   lastMessageText?: string;
   lastMessageAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export function getGroupMemberRole(group: ChatGroupSummary, memberUid: string): GroupMemberRole {
+  if (group.ownerId === memberUid) return 'admin';
+  return group.memberRoles?.[memberUid] === 'admin' ? 'admin' : 'member';
+}
+
+export function getGroupMemberPermissions(
+  group: ChatGroupSummary,
+  memberUid: string
+): GroupMemberPermissions {
+  if (group.ownerId === memberUid) return { ...DEFAULT_ADMIN_PERMISSIONS };
+  const explicit = group.memberPermissions?.[memberUid];
+  if (explicit) {
+    return {
+      canInvite: Boolean(explicit.canInvite),
+      canManageRooms: Boolean(explicit.canManageRooms),
+      canRemoveMembers: Boolean(explicit.canRemoveMembers),
+    };
+  }
+  const role = getGroupMemberRole(group, memberUid);
+  if (role === 'admin') return { ...DEFAULT_ADMIN_PERMISSIONS };
+  return {
+    canInvite: false,
+    canManageRooms: true,
+    canRemoveMembers: false,
+  };
 }
 
 export interface ChatGroupMessage {
@@ -65,6 +113,10 @@ interface ChatContextValue {
   setActiveGroupId: (id: string | null) => void;
   unreadGroupIds: Set<string>;
   hasUnreadChat: boolean;
+  pendingInvites: GroupInviteSummary[];
+  hasPendingInvites: boolean;
+  hasSocialNotification: boolean;
+  outgoingPendingInviteUids: Set<string>;
   setViewingChatGroupId: (id: string | null) => void;
   markGroupAsRead: (groupId: string) => void;
   openGroupChat: (groupId: string) => void;
@@ -75,8 +127,23 @@ interface ChatContextValue {
   isCreateModalOpen: boolean;
   openCreateModal: () => void;
   closeCreateModal: () => void;
-  createGroup: (name: string, description: string, usernames: string[]) => Promise<CreateGroupResult>;
+  createGroup: (name: string, description: string, usernames?: string[]) => Promise<CreateGroupResult>;
   addMemberByUsername: (groupId: string, rawUsername: string) => Promise<{ username: string }>;
+  fetchDirectoryUsers: () => Promise<DirectoryUser[]>;
+  sendGroupInvite: (
+    groupId: string,
+    targetUser: DirectoryUser,
+    role: GroupMemberRole,
+    permissions: GroupMemberPermissions
+  ) => Promise<void>;
+  respondToGroupInvite: (inviteId: string, accept: boolean) => Promise<void>;
+  updateMemberPermissions: (
+    groupId: string,
+    targetUid: string,
+    role: GroupMemberRole,
+    permissions: GroupMemberPermissions
+  ) => Promise<void>;
+  removeGroupMember: (groupId: string, targetUid: string) => Promise<void>;
   sendMessage: (groupId: string, text: string, track?: Track | null) => Promise<void>;
   leaveGroup: (groupId: string) => Promise<void>;
   deleteGroup: (groupId: string) => Promise<void>;
@@ -223,6 +290,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const [viewingChatGroupId, setViewingChatGroupId] = useState<string | null>(null);
   const [chatFocusNonce, setChatFocusNonce] = useState(0);
   const [seenMap, setSeenMap] = useState<Record<string, string>>({});
+  const [pendingInvites, setPendingInvites] = useState<GroupInviteSummary[]>([]);
+  const [outgoingPendingInviteUids, setOutgoingPendingInviteUids] = useState<Set<string>>(new Set());
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -293,6 +362,14 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         const list: ChatGroupSummary[] = snap.docs
           .map((d) => {
             const data = d.data();
+            const rawRoles =
+              data.memberRoles && typeof data.memberRoles === 'object'
+                ? (data.memberRoles as Record<string, GroupMemberRole>)
+                : undefined;
+            const rawPerms =
+              data.memberPermissions && typeof data.memberPermissions === 'object'
+                ? (data.memberPermissions as Record<string, GroupMemberPermissions>)
+                : undefined;
             return {
               id: String(data.id ?? d.id),
               name: String(data.name ?? 'Untitled Group'),
@@ -303,6 +380,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                 data.memberUsernames && typeof data.memberUsernames === 'object'
                   ? (data.memberUsernames as Record<string, string>)
                   : {},
+              memberRoles: rawRoles,
+              memberPermissions: rawPerms,
               lastMessageText: typeof data.lastMessageText === 'string' ? data.lastMessageText : undefined,
               lastMessageAt: data.lastMessageAt?.toDate?.()?.toISOString?.(),
               createdAt: data.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
@@ -374,8 +453,90 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     };
   }, [uid, viewingChatGroupId, groups, markGroupSeenAt]);
 
+  // Subscribe to incoming group invites for the signed-in user
+  useEffect(() => {
+    if (!authReady || !uid) {
+      setPendingInvites([]);
+      return;
+    }
+
+    const q = query(collection(db, 'groupInvites'), where('toUid', '==', uid), limit(25));
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        const list: GroupInviteSummary[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const rawPerms = (data.permissions ?? {}) as Partial<GroupMemberPermissions>;
+            return {
+              id: String(data.id ?? d.id),
+              groupId: String(data.groupId ?? ''),
+              groupName: String(data.groupName ?? 'Chat Group'),
+              fromUid: String(data.fromUid ?? ''),
+              fromUsername: String(data.fromUsername ?? ''),
+              fromDisplayName: String(data.fromDisplayName ?? ''),
+              toUid: String(data.toUid ?? ''),
+              toUsername: String(data.toUsername ?? ''),
+              role: data.role === 'admin' ? ('admin' as const) : ('member' as const),
+              permissions: {
+                canInvite: Boolean(rawPerms.canInvite),
+                canManageRooms: Boolean(rawPerms.canManageRooms),
+                canRemoveMembers: Boolean(rawPerms.canRemoveMembers),
+              },
+              status: (data.status as GroupInviteSummary['status']) ?? 'pending',
+              createdAt: data.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
+              updatedAt: data.updatedAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
+            };
+          })
+          .filter((inv) => inv.status === 'pending')
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        setPendingInvites(list);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'groupInvites');
+        } catch {
+          // Already logged
+        }
+      }
+    );
+
+    return () => unsubscribe();
+  }, [authReady, uid]);
+
+  // Track pending invites already sent from the currently active group
+  const activeGroupMemberReady = Boolean(
+    uid && activeGroupId && groups.some((g) => g.id === activeGroupId && g.memberIds.includes(uid))
+  );
+  useEffect(() => {
+    if (!authReady || !uid || !activeGroupId || !activeGroupMemberReady) {
+      setOutgoingPendingInviteUids(new Set());
+      return;
+    }
+
+    const q = query(collection(db, 'groupInvites'), where('groupId', '==', activeGroupId), limit(50));
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        const nextSet = new Set<string>();
+        snap.docs.forEach((d) => {
+          const data = d.data();
+          if (data.status === 'pending' && typeof data.toUid === 'string') {
+            nextSet.add(data.toUid);
+          }
+        });
+        setOutgoingPendingInviteUids(nextSet);
+      },
+      () => {
+        setOutgoingPendingInviteUids(new Set());
+      }
+    );
+
+    return () => unsubscribe();
+  }, [authReady, uid, activeGroupId, activeGroupMemberReady]);
+
   const createGroup = useCallback(
-    async (rawName: string, rawDescription: string, rawUsernames: string[]): Promise<CreateGroupResult> => {
+    async (rawName: string, rawDescription: string, rawUsernames: string[] = []): Promise<CreateGroupResult> => {
       if (!user || !profile) {
         throw new Error('Please sign in first to create a chat group.');
       }
@@ -388,6 +549,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       const memberIds: string[] = [user.uid];
       const memberUsernames: Record<string, string> = {
         [user.uid]: profile.username,
+      };
+      const memberRoles: Record<string, GroupMemberRole> = {
+        [user.uid]: 'admin',
+      };
+      const memberPermissions: Record<string, GroupMemberPermissions> = {
+        [user.uid]: { ...DEFAULT_ADMIN_PERMISSIONS },
       };
       const addedHandles: string[] = [];
       const missingHandles: string[] = [];
@@ -411,6 +578,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         if (!targetUid || memberIds.includes(targetUid) || memberIds.length >= 50) continue;
         memberIds.push(targetUid);
         memberUsernames[targetUid] = handle;
+        memberRoles[targetUid] = 'member';
+        memberPermissions[targetUid] = { ...DEFAULT_MEMBER_PERMISSIONS };
         addedHandles.push(handle);
       }
 
@@ -423,6 +592,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           ownerId: user.uid,
           memberIds,
           memberUsernames,
+          memberRoles,
+          memberPermissions,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -505,6 +676,231 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [user, groups]
   );
 
+  const fetchDirectoryUsers = useCallback(async (): Promise<DirectoryUser[]> => {
+    if (!user) return [];
+    try {
+      const snap = await getDocs(query(collection(db, 'userDirectory'), limit(50)));
+      return snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            uid: String(data.uid ?? d.id),
+            username: String(data.username ?? ''),
+            displayName: String(data.displayName ?? data.username ?? 'Listener'),
+            avatarUrl: typeof data.avatarUrl === 'string' && data.avatarUrl ? data.avatarUrl : undefined,
+            allowGroupInvites: data.allowGroupInvites !== false,
+          };
+        })
+        .filter((entry) => entry.uid !== user.uid && entry.allowGroupInvites && Boolean(entry.username))
+        .sort((a, b) => a.displayName.localeCompare(b.displayName));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'userDirectory');
+      return [];
+    }
+  }, [user]);
+
+  const sendGroupInvite = useCallback(
+    async (
+      groupId: string,
+      targetUser: DirectoryUser,
+      role: GroupMemberRole,
+      permissions: GroupMemberPermissions
+    ) => {
+      if (!user || !profile) throw new Error('Please sign in first.');
+      const group = groups.find((g) => g.id === groupId);
+      if (!group) throw new Error('Group not found.');
+
+      const myPerms = getGroupMemberPermissions(group, user.uid);
+      const myRole = getGroupMemberRole(group, user.uid);
+      if (group.ownerId !== user.uid && myRole !== 'admin' && !myPerms.canInvite) {
+        throw new Error('You do not have permission to invite people to this group.');
+      }
+      if (group.memberIds.length >= 50) {
+        throw new Error('This group has reached the 50-member limit.');
+      }
+      if (group.memberIds.includes(targetUser.uid)) {
+        throw new Error(`@${targetUser.username} is already in this group.`);
+      }
+
+      const inviteId = `${groupId}_${targetUser.uid}`;
+      const inviteRef = doc(db, 'groupInvites', inviteId);
+      const normalizedPerms: GroupMemberPermissions =
+        role === 'admin'
+          ? {
+              canInvite: permissions.canInvite,
+              canManageRooms: permissions.canManageRooms,
+              canRemoveMembers: permissions.canRemoveMembers,
+            }
+          : {
+              canInvite: Boolean(permissions.canInvite),
+              canManageRooms: Boolean(permissions.canManageRooms),
+              canRemoveMembers: Boolean(permissions.canRemoveMembers),
+            };
+
+      try {
+        const existingSnap = await getDoc(inviteRef);
+        if (existingSnap.exists()) {
+          const existingData = existingSnap.data();
+          if (existingData.status === 'pending') {
+            throw new Error(`An invitation is already pending for @${targetUser.username}.`);
+          }
+          await updateDoc(inviteRef, {
+            groupName: group.name.slice(0, 60),
+            fromUid: user.uid,
+            fromUsername: profile.username,
+            fromDisplayName: (profile.displayName || profile.username).slice(0, 60),
+            toUsername: targetUser.username,
+            role,
+            permissions: normalizedPerms,
+            status: 'pending',
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(inviteRef, {
+            id: inviteId,
+            groupId,
+            groupName: group.name.slice(0, 60),
+            fromUid: user.uid,
+            fromUsername: profile.username,
+            fromDisplayName: (profile.displayName || profile.username).slice(0, 60),
+            toUid: targetUser.uid,
+            toUsername: targetUser.username,
+            role,
+            permissions: normalizedPerms,
+            status: 'pending',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('already pending')) {
+          throw error;
+        }
+        handleFirestoreError(error, OperationType.WRITE, `groupInvites/${inviteId}`);
+      }
+    },
+    [user, profile, groups]
+  );
+
+  const respondToGroupInvite = useCallback(
+    async (inviteId: string, accept: boolean) => {
+      if (!user || !profile) throw new Error('Please sign in first.');
+      const invite = pendingInvites.find((item) => item.id === inviteId);
+      if (!invite) throw new Error('Invitation is no longer available.');
+
+      const inviteRef = doc(db, 'groupInvites', invite.id);
+      if (!accept) {
+        try {
+          await updateDoc(inviteRef, {
+            status: 'declined',
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, `groupInvites/${invite.id}`);
+        }
+        return;
+      }
+
+      try {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'chatGroups', invite.groupId), {
+          memberIds: arrayUnion(user.uid),
+          [`memberUsernames.${user.uid}`]: profile.username,
+          [`memberRoles.${user.uid}`]: invite.role,
+          [`memberPermissions.${user.uid}`]: invite.permissions,
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(inviteRef, {
+          status: 'accepted',
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        setActiveGroupId(invite.groupId);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `chatGroups/${invite.groupId}`);
+      }
+    },
+    [user, profile, pendingInvites]
+  );
+
+  const updateMemberPermissions = useCallback(
+    async (
+      groupId: string,
+      targetUid: string,
+      role: GroupMemberRole,
+      permissions: GroupMemberPermissions
+    ) => {
+      if (!user) throw new Error('Please sign in first.');
+      const group = groups.find((g) => g.id === groupId);
+      if (!group) throw new Error('Group not found.');
+      if (targetUid === group.ownerId) {
+        throw new Error('The group owner always keeps full admin access.');
+      }
+
+      const myRole = getGroupMemberRole(group, user.uid);
+      const myPerms = getGroupMemberPermissions(group, user.uid);
+      if (group.ownerId !== user.uid && myRole !== 'admin' && !myPerms.canRemoveMembers) {
+        throw new Error('You do not have permission to edit member roles.');
+      }
+
+      try {
+        await updateDoc(doc(db, 'chatGroups', groupId), {
+          [`memberRoles.${targetUid}`]: role,
+          [`memberPermissions.${targetUid}`]: {
+            canInvite: Boolean(permissions.canInvite),
+            canManageRooms: Boolean(permissions.canManageRooms),
+            canRemoveMembers: Boolean(permissions.canRemoveMembers),
+          },
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `chatGroups/${groupId}`);
+      }
+    },
+    [user, groups]
+  );
+
+  const removeGroupMember = useCallback(
+    async (groupId: string, targetUid: string) => {
+      if (!user) throw new Error('Please sign in first.');
+      const group = groups.find((g) => g.id === groupId);
+      if (!group) throw new Error('Group not found.');
+      if (targetUid === group.ownerId) {
+        throw new Error('Cannot remove the group owner.');
+      }
+      if (targetUid === user.uid) {
+        throw new Error('Use Leave Group to remove yourself.');
+      }
+
+      const myRole = getGroupMemberRole(group, user.uid);
+      const myPerms = getGroupMemberPermissions(group, user.uid);
+      if (group.ownerId !== user.uid && myRole !== 'admin' && !myPerms.canRemoveMembers) {
+        throw new Error('You do not have permission to remove members.');
+      }
+
+      const nextIds = group.memberIds.filter((id) => id !== targetUid);
+      const nextUsernames = { ...group.memberUsernames };
+      delete nextUsernames[targetUid];
+      const nextRoles = { ...(group.memberRoles ?? {}) };
+      delete nextRoles[targetUid];
+      const nextPerms = { ...(group.memberPermissions ?? {}) };
+      delete nextPerms[targetUid];
+
+      try {
+        await updateDoc(doc(db, 'chatGroups', groupId), {
+          memberIds: nextIds,
+          memberUsernames: nextUsernames,
+          memberRoles: nextRoles,
+          memberPermissions: nextPerms,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `chatGroups/${groupId}`);
+      }
+    },
+    [user, groups]
+  );
+
   const sendMessage = useCallback(
     async (groupId: string, rawText: string, track?: Track | null) => {
       if (!user || !profile) {
@@ -567,11 +963,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       const nextIds = group.memberIds.filter((id) => id !== user.uid);
       const nextUsernames = { ...group.memberUsernames };
       delete nextUsernames[user.uid];
+      const nextRoles = { ...(group.memberRoles ?? {}) };
+      delete nextRoles[user.uid];
+      const nextPerms = { ...(group.memberPermissions ?? {}) };
+      delete nextPerms[user.uid];
 
       try {
         await updateDoc(doc(db, 'chatGroups', groupId), {
           memberIds: nextIds,
           memberUsernames: nextUsernames,
+          memberRoles: nextRoles,
+          memberPermissions: nextPerms,
           updatedAt: serverTimestamp(),
         });
         setActiveGroupId((prev) => (prev === groupId ? null : prev));
@@ -589,15 +991,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       if (!group || group.ownerId !== user.uid) return;
 
       try {
-        // Delete bounded recent messages and private music rooms first, then parent doc
-        const [msgsSnap, roomsSnap] = await Promise.all([
+        // Delete bounded invites, messages, and private music rooms first while parent doc exists, then delete parent doc
+        const [msgsSnap, roomsSnap, invitesSnap] = await Promise.all([
           getDocs(query(collection(db, 'chatGroups', groupId, 'messages'), limit(100))),
           getDocs(query(collection(db, 'chatGroups', groupId, 'rooms'), limit(5))),
+          getDocs(query(collection(db, 'groupInvites'), where('groupId', '==', groupId), limit(50))),
         ]);
-        if (!msgsSnap.empty || !roomsSnap.empty) {
+        if (!msgsSnap.empty || !roomsSnap.empty || !invitesSnap.empty) {
           const batch = writeBatch(db);
           msgsSnap.docs.forEach((d) => batch.delete(d.ref));
           roomsSnap.docs.forEach((d) => batch.delete(d.ref));
+          invitesSnap.docs.forEach((d) => batch.delete(d.ref));
           await batch.commit();
         }
         await deleteDoc(doc(db, 'chatGroups', groupId));
@@ -628,6 +1032,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   }, [uid, groups, seenMap, viewingChatGroupId]);
 
   const hasUnreadChat = unreadGroupIds.size > 0;
+  const hasPendingInvites = pendingInvites.length > 0;
+  const hasSocialNotification = hasUnreadChat || hasPendingInvites;
 
   const value = useMemo<ChatContextValue>(
     () => ({
@@ -636,6 +1042,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       setActiveGroupId,
       unreadGroupIds,
       hasUnreadChat,
+      pendingInvites,
+      hasPendingInvites,
+      hasSocialNotification,
+      outgoingPendingInviteUids,
       setViewingChatGroupId,
       markGroupAsRead,
       openGroupChat,
@@ -648,6 +1058,11 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       closeCreateModal,
       createGroup,
       addMemberByUsername,
+      fetchDirectoryUsers,
+      sendGroupInvite,
+      respondToGroupInvite,
+      updateMemberPermissions,
+      removeGroupMember,
       sendMessage,
       leaveGroup,
       deleteGroup,
@@ -657,6 +1072,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       activeGroupId,
       unreadGroupIds,
       hasUnreadChat,
+      pendingInvites,
+      hasPendingInvites,
+      hasSocialNotification,
+      outgoingPendingInviteUids,
       markGroupAsRead,
       openGroupChat,
       chatFocusNonce,
@@ -668,6 +1087,11 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       closeCreateModal,
       createGroup,
       addMemberByUsername,
+      fetchDirectoryUsers,
+      sendGroupInvite,
+      respondToGroupInvite,
+      updateMemberPermissions,
+      removeGroupMember,
       sendMessage,
       leaveGroup,
       deleteGroup,

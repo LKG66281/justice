@@ -7,8 +7,11 @@ import type {
   AssistantAppContext,
 } from '../types/assistant';
 import type { Track } from '../types/music';
+import type { ListeningEvent } from '../types/recommendations';
 import type { ActiveRoomSession, GroupListeningRoom, LiveRoom } from '../types/social';
 import { fetchTrackById, pickBestTrackWithAI, searchCatalogue } from './api';
+import { findSongInUserPlaylists } from './defaultPlaylists';
+import { scoreTrackByMoodWeights, type TasteProfileData } from './tasteProfile';
 
 export interface AssistantPlaylistRef {
   id: string;
@@ -20,6 +23,9 @@ export interface AssistantExecutorDeps {
   currentTrack: Track | null;
   queue: Track[];
   likedIds: string[];
+  recentEvents?: ListeningEvent[];
+  tasteProfile?: TasteProfileData;
+  tasteWeights?: Record<string, number>;
   trackCache: Record<string, Track>;
   isPlaying: boolean;
   volume: number;
@@ -27,7 +33,17 @@ export interface AssistantExecutorDeps {
   setActiveScreen: (screen: AppScreen) => void;
   setSearchSeedQuery: (q: string) => void;
   setFocusedPlaylistId?: (id: string | null) => void;
-  playTrack: (track: Track, newQueue?: Track[]) => void;
+  playTrack: (
+    track: Track,
+    newQueue?: Track[],
+    options?: {
+      startAtSec?: number;
+      fromRoom?: boolean;
+      playlistId?: string;
+      playlistTitle?: string;
+      preserveQueue?: boolean;
+    }
+  ) => void;
   addToQueue: (track: Track) => void;
   clearQueue: () => void;
   togglePlayPause: () => void;
@@ -41,6 +57,7 @@ export interface AssistantExecutorDeps {
   renamePlaylist?: (playlistId: string, newTitle: string, newDescription?: string) => void;
   deletePlaylist?: (playlistId: string) => void;
   playlists: AssistantPlaylistRef[];
+  localFiles?: Track[];
   addTrackToPlaylist: (playlistId: string, track: Track) => void;
   removeTrackFromPlaylist?: (playlistId: string, trackId: string) => void;
   reorderPlaylistTracks?: (playlistId: string, nextTrackIds: string[]) => void;
@@ -136,6 +153,7 @@ export function buildAssistantAppContext(deps: AssistantExecutorDeps): Assistant
     queueTitles: deps.queue.slice(0, 15).map((t) => t.title),
     likedCount: deps.likedIds.length,
     likedTitles,
+    localFileCount: deps.localFiles?.length ?? 0,
     playlistNames: deps.playlists.slice(0, 20).map((p) => p.title),
     playlistsSummary: deps.playlists.slice(0, 10).map((p) => ({
       title: p.title,
@@ -210,7 +228,13 @@ function findTargetGroup(deps: AssistantExecutorDeps, groupName?: string): ChatG
   return deps.groups[0] ?? null;
 }
 
-function rankTopCandidates(tracks: Track[], rawQuery: string, rawRequest: string, maxCount = 5): Track[] {
+function rankTopCandidates(
+  tracks: Track[],
+  rawQuery: string,
+  rawRequest: string,
+  maxCount = 5,
+  tasteProfile?: TasteProfileData
+): Track[] {
   const q = normalizeText(rawQuery);
   const req = normalizeText(rawRequest);
   const qTokens = q.split(' ').filter((w) => w.length >= 2);
@@ -251,6 +275,10 @@ function rankTopCandidates(tracks: Track[], rawQuery: string, rawRequest: string
     if (track.availability === 'full' || track.availability === 'embed_only') score += 6;
     if (track.providerId === 'youtube' && /\bofficial\b/.test(titleNorm)) score += 10;
 
+    if (tasteProfile && tasteProfile.totalSignals > 0) {
+      score += scoreTrackByMoodWeights(track, tasteProfile) * 14;
+    }
+
     // Gentle tie-breaker preserving original order
     score -= originalIdx * 0.15;
 
@@ -276,9 +304,11 @@ async function selectSmartTrack(
   tracks: Track[],
   query: string,
   userRequest: string,
-  tasteSummary?: string
+  tasteSummary?: string,
+  tasteWeights?: Record<string, number>,
+  tasteProfile?: TasteProfileData
 ): Promise<{ track: Track; reason: string }> {
-  const topFive = rankTopCandidates(tracks, query, userRequest, 5);
+  const topFive = rankTopCandidates(tracks, query, userRequest, 5, tasteProfile);
   if (topFive.length <= 1) {
     return { track: topFive[0], reason: '' };
   }
@@ -288,6 +318,7 @@ async function selectSmartTrack(
       userRequest: userRequest || query,
       query,
       tasteSummary,
+      tasteWeights,
       candidates: topFive.map((t, index) => ({
         index,
         title: t.title,
@@ -340,7 +371,9 @@ async function resolveAndAddSongsToPlaylist(
         tracks,
         songQuery,
         originalUserRequest ? `${songQuery} (from request: ${originalUserRequest})` : songQuery,
-        deps.tasteSummary
+        deps.tasteSummary,
+        deps.tasteWeights,
+        deps.tasteProfile
       );
       deps.addTrackToPlaylist(playlistId, chosen);
       addedTracks.push(chosen);
@@ -462,8 +495,10 @@ export async function playSavedPlaylist(
   const resolvedMap = new Map<string, Track>();
   const missingIds: string[] = [];
 
+  const localFileMap = new Map<string, Track>((deps.localFiles ?? []).map((t) => [t.id, t]));
+
   for (const id of playlist.trackIds) {
-    const cached = deps.trackCache[id];
+    const cached = localFileMap.get(id) ?? deps.trackCache[id];
     if (cached) {
       resolvedMap.set(id, cached);
     } else {
@@ -513,11 +548,20 @@ export async function playSavedPlaylist(
   }
 
   await deps.onBeforeStartPlayback?.();
-  deps.playTrack(playableTracks[0], playableTracks);
+  deps.playTrack(playableTracks[0], playableTracks, {
+    playlistId: playlist.id,
+    playlistTitle: playlist.title,
+  });
+  const sourceLabel =
+    playlist.id === '__favourites__'
+      ? 'Favourites'
+      : playlist.id === '__local__'
+      ? 'Local Files'
+      : `playlist "${playlist.title}"`;
   return {
     played: true,
     trackCount: playableTracks.length,
-    message: `Playing your playlist "${playlist.title}" (${playableTracks.length} track${playableTracks.length === 1 ? '' : 's'}) — starting with "${playableTracks[0].title}" by ${playableTracks[0].artist}.`,
+    message: `Playing ${sourceLabel} (${playableTracks.length} track${playableTracks.length === 1 ? '' : 's'}) — starting with "${playableTracks[0].title}" by ${playableTracks[0].artist}.`,
   };
 }
 
@@ -693,21 +737,6 @@ export async function executeAssistantActions(
     return null;
   };
 
-  const resolveSongQueryToTrack = async (songQuery: string): Promise<Track | null> => {
-    const clean = songQuery.trim();
-    if (!clean) return null;
-    const { status, data } = await searchCatalogue<Track>(clean, 'tracks', 16, { provider: 'all' });
-    const tracks = status < 400 ? data.items ?? [] : [];
-    if (tracks.length === 0) return null;
-    const { track } = await selectSmartTrack(
-      tracks,
-      clean,
-      originalUserRequest || clean,
-      deps.tasteSummary
-    );
-    return track;
-  };
-
   const getActivePlaylists = (): AssistantPlaylistRef[] =>
     deps.playlists
       .filter((p) => !deletedPlaylistIds.has(p.id))
@@ -715,6 +744,32 @@ export async function executeAssistantActions(
         ...p,
         trackIds: liveTrackIdsByPlaylist.get(p.id) ?? [...p.trackIds],
       }));
+
+  const resolveSongQueryToTrack = async (songQuery: string): Promise<Track | null> => {
+    const clean = songQuery.trim();
+    if (!clean) return null;
+    const localPlaylistMatch = findSongInUserPlaylists(
+      clean,
+      getActivePlaylists(),
+      liveTrackCache,
+      deps.recentEvents ?? []
+    );
+    if (localPlaylistMatch) {
+      return localPlaylistMatch.track;
+    }
+    const { status, data } = await searchCatalogue<Track>(clean, 'tracks', 16, { provider: 'all' });
+    const tracks = status < 400 ? data.items ?? [] : [];
+    if (tracks.length === 0) return null;
+    const { track } = await selectSmartTrack(
+      tracks,
+      clean,
+      originalUserRequest || clean,
+      deps.tasteSummary,
+      deps.tasteWeights,
+      deps.tasteProfile
+    );
+    return track;
+  };
 
   const resolveSingleTargetPlaylist = (rawName?: string): AssistantPlaylistRef | null => {
     const active = getActivePlaylists();
@@ -756,6 +811,29 @@ export async function executeAssistantActions(
             results.push({ id, type: action.type, status: 'error', summary: 'No song query provided.' });
             break;
           }
+
+          // Check saved playlists before running an external search
+          const playlistMatch = findSongInUserPlaylists(
+            query,
+            getActivePlaylists(),
+            liveTrackCache,
+            deps.recentEvents ?? []
+          );
+          if (playlistMatch) {
+            await deps.onBeforeStartPlayback?.();
+            deps.playTrack(playlistMatch.track, playlistMatch.queue, {
+              playlistId: playlistMatch.playlist.id,
+              playlistTitle: playlistMatch.playlist.title,
+            });
+            results.push({
+              id,
+              type: action.type,
+              status: 'success',
+              summary: `Playing "${playlistMatch.track.title}" from your "${playlistMatch.playlist.title}" playlist`,
+            });
+            break;
+          }
+
           const provider = action.provider ?? 'all';
           const { status, data } = await searchCatalogue<Track>(query, 'tracks', 18, { provider });
           if (status >= 400) {
@@ -777,7 +855,9 @@ export async function executeAssistantActions(
             tracks,
             query,
             originalUserRequest || query,
-            deps.tasteSummary
+            deps.tasteSummary,
+            deps.tasteWeights,
+            deps.tasteProfile
           );
           await deps.onBeforeStartPlayback?.();
           deps.playTrack(chosen, [chosen]);
@@ -815,6 +895,22 @@ export async function executeAssistantActions(
             results.push({ id, type: action.type, status: 'error', summary: 'No song query provided.' });
             break;
           }
+          const localQueued = findSongInUserPlaylists(
+            query,
+            getActivePlaylists(),
+            liveTrackCache,
+            deps.recentEvents ?? []
+          );
+          if (localQueued) {
+            deps.addToQueue(localQueued.track);
+            results.push({
+              id,
+              type: action.type,
+              status: 'success',
+              summary: `Added "${localQueued.track.title}" from "${localQueued.playlist.title}" to queue`,
+            });
+            break;
+          }
           const { status, data } = await searchCatalogue<Track>(query, 'tracks', 14, {
             provider: action.provider ?? 'all',
           });
@@ -828,7 +924,9 @@ export async function executeAssistantActions(
             tracks,
             query,
             originalUserRequest || query,
-            deps.tasteSummary
+            deps.tasteSummary,
+            deps.tasteWeights,
+            deps.tasteProfile
           );
           deps.addToQueue(chosen);
           results.push({
@@ -1655,23 +1753,138 @@ export async function executeAssistantActions(
         }
 
         case 'play_playlist': {
-          const allPlaylists = deps.playlists;
-          if (allPlaylists.length === 0) {
+          const allPlaylists = getActivePlaylists();
+          const favSource: AssistantPlaylistRef | null =
+            deps.likedIds.length > 0
+              ? { id: '__favourites__', title: 'Favourites', trackIds: deps.likedIds }
+              : null;
+          const localSource: AssistantPlaylistRef | null =
+            (deps.localFiles?.length ?? 0) > 0
+              ? {
+                  id: '__local__',
+                  title: 'Local Files',
+                  trackIds: (deps.localFiles ?? []).map((t) => t.id),
+                }
+              : null;
+
+          const requestedName = (action.playlistName ?? action.title ?? action.query ?? '').trim();
+          const normReq = normalizeText(requestedName);
+          const sourceHint = action.librarySource;
+
+          if (sourceHint === 'favourites' || /^(fav|favourite|favourites|favorite|favorites|liked|liked songs)$/.test(normReq)) {
+            if (!favSource) {
+              deps.setActiveScreen('library');
+              results.push({
+                id,
+                type: action.type,
+                status: 'info',
+                summary: 'Your Favourites list is empty right now.',
+              });
+              break;
+            }
+            const outcome = await playSavedPlaylist(favSource, deps);
+            results.push({
+              id,
+              type: action.type,
+              status: outcome.played ? 'success' : 'info',
+              summary: outcome.message,
+            });
+            break;
+          }
+
+          if (sourceHint === 'local' || /^(local|local files|my files|device files|uploaded)$/.test(normReq)) {
+            if (!localSource) {
+              deps.setActiveScreen('library');
+              results.push({
+                id,
+                type: action.type,
+                status: 'info',
+                summary: 'No local audio files have been imported on this device yet.',
+              });
+              break;
+            }
+            const outcome = await playSavedPlaylist(localSource, deps);
+            results.push({
+              id,
+              type: action.type,
+              status: outcome.played ? 'success' : 'info',
+              summary: outcome.message,
+            });
+            break;
+          }
+
+          const allLibrarySources: AssistantPlaylistRef[] = [
+            ...allPlaylists.filter((p) => p.trackIds.length > 0),
+            ...(favSource ? [favSource] : []),
+            ...(localSource ? [localSource] : []),
+          ];
+
+          const isGenericLibraryRequest =
+            sourceHint === 'all' ||
+            /^(library|my library|my songs|my music|saved songs|all songs)$/.test(normReq);
+
+          if (isGenericLibraryRequest && (!requestedName || /^(library|my library|my songs|my music|saved songs|all songs)$/.test(normReq))) {
+            if (allLibrarySources.length === 0) {
+              deps.setActiveScreen('library');
+              results.push({
+                id,
+                type: action.type,
+                status: 'info',
+                summary: 'Your library has no saved songs or playlists yet.',
+              });
+              break;
+            }
+            if (allLibrarySources.length === 1) {
+              const outcome = await playSavedPlaylist(allLibrarySources[0], deps);
+              results.push({
+                id,
+                type: action.type,
+                status: outcome.played ? 'success' : 'info',
+                summary: outcome.message,
+              });
+              break;
+            }
+            const listNames = allLibrarySources
+              .slice(0, 6)
+              .map((p) => `"${p.title}"`)
+              .join(', ');
+            const promptText = `Which playlist or library source should I play: ${listNames}?`;
+            if (deps.onRequestPlaylistChoice) {
+              deps.onRequestPlaylistChoice(allLibrarySources.slice(0, 6), promptText);
+              results.push({
+                id,
+                type: action.type,
+                status: 'info',
+                summary: `Multiple library sources found — pick one: ${listNames}`,
+              });
+            } else {
+              deps.setActiveScreen('library');
+              results.push({
+                id,
+                type: action.type,
+                status: 'info',
+                summary: promptText,
+              });
+            }
+            break;
+          }
+
+          if (allPlaylists.length === 0 && allLibrarySources.length === 0) {
             deps.setActiveScreen('library');
             results.push({
               id,
               type: action.type,
               status: 'info',
-              summary: 'You have no saved playlists yet. Ask me to create one first!',
+              summary: 'You have no saved playlists yet. Create or ask for one first.',
             });
             break;
           }
 
-          const requestedName = (action.playlistName ?? action.title ?? action.query ?? '').trim();
           let candidates: AssistantPlaylistRef[] = [];
+          const searchablePool = sourceHint === 'playlists' ? allPlaylists : [...allPlaylists, ...(favSource ? [favSource] : []), ...(localSource ? [localSource] : [])];
 
           if (requestedName) {
-            const matched = findMatchingPlaylists(allPlaylists, requestedName);
+            const matched = findMatchingPlaylists(searchablePool, requestedName);
             if (matched.length === 1) {
               const outcome = await playSavedPlaylist(matched[0], deps);
               results.push({
@@ -1682,11 +1895,10 @@ export async function executeAssistantActions(
               });
               break;
             }
-            candidates = matched.length > 1 ? matched : allPlaylists;
+            candidates = matched.length > 1 ? matched : searchablePool;
           } else {
-            // User just said "play my playlist" / "play the playlist"
-            if (allPlaylists.length === 1) {
-              const outcome = await playSavedPlaylist(allPlaylists[0], deps);
+            if (searchablePool.length === 1) {
+              const outcome = await playSavedPlaylist(searchablePool[0], deps);
               results.push({
                 id,
                 type: action.type,
@@ -1695,36 +1907,33 @@ export async function executeAssistantActions(
               });
               break;
             }
-            candidates = allPlaylists;
+            candidates = searchablePool;
           }
 
-          // More than 1 candidate playlist — ask the user with 5s mic follow-up!
           const listNames = candidates
-            .slice(0, 5)
+            .slice(0, 6)
             .map((p) => `"${p.title}"`)
             .join(', ');
           const promptText =
-            requestedName && findMatchingPlaylists(allPlaylists, requestedName).length === 0
-              ? `Couldn't find "${requestedName}". Which playlist should I play: ${listNames}? I'll pick one randomly in 5 seconds.`
-              : `Which playlist should I play: ${listNames}? I'll pick one randomly in 5 seconds.`;
+            requestedName && findMatchingPlaylists(searchablePool, requestedName).length === 0
+              ? `Couldn't find "${requestedName}". Which playlist should I play: ${listNames}?`
+              : `Which playlist should I play: ${listNames}?`;
 
           if (deps.onRequestPlaylistChoice) {
-            deps.onRequestPlaylistChoice(candidates, promptText);
+            deps.onRequestPlaylistChoice(candidates.slice(0, 6), promptText);
             results.push({
               id,
               type: action.type,
               status: 'info',
-              summary: `Waiting 5s for your choice: ${listNames} (random pick if silent)`,
+              summary: `Multiple playlists found — choose one: ${listNames}`,
             });
           } else {
-            // Fallback if no interactive chooser is mounted
-            const randomPick = candidates[Math.floor(Math.random() * candidates.length)];
-            const outcome = await playSavedPlaylist(randomPick, deps);
+            deps.setActiveScreen('library');
             results.push({
               id,
               type: action.type,
-              status: outcome.played ? 'success' : 'info',
-              summary: outcome.message,
+              status: 'info',
+              summary: promptText,
             });
           }
           break;

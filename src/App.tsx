@@ -1,4 +1,4 @@
-import { WifiOff, X } from 'lucide-react';
+import { Sparkles, WifiOff, X } from 'lucide-react';
 import { useState } from 'react';
 import { AmbientCanvas } from './components/AmbientCanvas';
 import { CreateChatGroupModal } from './components/CreateChatGroupModal';
@@ -21,7 +21,16 @@ import { RoomsProvider } from './context/RoomsContext';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 
 function AppShell() {
-  const { activeScreen, accentColor, isPlaying, currentTrack, playerError, clearPlayerError } = usePlayer();
+  const {
+    activeScreen,
+    accentColor,
+    isPlaying,
+    currentTrack,
+    playerError,
+    clearPlayerError,
+    dynamicMode,
+    toggleDynamicMode,
+  } = usePlayer();
   const isOnline = useOnlineStatus();
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
 
@@ -50,13 +59,34 @@ function AppShell() {
 
   return (
     <div className="relative min-h-screen max-w-full overflow-x-clip bg-[#09090C] text-[#F4F1F2]">
-      <AmbientCanvas accentColor={accentColor} isPlaying={isPlaying} />
+      <AmbientCanvas accentColor={accentColor} isPlaying={isPlaying} dynamicMode={dynamicMode} />
 
       <div className="relative z-10 flex min-h-screen max-w-full overflow-x-clip">
         <DesktopSidebar />
 
         <div className="flex min-w-0 max-w-full flex-1 flex-col overflow-x-clip">
           <MobileTopHeader />
+
+          <header className="sticky top-0 z-20 hidden h-12 items-center justify-end border-b border-white/[0.06] bg-[#09090C]/90 px-6 backdrop-blur-sm md:flex">
+            <button
+              type="button"
+              onClick={toggleDynamicMode}
+              aria-pressed={dynamicMode}
+              aria-label={dynamicMode ? 'Disable dynamic animations' : 'Enable dynamic animations'}
+              title={dynamicMode ? 'Dynamic background & robot physics: On' : 'Static lightweight mode: On'}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                dynamicMode
+                  ? 'border-[#E34855]/45 bg-[#761B2B]/25 text-[#F4F1F2]'
+                  : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA] hover:text-[#F4F1F2]'
+              }`}
+            >
+              <Sparkles
+                className={`h-3.5 w-3.5 ${dynamicMode ? 'text-[#E34855]' : 'text-[#71717A]'}`}
+                aria-hidden="true"
+              />
+              <span>Dynamic</span>
+            </button>
+          </header>
 
           {!isOnline && (
             <div

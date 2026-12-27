@@ -13,8 +13,6 @@ import {
   Send,
   SlidersHorizontal,
   Sparkles,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -32,11 +30,13 @@ import {
   type AssistantExecutorDeps,
   type AssistantPlaylistRef,
 } from '../lib/assistantActions';
-import { formatTasteSummaryForAI, getTopTasteCategories } from '../lib/tasteProfile';
 import {
-  isMobileDevice,
+  formatTasteSummaryForAI,
+  getTopTasteCategories,
+  serializeMoodWeightsForAI,
+} from '../lib/tasteProfile';
+import {
   isSpeechSynthesisSupported,
-  speakPhraseWait,
   speakReply,
   stopSpeaking,
 } from '../lib/voiceAssistant';
@@ -76,7 +76,6 @@ export function FloatingAIChat({
 
   const [expanded, setExpanded] = useState(false);
   const [walkingEnabled, setWalkingEnabled] = useState(true);
-  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(false);
   const [sensorsNote, setSensorsNote] = useState<string | null>(null);
   const [messages, setMessages] = useState<FloatingChatMsg[]>([]);
   const [input, setInput] = useState('');
@@ -140,6 +139,9 @@ export function FloatingAIChat({
       currentTrack: player.currentTrack,
       queue: player.queue,
       likedIds: player.likedIds,
+      recentEvents: player.recentEvents,
+      tasteProfile: player.tasteProfile,
+      tasteWeights: serializeMoodWeightsForAI(player.tasteProfile),
       trackCache: player.trackCache,
       isPlaying: player.isPlaying,
       volume: player.volume,
@@ -161,6 +163,7 @@ export function FloatingAIChat({
       renamePlaylist: player.renamePlaylist,
       deletePlaylist: player.deletePlaylist,
       playlists: player.playlists,
+      localFiles: player.localFiles,
       addTrackToPlaylist: player.addTrackToPlaylist,
       removeTrackFromPlaylist: player.removeTrackFromPlaylist,
       reorderPlaylistTracks: player.reorderPlaylistTracks,
@@ -213,7 +216,6 @@ export function FloatingAIChat({
   const broadcastLockRef = useRef(player.broadcastLock);
   const togglePlayPauseRef = useRef(player.togglePlayPause);
   const tasteRef = useRef(player.tasteProfile);
-  const voiceReplyRef = useRef(voiceReplyEnabled);
   const busyRef = useRef(loading || runningActions);
   const onToggleRef = useRef(onToggle);
   const isOpenRef = useRef(isOpen);
@@ -225,7 +227,6 @@ export function FloatingAIChat({
   broadcastLockRef.current = player.broadcastLock;
   togglePlayPauseRef.current = player.togglePlayPause;
   tasteRef.current = player.tasteProfile;
-  voiceReplyRef.current = voiceReplyEnabled;
   busyRef.current = loading || runningActions;
   onToggleRef.current = onToggle;
   isOpenRef.current = isOpen;
@@ -266,20 +267,7 @@ export function FloatingAIChat({
       setPendingPlaylistChoice(null);
       stopSpeaking();
 
-      const mobile = isMobileDevice();
-      const willAttemptPlay = chosen.trackIds.length > 0;
-      if (willAttemptPlay) {
-        flashRobotStatus('Playing the song…', 3500);
-        if (!mobile && voiceReplyRef.current && isSpeechSynthesisSupported()) {
-          setSpeakingStateRef.current(true);
-          await speakPhraseWait('Playing the song', {
-            maxWaitMs: 1400,
-            onStart: () => setSpeakingStateRef.current(true),
-          });
-        }
-      }
-
-      // playSavedPlaylist awaits onBeforeStartPlayback so mic turns ON before music/video starts!
+      const wasPlaying = isPlayingRef.current;
       const outcome = await playSavedPlaylist(chosen, executorDepsRef.current);
       const text =
         reason === 'random'
@@ -302,10 +290,8 @@ export function FloatingAIChat({
         },
       ]);
       flashRobotStatus(outcome.message, 4500);
-      if (outcome.played) {
-        // Mic is already armed (started before playback) — leave it running without restarting or reading title over music
-        notifyVoiceDoneRef.current();
-      } else if (voiceReplyRef.current && isSpeechSynthesisSupported() && !mobile) {
+
+      if (!outcome.played && !wasPlaying && !isPlayingRef.current && isSpeechSynthesisSupported()) {
         setSpeakingStateRef.current(true);
         speakReply(
           outcome.message,
@@ -328,7 +314,6 @@ export function FloatingAIChat({
       flashRobotStatus(promptText, 9000);
 
       const beginFiveSecMic = () => {
-        // Guard against stale choice if user already clicked/typed
         if (!pendingChoiceRef.current) return;
         clearChoiceTimers();
         startFollowUpRef.current({
@@ -344,8 +329,7 @@ export function FloatingAIChat({
         });
       };
 
-      // Required interactive question — always speak aloud even when routine speaker replies are off
-      if (isSpeechSynthesisSupported()) {
+      if (!isPlayingRef.current && isSpeechSynthesisSupported()) {
         setSpeakingStateRef.current(true);
         let started = false;
         const startOnce = () => {
@@ -353,7 +337,6 @@ export function FloatingAIChat({
           started = true;
           beginFiveSecMic();
         };
-        // Safety timer in case browser TTS doesn't fire onend promptly
         choiceSafetyTimerRef.current = window.setTimeout(startOnce, 6500);
         speakReply(
           promptText,
@@ -414,7 +397,7 @@ export function FloatingAIChat({
       ]);
 
       flashRobotStatus(confirmText, 5000);
-      if (voiceReplyRef.current && isSpeechSynthesisSupported()) {
+      if (!isPlayingRef.current && isSpeechSynthesisSupported()) {
         setSpeakingStateRef.current(true);
         speakReply(
           confirmText,
@@ -449,8 +432,7 @@ export function FloatingAIChat({
         });
       };
 
-      // Required confirmation question — always speak aloud even when routine speaker replies are off
-      if (isSpeechSynthesisSupported()) {
+      if (!isPlayingRef.current && isSpeechSynthesisSupported()) {
         setSpeakingStateRef.current(true);
         let started = false;
         const startOnce = () => {
@@ -559,12 +541,15 @@ export function FloatingAIChat({
     setLoading(true);
     setThinkingRef.current();
 
+    const wasPlayingBefore = isPlayingRef.current;
+
     try {
       const response = await sendAssistantMessage({
         message: text,
         history: nextHistory.slice(-8).map((m) => ({ role: m.role, text: m.text })),
         playerContext: buildAssistantAppContext(executorDepsRef.current),
         tasteSummary: formatTasteSummaryForAI(tasteRef.current) || undefined,
+        tasteWeights: serializeMoodWeightsForAI(tasteRef.current),
       });
 
       const assistantId = `a_${Date.now()}`;
@@ -579,39 +564,6 @@ export function FloatingAIChat({
       ]);
       setLoading(false);
 
-      const willSearchAndPlay = Boolean(
-        response.actions?.some((a) => a.type === 'search_and_play')
-      );
-      const playPlaylistAction = response.actions?.find((a) => a.type === 'play_playlist');
-      const willPlayPlaylist = Boolean(playPlaylistAction);
-      const savedPlaylists = executorDepsRef.current.playlists ?? [];
-      const matchingNamedPlaylists = playPlaylistAction?.playlistName
-        ? savedPlaylists.filter((p) =>
-            p.title.toLowerCase().includes(playPlaylistAction.playlistName!.trim().toLowerCase())
-          )
-        : [];
-      const willLikelyPlayPlaylistNow = Boolean(
-        playPlaylistAction &&
-          (savedPlaylists.length === 1 || matchingNamedPlaylists.length === 1) &&
-          (savedPlaylists.length === 1 ? savedPlaylists[0].trackIds.length > 0 : matchingNamedPlaylists[0].trackIds.length > 0)
-      );
-      const willPlayTrack = willSearchAndPlay || willPlayPlaylist;
-      const shouldAnnounceBeforePlay = willSearchAndPlay || willLikelyPlayPlaylistNow;
-      const mobile = isMobileDevice();
-
-      let announcedPlaying = false;
-      if (shouldAnnounceBeforePlay) {
-        flashRobotStatus('Playing the song…', 3500);
-        if (!mobile && voiceReplyRef.current && isSpeechSynthesisSupported()) {
-          announcedPlaying = true;
-          setSpeakingStateRef.current(true);
-          await speakPhraseWait('Playing the song', {
-            maxWaitMs: 1400,
-            onStart: () => setSpeakingStateRef.current(true),
-          });
-        }
-      }
-
       let askedPlaylistChoice = false;
       let askedMergeDelete = false;
       let actionResults: AssistantActionResult[] = [];
@@ -620,8 +572,6 @@ export function FloatingAIChat({
         setSearchingRef.current();
         const prevChoice = pendingChoiceRef.current;
         const prevMergeAsk = pendingMergeDeleteRef.current;
-        // executeAssistantActions awaits onBeforeStartPlayback right before playTrack,
-        // so the wake-word mic turns ON first and music/video starts AFTER with zero cutoff!
         actionResults = await executeAssistantActions(
           response.actions,
           executorDepsRef.current,
@@ -640,7 +590,6 @@ export function FloatingAIChat({
       }
 
       if (askedPlaylistChoice || askedMergeDelete) {
-        // Keep the voice flow alive — chooser/merge confirmation speaks the question & opens 5s mic
         return;
       }
 
@@ -654,39 +603,15 @@ export function FloatingAIChat({
         flashRobotStatus(narration, 5500);
       }
 
-      const didStartPlayback = actionResults.some(
+      const didTriggerPlayback = actionResults.some(
         (r) =>
-          (r.type === 'search_and_play' || r.type === 'play_playlist') && r.status === 'success'
+          r.status === 'success' &&
+          (['search_and_play', 'play_playlist', 'join_group_room', 'join_live_room', 'create_live_room'].includes(r.type) ||
+            (r.type === 'control_playback' && /resumed|playing/i.test(r.summary)))
       );
 
-      if (didStartPlayback) {
-        if (mobile) {
-          // Mic is already ON (started before playback) — leave it armed silently so music isn't interrupted
-          notifyVoiceDoneRef.current();
-          return;
-        }
-        // Desktop: say only "Playing the song" if not already announced, never read full title over music
-        if (!announcedPlaying && voiceReplyRef.current && isSpeechSynthesisSupported()) {
-          setSpeakingStateRef.current(true);
-          speakReply(
-            'Playing the song',
-            () => setSpeakingStateRef.current(true),
-            () => setSpeakingStateRef.current(false)
-          );
-        } else {
-          notifyVoiceDoneRef.current();
-        }
-        return;
-      }
-
-      if (willPlayTrack && announcedPlaying && !actionResults.some((r) => r.status === 'error')) {
-        notifyVoiceDoneRef.current();
-        return;
-      }
-
-      const skipSpeechWhileMusicPlays = mobile && isPlayingRef.current;
-
-      if (!skipSpeechWhileMusicPlays && voiceReplyRef.current && isSpeechSynthesisSupported() && narration) {
+      // Speak automatically only when no playback started and no song/video is currently playing
+      if (!didTriggerPlayback && !wasPlayingBefore && !isPlayingRef.current && isSpeechSynthesisSupported() && narration) {
         setSpeakingStateRef.current(true);
         speakReply(
           narration.slice(0, 260),
@@ -738,16 +663,17 @@ export function FloatingAIChat({
   startFollowUpRef.current = voice.startFollowUpListening;
   ensureArmedForPlaybackRef.current = voice.ensureArmedForPlayback;
 
-  const refreshIfStaleRef = useRef(voice.refreshIfStale);
-  refreshIfStaleRef.current = voice.refreshIfStale;
-  const currentTrackId = player.currentTrack?.id ?? null;
+  const refreshBetweenTracksRef = useRef(voice.refreshBetweenTracks);
+  refreshBetweenTracksRef.current = voice.refreshBetweenTracks;
 
+  // Refresh mic recognition cleanly between tracks without disturbing playback
   useEffect(() => {
+    if (player.trackEndedNonce <= 0) return;
     const timer = window.setTimeout(() => {
-      refreshIfStaleRef.current(4000);
-    }, 600);
+      refreshBetweenTracksRef.current();
+    }, 650);
     return () => window.clearTimeout(timer);
-  }, [player.isPlaying, currentTrackId]);
+  }, [player.trackEndedNonce]);
 
   useEffect(() => {
     if (isOpen) {
@@ -785,13 +711,6 @@ export function FloatingAIChat({
     );
   };
 
-  const handleToggleVoiceReply = () => {
-    setVoiceReplyEnabled((prev) => {
-      if (prev) stopSpeaking();
-      return !prev;
-    });
-  };
-
   return (
     <>
       <RobotMascot
@@ -799,6 +718,7 @@ export function FloatingAIChat({
         isPlaying={player.isPlaying}
         hasBottomPlayer={Boolean(player.currentTrack)}
         walkingEnabled={walkingEnabled}
+        dynamicMode={player.dynamicMode}
         voiceMode={voice.mode}
         statusText={robotStatus}
         liveTranscript={voice.liveTranscript}
@@ -871,19 +791,6 @@ export function FloatingAIChat({
               </button>
               <button
                 type="button"
-                onClick={handleToggleVoiceReply}
-                aria-label={voiceReplyEnabled ? 'Mute spoken replies' : 'Enable spoken replies'}
-                title={voiceReplyEnabled ? 'Spoken reply: On' : 'Spoken reply: Off'}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                  voiceReplyEnabled
-                    ? 'text-[#E34855] hover:bg-[#19191F]'
-                    : 'text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
-                }`}
-              >
-                {voiceReplyEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-              </button>
-              <button
-                type="button"
                 onClick={() => setWalkingEnabled((prev) => !prev)}
                 aria-label={walkingEnabled ? 'Pause robot walking' : 'Resume robot walking'}
                 title={walkingEnabled ? 'Walk: On (click to stay)' : 'Walk: Off (click to wander)'}
@@ -895,15 +802,17 @@ export function FloatingAIChat({
               >
                 <Footprints className="h-4 w-4" />
               </button>
-              <button
-                type="button"
-                onClick={enableTiltSensor}
-                aria-label="Enable tilt sensor for robot"
-                title="Tilt sensor"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2]"
-              >
-                <Compass className="h-4 w-4" />
-              </button>
+              {player.dynamicMode && (
+                <button
+                  type="button"
+                  onClick={enableTiltSensor}
+                  aria-label="Enable tilt sensor for robot"
+                  title="Tilt sensor"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#19191F] hover:text-[#F4F1F2]"
+                >
+                  <Compass className="h-4 w-4" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setExpanded((prev) => !prev)}
@@ -934,7 +843,7 @@ export function FloatingAIChat({
                   Sign in to use Music Assistant
                 </h2>
                 <p className="max-w-sm text-xs leading-relaxed text-[#A1A1AA]">
-                  Guests can keep listening, searching, and throwing the robot around freely. Sign in with Google to use hands-free voice commands, manage your playlists &amp; library, clear your queue, and send group messages.
+                  Guests can keep listening, searching, and exploring freely. Sign in with Google to use automatic voice commands, manage your playlists &amp; library, clear your queue, and send group messages.
                 </p>
               </div>
               <button

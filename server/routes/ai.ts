@@ -43,6 +43,19 @@ interface AssistantRequestBody {
     activeScreen?: string;
   };
   tasteSummary?: string;
+  tasteWeights?: Record<string, number>;
+}
+
+function formatMoodWeightsContext(weights?: Record<string, number>): string {
+  if (!weights || typeof weights !== 'object') return '';
+  const entries = Object.entries(weights)
+    .filter(([, val]) => typeof val === 'number' && Number.isFinite(val) && val > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8);
+  if (entries.length === 0) return '';
+  return entries
+    .map(([key, val]) => `${key.replace(/_/g, ' ')}: ${Math.round(val * 100)}%`)
+    .join(', ');
 }
 
 const ASSISTANT_TOOLS = [
@@ -182,6 +195,12 @@ const ASSISTANT_TOOLS = [
           ],
         },
         playlistName: { type: 'string', description: 'Existing saved playlist title to target.' },
+        librarySource: {
+          type: 'string',
+          enum: ['all', 'playlists', 'favourites', 'local'],
+          description:
+            'For play_playlist when user asks to play from their library, playlists, favorites/liked songs, or local files without naming a specific track.',
+        },
         title: { type: 'string', description: 'New playlist title for create_playlist, rename_playlist, or merge_playlists.' },
         description: { type: 'string', description: 'Optional playlist description.' },
         songs: {
@@ -529,6 +548,10 @@ function mapToolCallToClientActions(
           ...(typeof args.playlistName === 'string' && args.playlistName.trim()
             ? { playlistName: args.playlistName.trim() }
             : {}),
+          ...(typeof args.librarySource === 'string' &&
+          ['all', 'playlists', 'favourites', 'local'].includes(args.librarySource)
+            ? { librarySource: args.librarySource }
+            : {}),
           ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
           ...(typeof args.description === 'string' && args.description.trim()
             ? { description: args.description.trim() }
@@ -731,9 +754,9 @@ aiRouter.post('/ai/assistant', async (req, res) => {
 
   if (!isGeminiConfigured()) {
     res.status(503).json({
-      code: 'GEMINI_NOT_CONFIGURED',
+      code: 'ASSISTANT_NOT_CONFIGURED',
       error:
-        'Assistant is not configured on the server yet. Add MUSIC_API_KEY (or GEMINI_API_KEY) in Settings > Secrets to enable the assistant.',
+        'Assistant is not configured on the server yet. Add your assistant API key in Settings > Secrets.',
     });
     return;
   }
@@ -750,23 +773,27 @@ aiRouter.post('/ai/assistant', async (req, res) => {
       : 'None';
 
   const ctx = body.playerContext ?? { isPlaying: false, currentTitle: null, isDemoSynth: false };
+  const moodWeightsContext = formatMoodWeightsContext(body.tasteWeights);
 
   const systemInstruction = [
     'You are the interactive music & social controller inside Justice.',
     'You control the app directly via function tool calls. Whenever the user asks to perform ANY action (play, queue, search, control playback, edit playlists, create/switch chat groups, add @username members, join private Group Music Room 1 or 2, start or join Public Live Rooms, add songs to room queues, or chat in groups/live rooms), ALWAYS invoke the appropriate function tool(s) instead of telling the user to do it manually.',
     'Critical Rules:',
-    '- Saved playlists: If user says "play my playlist", "play the playlist", or names a playlist in `playlistNames`, call `manage_playlist` with `action: "play_playlist"` (NEVER `play_song`).',
+    '- Saved playlists & library: If user says "play from my library", "play my library", "play my songs", "play my favorites", "play my local files", "play my playlist", or names a playlist in `playlistNames` without naming a specific song, call `manage_playlist` with `action: "play_playlist"` (set `librarySource` to `"favourites"` for favorites/liked songs, `"local"` for local files, `"playlists"` for playlists, or `"all"` for generic library; set `playlistName` when a playlist name is given). NEVER call `play_song` when they want to pick from their library or playlists.',
     '- Playlist ordering: Handle "put first song at bottom" (`move_first_to_last`), "move X to position N" (`reorderMode: "move"`), "swap X and Y" (`reorderMode: "swap"`), "shuffle playlist" (`reorderMode: "shuffle"`).',
     '- Social chat groups: Each group has 2 private music rooms (`roomSlot: 1` or `2`). Use `create_chat_group`, `add_group_member`, `switch_group`, `send_group_message`, and `join_group_room` cleanly.',
     '- Sending a song in group chat or live room chat: pass `query` (e.g. "Kesariya") or `shareCurrentTrack: true` so Justice attaches a playable track card.',
     '- Public Live Rooms (`liveRoomNames`): Open worldwide music rooms with synced playback, collaborative queue, and chat. Use `create_live_room`, `join_live_room`, `queue_songs_in_room`, `control_room`, and `send_live_room_message`.',
     '- Room sync rules: Music rooms and Live Rooms run continuously from the server clock and cannot be paused locally. If a user asks to stop listening while in a room (`activeRoomSummary` is non-null), call `control_room` with `command: "leave"` (or inform them it cannot be paused without leaving).',
     '- Queue routing: If the user specifies a room ("in room 1", "in live room") OR `activeRoomSummary` is non-null and they say "add X to queue" / "queue X" / "skip song in the room", use `queue_songs_in_room` / `control_room`. Otherwise use `queue_songs` / `control_playback` for personal playback.',
+    '- Mood detection & proportional suggestions: Detect mood or vibe cues in the message (such as romantic, phonk, sad, english, movie/OST, lofi, chill, acoustic, devotional) and pair them with the listener mood weights. For open-ended requests ("play something good", "suggest songs", "surprise me", mood queues), vary picks proportionally across the listener mood shares instead of repeating a single category every time.',
     '- Discovery vs Action: Use `search_catalogue` ONLY when you need to inspect real available songs before recommending/replying; otherwise call action tools directly in parallel or sequence.',
     '- Keep spoken/written replies concise, plain prose, zero markdown tables or emojis.',
     `- Connected music provider(s): ${providerSummary}.`,
     `- Live Justice state: ${JSON.stringify(ctx)}.`,
-    ...(typeof body.tasteSummary === 'string' && body.tasteSummary.trim()
+    ...(moodWeightsContext
+      ? [`- Listener mood weights (proportional share): ${moodWeightsContext}.`]
+      : typeof body.tasteSummary === 'string' && body.tasteSummary.trim()
       ? [`- Listener taste profile (higher = listened more): ${body.tasteSummary.trim().slice(0, 300)}.`]
       : []),
   ].join('\n');
@@ -906,6 +933,7 @@ interface PickTrackRequestBody {
   userRequest?: string;
   query?: string;
   tasteSummary?: string;
+  tasteWeights?: Record<string, number>;
   candidates?: PickTrackCandidate[];
 }
 
@@ -933,21 +961,25 @@ aiRouter.post('/ai/pick-track', async (req, res) => {
     })
     .join('\n');
 
+  const moodWeightsContext = formatMoodWeightsContext(body.tasteWeights);
+
   const systemInstruction = [
     'You are the music track selector for Justice.',
-    'Given a user request, a search query, optional listener mood/taste profile, and up to 5–8 candidate tracks, pick the SINGLE best track to play.',
+    'Given a user request, a search query, optional listener mood weights, and up to 5–8 candidate tracks, pick the SINGLE best track to play.',
     'Selection rules:',
     '- Prioritize the EXACT song title and original artist the user asked for.',
     '- Avoid unrelated reply songs, parodies, covers, slowed/reverb, mashups, lyric edits, or random songs sharing only one word unless the user explicitly asked for them.',
     '- Avoid LIVE radio stations unless the user asked for radio/live.',
-    '- When multiple candidates match equally well, or when the user asked by mood/vibe (e.g. "something romantic" or "chill music"), use the listener mood/taste profile to choose the best fit.',
+    '- When multiple candidates match equally well, or when the user asked by mood/vibe (e.g. "something romantic", "phonk", "sad song", "chill music"), weigh the candidate moods (romantic, phonk, sad, english, movie, etc.) proportionally against the listener mood weights.',
     `- Return a valid chosenIndex between 0 and ${candidates.length - 1}.`,
   ].join('\n');
 
   const prompt = [
     `User request: ${userRequest || query}`,
     `Search query: ${query}`,
-    ...(typeof body.tasteSummary === 'string' && body.tasteSummary.trim()
+    ...(moodWeightsContext
+      ? [`Listener mood weights: ${moodWeightsContext}`]
+      : typeof body.tasteSummary === 'string' && body.tasteSummary.trim()
       ? [`Listener taste profile (higher = listened more): ${body.tasteSummary.trim().slice(0, 300)}`]
       : []),
     '',

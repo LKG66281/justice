@@ -14,8 +14,14 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { fetchTrackById } from '../lib/api';
+import { fetchTrackById, searchCatalogue } from '../lib/api';
 import { SonaAudioEngine } from '../lib/audioEngine';
+import {
+  buildMissingDefaultPlaylists,
+  findSongInUserPlaylists,
+  hasDefaultPlaylistsSeeded,
+  markDefaultPlaylistsSeeded,
+} from '../lib/defaultPlaylists';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { AUDIO_ENGINE_DEMO_TRACKS, EQ_PRESETS } from '../lib/mediaAssets';
 import {
@@ -33,7 +39,7 @@ import type { ListeningEvent } from '../types/recommendations';
 import { useAuth } from './AuthContext';
 
 export type AppScreen = 'home' | 'search' | 'discover' | 'assistant' | 'library' | 'social' | 'profile' | 'about';
-export type PlayerPanelTab = 'now' | 'queue' | 'audio';
+export type PlayerPanelTab = 'now' | 'queue';
 
 interface PlayerContextValue {
   activeScreen: AppScreen;
@@ -65,11 +71,16 @@ interface PlayerContextValue {
   attachYouTubeIframe: (el: HTMLIFrameElement | null) => void;
   playerError: string | null;
   clearPlayerError: () => void;
+  trackEndedNonce: number;
+  dynamicMode: boolean;
+  toggleDynamicMode: () => void;
 
   // Library & synced state (Firestore when signed in, localStorage when guest)
   isCloudSynced: boolean;
   likedIds: string[];
   playlists: Playlist[];
+  localFiles: Track[];
+  addLocalFiles: (tracks: Track[]) => void;
   recentEvents: ListeningEvent[];
   tasteProfile: TasteProfileData;
   trackCache: Record<string, Track>;
@@ -79,7 +90,17 @@ interface PlayerContextValue {
   broadcastLock: boolean;
   setBroadcastLock: (locked: boolean) => void;
   setBeforePersonalPlayHandler: (handler: (() => void) | null) => void;
-  playTrack: (track: Track, newQueue?: Track[], options?: { startAtSec?: number; fromRoom?: boolean }) => void;
+  playTrack: (
+    track: Track,
+    newQueue?: Track[],
+    options?: {
+      startAtSec?: number;
+      fromRoom?: boolean;
+      playlistId?: string;
+      playlistTitle?: string;
+      preserveQueue?: boolean;
+    }
+  ) => void;
   closeEmbedTrack: () => void;
   pausePlayback: (force?: boolean) => void;
   resumePlayback: () => void;
@@ -113,7 +134,7 @@ interface PlayerContextValue {
   mergePlaylists: (sourceIds: string[], targetTitle: string, deleteSources?: boolean) => Playlist | null;
   recordEvent: (
     event: Omit<ListeningEvent, 'id' | 'userId' | 'timestamp'>,
-    tasteHint?: { title?: string; isLive?: boolean }
+    tasteHint?: { title?: string; isLive?: boolean; playlistTitle?: string }
   ) => void;
   clearListeningEvents: () => void;
   resetTasteProfile: () => void;
@@ -128,6 +149,7 @@ const STORAGE_KEYS = {
   playlists: 'sona_local_playlists_v1',
   events: 'sona_local_events_v1',
   trackCache: 'sona_track_meta_cache_v1',
+  dynamicMode: 'justice_dynamic_mode_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -168,9 +190,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [playerPanel, setPlayerPanel] = useState<PlayerPanelTab>('now');
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [broadcastLock, setBroadcastLockState] = useState(false);
+  const [trackEndedNonce, setTrackEndedNonce] = useState(0);
+  const [dynamicMode, setDynamicMode] = useState<boolean>(() =>
+    readStorage<boolean>(STORAGE_KEYS.dynamicMode, true)
+  );
 
   const [likedIds, setLikedIds] = useState<string[]>(() => readStorage<string[]>(STORAGE_KEYS.liked, []));
   const [playlists, setPlaylists] = useState<Playlist[]>(() => readStorage<Playlist[]>(STORAGE_KEYS.playlists, []));
+  const [localFiles, setLocalFiles] = useState<Track[]>([]);
   const [recentEvents, setRecentEvents] = useState<ListeningEvent[]>(() =>
     readStorage<ListeningEvent[]>(STORAGE_KEYS.events, [])
   );
@@ -180,6 +207,23 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   );
   const tasteSaveTimerRef = useRef<number | null>(null);
   const pendingTasteRef = useRef<TasteProfileData | null>(null);
+
+  const addLocalFiles = useCallback((tracks: Track[]) => {
+    if (tracks.length === 0) return;
+    setLocalFiles((prev) => [...tracks, ...prev]);
+  }, []);
+
+  const toggleDynamicMode = useCallback(() => {
+    setDynamicMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_KEYS.dynamicMode, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   const rememberTrack = useCallback((track: Track) => {
     if (track.providerId === 'youtube') {
@@ -213,8 +257,28 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const broadcastLockRef = useRef(false);
   const beforePersonalPlayHandlerRef = useRef<(() => void) | null>(null);
   const externalTrackEndHandlerRef = useRef<((endedTrack: Track) => void) | null>(null);
-  const stateRef = useRef({ currentTrack, queue, shuffle, repeat, positionSec, uid, playlists, trackCache });
-  stateRef.current = { currentTrack, queue, shuffle, repeat, positionSec, uid, playlists, trackCache };
+  const stateRef = useRef({
+    currentTrack,
+    queue,
+    shuffle,
+    repeat,
+    positionSec,
+    uid,
+    playlists,
+    trackCache,
+    recentEvents,
+  });
+  stateRef.current = {
+    currentTrack,
+    queue,
+    shuffle,
+    repeat,
+    positionSec,
+    uid,
+    playlists,
+    trackCache,
+    recentEvents,
+  };
 
   // Load persisted EQ preset from Firestore preferences when signed in
   useEffect(() => {
@@ -230,12 +294,73 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     engineRef.current?.applyEq(nextEq);
   }, [uid, eqPresetPref]);
 
-  // Load cloud library once per sign-in (bounded one-time reads to stay quota-friendly)
+  // Load cloud library once per sign-in, and seed default playlists once per account or guest session
   useEffect(() => {
     if (!authReady) return;
+
+    const populateSeededPlaylistTracks = async (
+      seeded: Array<{ playlist: Playlist; seedQuery: string }>,
+      activeUid: string | null,
+      isCancelled: () => boolean
+    ) => {
+      if (seeded.length === 0) return;
+      await Promise.allSettled(
+        seeded.map(async ({ playlist, seedQuery }) => {
+          try {
+            const { status, data } = await searchCatalogue<Track>(seedQuery, 'tracks', 8, { provider: 'all' });
+            if (isCancelled() || status >= 400) return;
+            const playable = (data.items ?? []).filter(
+              (t) =>
+                !t.isLive &&
+                !t.isDemoSynth &&
+                (t.availability === 'full' || t.availability === 'embed_only' || t.availability === 'preview')
+            );
+            const picked = playable.slice(0, 5);
+            if (picked.length === 0) return;
+
+            picked.forEach(rememberTrack);
+            const nextIds = picked.map((t) => t.id);
+
+            setPlaylists((prev) =>
+              prev.map((p) =>
+                p.id === playlist.id && p.trackIds.length === 0
+                  ? { ...p, trackIds: nextIds, updatedAt: new Date().toISOString() }
+                  : p
+              )
+            );
+
+            if (activeUid) {
+              await updateDoc(doc(db, 'users', activeUid, 'playlists', playlist.id), {
+                trackIds: nextIds,
+                updatedAt: serverTimestamp(),
+              }).catch(() => undefined);
+            }
+          } catch {
+            // Keep empty playlist ready if search provider is offline
+          }
+        })
+      );
+    };
+
     if (!uid) {
       setLikedIds(readStorage<string[]>(STORAGE_KEYS.liked, []));
-      setPlaylists(readStorage<Playlist[]>(STORAGE_KEYS.playlists, []));
+      const localPlaylists = readStorage<Playlist[]>(STORAGE_KEYS.playlists, []);
+      if (!hasDefaultPlaylistsSeeded(null)) {
+        markDefaultPlaylistsSeeded(null);
+        const missing = buildMissingDefaultPlaylists(localPlaylists, 'local_preview');
+        if (missing.length > 0) {
+          const combined = [...localPlaylists, ...missing.map((m) => m.playlist)];
+          setPlaylists(combined);
+          let cancelledGuest = false;
+          populateSeededPlaylistTracks(missing, null, () => cancelledGuest).catch(() => undefined);
+          setRecentEvents(readStorage<ListeningEvent[]>(STORAGE_KEYS.events, []));
+          setTasteProfile(loadLocalTasteProfile());
+          return () => {
+            cancelledGuest = true;
+          };
+        }
+      }
+      setPlaylists(localPlaylists);
       setRecentEvents(readStorage<ListeningEvent[]>(STORAGE_KEYS.events, []));
       setTasteProfile(loadLocalTasteProfile());
       return;
@@ -276,64 +401,104 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (tasteSnap && tasteSnap.exists()) {
           setTasteProfile(normalizeTasteProfile(tasteSnap.data()));
         } else {
-          // Initialize from empty cloud taste profile so guest history doesn't silently overwrite account
           setTasteProfile(createEmptyTasteProfile());
         }
 
-        setPlaylists(
-          plSnap.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: data.id,
-              ownerId: data.ownerId,
-              title: data.title,
-              description: data.description ?? '',
-              isPublic: Boolean(data.isPublic),
-              source: (data.source as Playlist['source']) ?? 'user',
-              trackIds: Array.isArray(data.trackIds) ? data.trackIds : [],
-              createdAt: data.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
-              updatedAt: data.updatedAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
-            };
-          })
-        );
+        const loadedPlaylists: Playlist[] = plSnap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: data.id,
+            ownerId: data.ownerId,
+            title: data.title,
+            description: data.description ?? '',
+            isPublic: Boolean(data.isPublic),
+            source: (data.source as Playlist['source']) ?? 'user',
+            trackIds: Array.isArray(data.trackIds) ? data.trackIds : [],
+            createdAt: data.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
+            updatedAt: data.updatedAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
+          };
+        });
+
+        let finalPlaylists = loadedPlaylists;
+        if (!hasDefaultPlaylistsSeeded(uid)) {
+          markDefaultPlaylistsSeeded(uid);
+          const missing = buildMissingDefaultPlaylists(loadedPlaylists, uid);
+          if (missing.length > 0) {
+            const batch = writeBatch(db);
+            missing.forEach(({ playlist }) => {
+              batch.set(doc(db, 'users', uid, 'playlists', playlist.id), {
+                id: playlist.id,
+                ownerId: uid,
+                title: playlist.title,
+                description: playlist.description,
+                isPublic: false,
+                source: 'user',
+                trackIds: [],
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            });
+            await batch.commit().catch(() => undefined);
+            if (cancelled) return;
+            finalPlaylists = [...loadedPlaylists, ...missing.map((m) => m.playlist)];
+            populateSeededPlaylistTracks(missing, uid, () => cancelled).catch(() => undefined);
+          }
+        }
+
+        setPlaylists(finalPlaylists);
 
         const likedTrackDocs = likedSnap.docs.map((d) => d.data());
         const nextLikedIds = likedTrackDocs.map((d) => String(d.trackId));
         setLikedIds(nextLikedIds);
 
-        // Hydrate any liked tracks missing from local trackCache using stored metadata or local YouTube cache first
+        // Hydrate any liked or playlist tracks missing from local trackCache
         const cachedNow = readStorage<Record<string, Track>>(STORAGE_KEYS.trackCache, {});
         const demoIdSet = new Set(AUDIO_ENGINE_DEMO_TRACKS.map((t) => t.id));
         const toHydrate: Array<{ fullId: string; providerId: string; providerTrackId: string }> = [];
+        const queuedHydrateIds = new Set<string>();
 
-        for (const d of likedTrackDocs) {
-          const fullId = String(d.trackId ?? '');
-          if (!fullId || cachedNow[fullId] || demoIdSet.has(fullId)) continue;
-          const rawProvider = String(d.providerId ?? '').trim();
-          if (!rawProvider || rawProvider === 'local_file' || rawProvider === 'local' || rawProvider === 'demo') {
-            continue;
-          }
+        const queueHydrateId = (fullId: string, rawProvider = '', explicitProviderTrackId = '') => {
+          if (!fullId || cachedNow[fullId] || demoIdSet.has(fullId) || queuedHydrateIds.has(fullId)) return;
+          if (rawProvider === 'local_file' || rawProvider === 'local' || rawProvider === 'demo') return;
           const prefixMatch = fullId.match(/^(youtube|yt|audius|jamendo|archive|radio|itunes)_(.+)$/);
           const providerId =
-            rawProvider ||
-            (prefixMatch ? (prefixMatch[1] === 'yt' ? 'youtube' : prefixMatch[1]) : '');
-          const providerTrackId =
-            (typeof d.providerTrackId === 'string' && d.providerTrackId.trim()) ||
-            (prefixMatch ? prefixMatch[2] : fullId);
-          if (!providerId || !providerTrackId) continue;
+            rawProvider || (prefixMatch ? (prefixMatch[1] === 'yt' ? 'youtube' : prefixMatch[1]) : '');
+          const providerTrackId = explicitProviderTrackId || (prefixMatch ? prefixMatch[2] : fullId);
+          if (!providerId || !providerTrackId) return;
 
           if (providerId === 'youtube') {
             const ytCached = getCachedYouTubeTrack(providerTrackId);
             if (ytCached) {
               rememberTrack(ytCached);
+              return;
+            }
+          }
+          queuedHydrateIds.add(fullId);
+          toHydrate.push({ fullId, providerId, providerTrackId });
+        };
+
+        for (const d of likedTrackDocs) {
+          const fullId = String(d.trackId ?? '');
+          if (!fullId || cachedNow[fullId] || demoIdSet.has(fullId)) continue;
+          const rawProvider = String(d.providerId ?? '').trim();
+          const explicitProviderTrackId = typeof d.providerTrackId === 'string' ? d.providerTrackId.trim() : '';
+
+          if (rawProvider === 'youtube') {
+            const ytId = explicitProviderTrackId || fullId.replace(/^(youtube|yt)_/, '');
+            const ytCached = getCachedYouTubeTrack(ytId);
+            if (ytCached) {
+              rememberTrack(ytCached);
               continue;
             }
-            // Reconstruct directly from stored Firestore music metadata when available (zero YouTube API quota)
-            if (typeof d.title === 'string' && typeof d.artist === 'string' && (typeof d.artworkUrl === 'string' || typeof d.durationSec === 'number')) {
+            if (
+              typeof d.title === 'string' &&
+              typeof d.artist === 'string' &&
+              (typeof d.artworkUrl === 'string' || typeof d.durationSec === 'number')
+            ) {
               rememberTrack({
                 id: fullId,
                 providerId: 'youtube',
-                providerTrackId,
+                providerTrackId: ytId,
                 title: d.title,
                 artist: d.artist,
                 album: 'YouTube Music',
@@ -342,7 +507,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
                 genre: typeof d.genre === 'string' && d.genre ? d.genre : 'Music',
                 mood: typeof d.mood === 'string' && d.mood ? d.mood : undefined,
                 availability: 'embed_only',
-                streamUrl: `https://www.youtube.com/embed/${providerTrackId}`,
+                streamUrl: `https://www.youtube.com/embed/${ytId}`,
                 licenseInfo: 'Official embedded YouTube Music player',
                 attribution: 'Music via YouTube',
                 isDemoSynth: false,
@@ -351,20 +516,28 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
             }
           }
 
-          toHydrate.push({ fullId, providerId, providerTrackId });
+          queueHydrateId(fullId, rawProvider, explicitProviderTrackId);
+        }
+
+        for (const pl of finalPlaylists) {
+          for (const tid of pl.trackIds) {
+            queueHydrateId(tid);
+          }
         }
 
         if (toHydrate.length > 0) {
           Promise.allSettled(
-            toHydrate.slice(0, 20).map((item) => fetchTrackById(item.providerId, item.providerTrackId))
-          ).then((settled) => {
-            if (cancelled) return;
-            settled.forEach((res) => {
-              if (res.status === 'fulfilled' && res.value) {
-                rememberTrack(res.value);
-              }
-            });
-          }).catch(() => undefined);
+            toHydrate.slice(0, 24).map((item) => fetchTrackById(item.providerId, item.providerTrackId))
+          )
+            .then((settled) => {
+              if (cancelled) return;
+              settled.forEach((res) => {
+                if (res.status === 'fulfilled' && res.value) {
+                  rememberTrack(res.value);
+                }
+              });
+            })
+            .catch(() => undefined);
         }
 
         setRecentEvents(
@@ -402,7 +575,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [authReady, uid]);
+  }, [authReady, uid, rememberTrack]);
 
   // Persist guest mode changes locally
   useEffect(() => {
@@ -472,7 +645,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const recordEvent = useCallback(
     (
       event: Omit<ListeningEvent, 'id' | 'userId' | 'timestamp'>,
-      tasteHint?: { title?: string; isLive?: boolean }
+      tasteHint?: { title?: string; isLive?: boolean; playlistTitle?: string }
     ) => {
       const activeUid = stateRef.current.uid;
       const id = `evt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -484,11 +657,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       };
       setRecentEvents((prev) => [entry, ...prev].slice(0, 120));
 
-      // Update compact 12-category music taste variables
+      // Update weighted mood/category preferences with gentle decay
       setTasteProfile((prev) => {
         const { next, changed } = applyTasteSignal(prev, event.eventType, {
           title: tasteHint?.title,
           isLive: tasteHint?.isLive,
+          playlistTitle: tasteHint?.playlistTitle,
           providerId: event.providerId,
           genre: event.genre,
           artist: event.artist,
@@ -535,6 +709,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const handleTrackEnd = useCallback(() => {
+    setTrackEndedNonce((n) => n + 1);
     const { currentTrack: track, queue: q, shuffle: shuf, repeat: rep } = stateRef.current;
     if (track) {
       recordEvent(
@@ -570,6 +745,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       } else {
         engineRef.current?.loadAndPlay(track, 0);
       }
+      recordEvent(
+        {
+          providerId: track.providerId,
+          trackId: track.id,
+          eventType: 'track_replayed',
+          durationSec: track.durationSec,
+          progressSec: 0,
+          genre: track.genre,
+          artist: track.artist,
+          mood: track.mood,
+        },
+        { title: track.title, isLive: track.isLive }
+      );
       setIsPlaying(true);
       return;
     }
@@ -807,32 +995,65 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const playTrack = useCallback(
-    (track: Track, newQueue?: Track[], options?: { startAtSec?: number; fromRoom?: boolean }) => {
+    (
+      track: Track,
+      newQueue?: Track[],
+      options?: {
+        startAtSec?: number;
+        fromRoom?: boolean;
+        playlistId?: string;
+        playlistTitle?: string;
+        preserveQueue?: boolean;
+      }
+    ) => {
       if (!options?.fromRoom && broadcastLockRef.current) {
         beforePersonalPlayHandlerRef.current?.();
       }
 
       setPlayerError(null);
-      rememberTrack(track);
-      if (newQueue) {
-        newQueue.forEach(rememberTrack);
-        setQueue(newQueue);
+
+      // Playlist-first playback: check user playlists before relying on external/search queues
+      let effectiveTrack = track;
+      let effectiveQueue = newQueue;
+      let matchedPlaylistTitle = options?.playlistTitle;
+
+      if (!options?.fromRoom && !options?.preserveQueue && !track.isLive && !track.isDemoSynth) {
+        const playlistHit = findSongInUserPlaylists(
+          track,
+          stateRef.current.playlists,
+          stateRef.current.trackCache,
+          stateRef.current.recentEvents,
+          options?.playlistId
+        );
+        if (playlistHit) {
+          effectiveTrack = playlistHit.track;
+          effectiveQueue = playlistHit.queue;
+          matchedPlaylistTitle = playlistHit.playlist.title;
+        }
+      }
+
+      rememberTrack(effectiveTrack);
+      if (effectiveQueue) {
+        effectiveQueue.forEach(rememberTrack);
+        setQueue(effectiveQueue);
       } else {
-        setQueue((prev) => (prev.some((t) => t.id === track.id) ? prev : [...prev, track]));
+        setQueue((prev) =>
+          prev.some((t) => t.id === effectiveTrack.id) ? prev : [...prev, effectiveTrack]
+        );
       }
 
       const rawStart = options?.startAtSec ?? 0;
       const startAtSec =
-        !track.isLive && Number.isFinite(rawStart) && rawStart > 0.5 ? rawStart : 0;
-      const alreadyLoadedSameTrack = stateRef.current.currentTrack?.id === track.id;
+        !effectiveTrack.isLive && Number.isFinite(rawStart) && rawStart > 0.5 ? rawStart : 0;
+      const alreadyLoadedSameTrack = stateRef.current.currentTrack?.id === effectiveTrack.id;
 
-      setCurrentTrack(track);
+      setCurrentTrack(effectiveTrack);
       setPositionSec(startAtSec);
-      setDurationSec(track.durationSec);
-      setBufferedPercent(track.isDemoSynth ? 100 : 0);
-      setIsBuffering(!track.isDemoSynth);
+      setDurationSec(effectiveTrack.durationSec);
+      setBufferedPercent(effectiveTrack.isDemoSynth ? 100 : 0);
+      setIsBuffering(!effectiveTrack.isDemoSynth);
 
-      if (track.availability === 'embed_only') {
+      if (effectiveTrack.availability === 'embed_only') {
         engineRef.current?.pause();
         ytRef.current?.setPendingSeek(startAtSec > 0.5 ? startAtSec : null);
         if (alreadyLoadedSameTrack && startAtSec > 0.5) {
@@ -843,22 +1064,26 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       } else {
         ytRef.current?.setPendingSeek(null);
         ytRef.current?.stop();
-        engineRef.current?.loadAndPlay(track, startAtSec);
+        engineRef.current?.loadAndPlay(effectiveTrack, startAtSec);
         setIsPlaying(true);
       }
 
       recordEvent(
         {
-          providerId: track.providerId,
-          trackId: track.id,
-          eventType: 'track_started',
-          durationSec: track.durationSec,
+          providerId: effectiveTrack.providerId,
+          trackId: effectiveTrack.id,
+          eventType: alreadyLoadedSameTrack && !options?.fromRoom ? 'track_replayed' : 'track_started',
+          durationSec: effectiveTrack.durationSec,
           progressSec: startAtSec,
-          genre: track.genre,
-          artist: track.artist,
-          mood: track.mood,
+          genre: effectiveTrack.genre,
+          artist: effectiveTrack.artist,
+          mood: effectiveTrack.mood,
         },
-        { title: track.title, isLive: track.isLive }
+        {
+          title: effectiveTrack.title,
+          isLive: effectiveTrack.isLive,
+          playlistTitle: matchedPlaylistTitle,
+        }
       );
     },
     [recordEvent, rememberTrack]
@@ -1527,9 +1752,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       attachYouTubeIframe,
       playerError,
       clearPlayerError,
+      trackEndedNonce,
+      dynamicMode,
+      toggleDynamicMode,
       isCloudSynced,
       likedIds,
       playlists,
+      localFiles,
+      addLocalFiles,
       recentEvents,
       tasteProfile,
       trackCache,
@@ -1598,9 +1828,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       attachYouTubeIframe,
       playerError,
       clearPlayerError,
+      trackEndedNonce,
+      dynamicMode,
+      toggleDynamicMode,
       isCloudSynced,
       likedIds,
       playlists,
+      localFiles,
+      addLocalFiles,
       recentEvents,
       tasteProfile,
       trackCache,

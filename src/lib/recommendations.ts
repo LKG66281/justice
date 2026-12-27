@@ -5,10 +5,11 @@ import type {
   RecommendationReason,
   UserMusicPreferenceProfile,
 } from '../types/recommendations';
+import { scoreTrackByMoodWeights, type TasteProfileData } from './tasteProfile';
 
 /**
- * Explicit interaction weights for the LLM-independent recommendation engine.
- * Single accidental plays never dominate long-term preference profiles.
+ * Explicit interaction weights for track suggestions.
+ * Single plays stay light so sustained likes, replays, and completions shape the mix.
  */
 export const EVENT_WEIGHTS: Record<ListeningEventType, number> = {
   track_liked: 5,
@@ -68,12 +69,12 @@ export function buildPreferenceProfile(events: ListeningEvent[]): UserMusicPrefe
 }
 
 /**
- * Scores candidate real catalogue tracks against the user's evolving profile.
- * Never fabricates tracks—only ranks items supplied from connected providers.
+ * Scores candidate catalogue tracks using listening history and proportional mood weights.
  */
 export function rankCandidates(
   candidates: Track[],
-  profile: UserMusicPreferenceProfile
+  profile: UserMusicPreferenceProfile,
+  tasteProfile?: TasteProfileData
 ): RecommendationReason[] {
   const genreLookup = new Map(profile.preferredGenres.map((g) => [g.name.toLowerCase(), g.weight]));
   const artistLookup = new Map(profile.frequentArtists.map((a) => [a.name.toLowerCase(), a.weight]));
@@ -102,14 +103,38 @@ export function rankCandidates(
         reasons.push(`it matches your ${track.mood?.toLowerCase()} mood preference`);
       }
 
+      if (tasteProfile && tasteProfile.totalSignals > 0) {
+        const moodShare = scoreTrackByMoodWeights(track, tasteProfile);
+        if (moodShare > 0) {
+          score += moodShare * 12;
+          reasons.push('it aligns with your mood mix');
+        }
+      }
+
       return {
         trackId: track.id,
         score: Number(score.toFixed(2)),
         reason:
           reasons.length > 0
-            ? `Recommended because ${reasons.slice(0, 2).join(' and ')}.`
+            ? `Suggested because ${reasons.slice(0, 2).join(' and ')}.`
             : 'Available in the connected catalogue.',
       };
     })
     .sort((a, b) => b.score - a.score);
 }
+
+/**
+ * Gently biases a list of candidate tracks proportionally by the user's mood weights
+ * while keeping order variety when scores are close.
+ */
+export function biasTracksByMoodWeights(tracks: Track[], tasteProfile: TasteProfileData): Track[] {
+  if (tracks.length <= 1 || tasteProfile.totalSignals <= 0) return tracks;
+  return tracks
+    .map((track, idx) => ({
+      track,
+      score: scoreTrackByMoodWeights(track, tasteProfile) * 10 - idx * 0.08,
+    }))
+    .sort((a, b) => b.score - a.score)
+    .map((entry) => entry.track);
+}
+

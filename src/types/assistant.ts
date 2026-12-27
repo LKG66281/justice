@@ -68,6 +68,7 @@ export interface AssistantAction {
   title?: string;
   description?: string;
   playlistName?: string;
+  librarySource?: 'all' | 'playlists' | 'favourites' | 'local';
   songs?: string[];
   sourcePlaylists?: string[];
   deleteSources?: boolean;
@@ -100,6 +101,7 @@ export interface AssistantAppContext {
   queueTitles: string[];
   likedCount: number;
   likedTitles: string[];
+  localFileCount?: number;
   playlistNames?: string[];
   playlistsSummary?: AssistantPlaylistSummary[];
   chatGroupNames: string[];

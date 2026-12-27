@@ -17,7 +17,6 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
-  SlidersHorizontal,
   Trash2,
   Volume2,
   VolumeX,
@@ -28,8 +27,6 @@ import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
 import { useRooms } from '../context/RoomsContext';
 import { formatDuration } from '../lib/format';
-import { EQ_PRESETS } from '../lib/mediaAssets';
-import type { EqPresetId } from '../types/music';
 import { AudioVisualizer } from './AudioVisualizer';
 import { SafeImage } from './SafeImage';
 
@@ -52,8 +49,6 @@ export function FullPlayer() {
     isMuted,
     shuffle,
     repeat,
-    playbackRate,
-    eq,
     sleepTimerSecLeft,
     broadcastLock,
     likedIds,
@@ -66,10 +61,6 @@ export function FullPlayer() {
     toggleMute,
     toggleShuffle,
     cycleRepeat,
-    setPlaybackRate,
-    setEqPreset,
-    updateEqBand,
-    setSleepTimer,
     toggleLike,
     playTrack,
     removeFromQueue,
@@ -151,8 +142,6 @@ export function FullPlayer() {
   };
 
   const liked = likedIds.includes(currentTrack.id);
-  const speeds = [0.75, 1, 1.25, 1.5];
-  const timerOptions: Array<number | null> = [null, 5, 15, 30, 60];
 
   const handleCreateAndAdd = () => {
     const title = newPlaylistName.trim();
@@ -196,7 +185,6 @@ export function FullPlayer() {
               [
                 { id: 'now', label: 'Player' },
                 { id: 'queue', label: isSyncedRoom ? `Room (${roomQueueLen})` : `Queue (${queue.length})` },
-                { id: 'audio', label: 'Sound' },
               ] as const
             ).map((tab) => (
               <button
@@ -280,7 +268,7 @@ export function FullPlayer() {
           </div>
         )}
 
-        {/* Pinned official YouTube Music embed slot (top 56px + 4px = 60px; strictly >= 200x200px, zero scroll overlap across Player, Queue, Sound) */}
+        {/* Pinned official YouTube Music embed slot (top 56px + 4px = 60px; strictly >= 200x200px, zero scroll overlap across Player and Queue) */}
         {currentTrack.availability === 'embed_only' && (
           <div className="shrink-0 border-b border-white/[0.08] bg-[#09090C]/95 px-4 pb-2 pt-1">
             <div
@@ -951,125 +939,6 @@ export function FullPlayer() {
             )}
             </>
             )}
-          </div>
-        )}
-
-        {panel === 'audio' && (
-          <div className="mx-auto mt-6 w-full max-w-2xl flex-1 space-y-6 pb-8">
-            <div className="rounded-xl border border-white/[0.08] bg-[#121217] p-5 sm:p-6">
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="h-4.5 w-4.5 text-[#E34855]" aria-hidden="true" />
-                <h3 className="font-display text-base font-semibold text-[#F4F1F2]">3-Band Web Audio Equalizer</h3>
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
-                {currentTrack.isDemoSynth
-                  ? 'Active live via Web Audio BiquadFilterNode on local calibration signals.'
-                  : 'Remote audio streams play natively for reliable seeking and full-length playback, so direct Web Audio EQ applies to local Web Audio signals. Volume, playback speed, and sleep timer work on all tracks.'}
-              </p>
-
-              <div className="mt-4 flex flex-wrap gap-2">
-                {(Object.keys(EQ_PRESETS) as EqPresetId[]).map((presetId) => (
-                  <button
-                    key={presetId}
-                    type="button"
-                    onClick={() => setEqPreset(presetId)}
-                    className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                      eq.preset === presetId
-                        ? 'bg-[#E34855] font-semibold text-[#09090C]'
-                        : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:text-[#F4F1F2]'
-                    }`}
-                  >
-                    {EQ_PRESETS[presetId].label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="mt-6 space-y-5">
-                {(
-                  [
-                    { key: 'bassDb', label: 'Bass (180 Hz)' },
-                    { key: 'midDb', label: 'Mid (1.1 kHz)' },
-                    { key: 'trebleDb', label: 'Treble (3.8 kHz)' },
-                  ] as const
-                ).map((band) => (
-                  <div key={band.key} className="space-y-2">
-                    <div className="flex justify-between text-xs">
-                      <span className="text-[#F4F1F2]">{band.label}</span>
-                      <span className="font-mono text-[#A1A1AA] tabular-nums">
-                        {eq[band.key] > 0 ? `+${eq[band.key]}` : eq[band.key]} dB
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={-12}
-                      max={12}
-                      step={1}
-                      value={eq[band.key]}
-                      onChange={(e) => updateEqBand(band.key, Number(e.target.value))}
-                      aria-label={band.label}
-                      className="sona-slider w-full"
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-xl border border-white/[0.08] bg-[#121217] p-5">
-                <h4 className="font-display text-sm font-semibold text-[#F4F1F2]">Playback Speed</h4>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {speeds.map((speed) => (
-                    <button
-                      key={speed}
-                      type="button"
-                      disabled={isSyncedRoom}
-                      onClick={() => setPlaybackRate(speed)}
-                      className={`min-h-[38px] rounded-lg px-3 py-1.5 font-mono text-xs tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                        playbackRate === speed
-                          ? 'bg-[#E34855] font-semibold text-[#09090C]'
-                          : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:text-[#F4F1F2]'
-                      }`}
-                    >
-                      {speed}×
-                    </button>
-                  ))}
-                </div>
-                {isSyncedRoom && (
-                  <p className="mt-3 text-xs text-[#A1A1AA]">Locked at 1× during live room sync.</p>
-                )}
-              </div>
-
-              <div className="rounded-xl border border-white/[0.08] bg-[#121217] p-5">
-                <h4 className="font-display text-sm font-semibold text-[#F4F1F2]">Sleep Timer</h4>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {timerOptions.map((mins) => {
-                    const active = mins === null ? sleepTimerSecLeft === null : false;
-                    return (
-                      <button
-                        key={mins ?? 'off'}
-                        type="button"
-                        disabled={isSyncedRoom}
-                        onClick={() => setSleepTimer(mins)}
-                        className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                          active
-                            ? 'bg-[#E34855] font-semibold text-[#09090C]'
-                            : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:text-[#F4F1F2]'
-                        }`}
-                      >
-                        {mins === null ? 'Off' : `${mins}m`}
-                      </button>
-                    );
-                  })}
-                </div>
-                {isSyncedRoom ? (
-                  <p className="mt-3 text-xs text-[#A1A1AA]">Disabled during live broadcast.</p>
-                ) : sleepTimerSecLeft !== null ? (
-                  <p className="mt-3 font-mono text-xs text-[#E34855] tabular-nums">
-                    Remaining: {formatDuration(sleepTimerSecLeft)}
-                  </p>
-                ) : null}
-              </div>
-            </div>
           </div>
         )}
         </div>

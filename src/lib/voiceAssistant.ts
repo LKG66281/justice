@@ -323,6 +323,75 @@ export function playThrowSound(): void {
   }
 }
 
+export const TTS_VOICE_STORAGE_KEY = 'justice_tts_voice_uri_v1';
+
+export function loadSelectedTtsVoiceUri(): string {
+  try {
+    return localStorage.getItem(TTS_VOICE_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveSelectedTtsVoiceUri(voiceUri: string): void {
+  try {
+    if (voiceUri) {
+      localStorage.setItem(TTS_VOICE_STORAGE_KEY, voiceUri);
+    } else {
+      localStorage.removeItem(TTS_VOICE_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function scoreLocalVoice(voice: SpeechSynthesisVoice): number {
+  let score = 0;
+  if (voice.localService) score += 45;
+  if (/^en[-_](IN|US|GB|AU)/i.test(voice.lang)) score += 35;
+  else if (/^en/i.test(voice.lang)) score += 25;
+  else if (/^hi[-_]IN/i.test(voice.lang)) score += 22;
+
+  if (/Natural|Neural|Premium|Enhanced/i.test(voice.name)) score += 24;
+  if (/Samantha|Karen|Daniel|Rishi|Veena|Moira|Tessa|Serena|Alex|Ava|Zira|David|Mark|Aria|Jenny|Guy|Google/i.test(voice.name)) {
+    score += 18;
+  }
+  if (/eSpeak|compact/i.test(voice.name)) score -= 25;
+  if (voice.default) score += 6;
+  return score;
+}
+
+export function getAvailableLocalVoices(): SpeechSynthesisVoice[] {
+  if (!isSpeechSynthesisSupported()) return [];
+  try {
+    const raw = window.speechSynthesis.getVoices();
+    const localOnly = raw.filter((v) => v.localService);
+    const pool = localOnly.length > 0 ? localOnly : raw;
+
+    // Prefer English & Hindi voices first; fall back to full pool if device has fewer than 2
+    const focused = pool.filter((v) => /^(en|hi)/i.test(v.lang));
+    const list = focused.length > 0 ? focused : pool;
+
+    const seen = new Set<string>();
+    const deduped = list.filter((v) => {
+      const key = v.voiceURI || `${v.name}|${v.lang}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    return deduped.sort((a, b) => scoreLocalVoice(b) - scoreLocalVoice(a)).slice(0, 24);
+  } catch {
+    return [];
+  }
+}
+
+export function getDefaultPreferredVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  if (voices.length === 0) return null;
+  const sorted = [...voices].sort((a, b) => scoreLocalVoice(b) - scoreLocalVoice(a));
+  return sorted[0] ?? null;
+}
+
 export function stopSpeaking(): void {
   if (!isSpeechSynthesisSupported()) return;
   try {
@@ -368,11 +437,16 @@ export function speakReply(text: string, onStart?: () => void, onEnd?: () => voi
     utterance.pitch = 1.02;
     utterance.volume = 0.92;
 
-    const voices = window.speechSynthesis.getVoices();
+    const allVoices = window.speechSynthesis.getVoices();
+    const savedUri = loadSelectedTtsVoiceUri();
     const preferred =
-      voices.find((v) => /en[-_](IN|US|GB)/i.test(v.lang) && /Google|Samantha|Karen|Natural/i.test(v.name)) ||
-      voices.find((v) => /^en/i.test(v.lang));
-    if (preferred) utterance.voice = preferred;
+      (savedUri ? allVoices.find((v) => v.voiceURI === savedUri) : undefined) ||
+      getDefaultPreferredVoice(getAvailableLocalVoices()) ||
+      allVoices.find((v) => /^en/i.test(v.lang));
+    if (preferred) {
+      utterance.voice = preferred;
+      utterance.lang = preferred.lang;
+    }
 
     utterance.onstart = () => {
       if (!settled) onStart?.();

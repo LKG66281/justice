@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -15,6 +16,7 @@ import {
   Radio,
   Search,
   Send,
+  Shield,
   Trash2,
   UserPlus,
   Users,
@@ -25,6 +27,10 @@ import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestor
 import { useAuth } from '../../context/AuthContext';
 import {
   type ChatGroupMessage,
+  DEFAULT_ADMIN_PERMISSIONS,
+  DEFAULT_MEMBER_PERMISSIONS,
+  getGroupMemberPermissions,
+  getGroupMemberRole,
   sharedTrackToTrack,
   useChat,
 } from '../../context/ChatContext';
@@ -34,7 +40,13 @@ import { searchCatalogue } from '../../lib/api';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { formatDuration } from '../../lib/format';
 import type { Track } from '../../types/music';
-import type { GroupListeningRoom, SharedTrackPayload } from '../../types/social';
+import type {
+  DirectoryUser,
+  GroupListeningRoom,
+  GroupMemberPermissions,
+  GroupMemberRole,
+  SharedTrackPayload,
+} from '../../types/social';
 import { SafeImage } from '../SafeImage';
 import { RoomPlayerQueuePanel } from '../social/RoomPlayerQueuePanel';
 
@@ -48,6 +60,9 @@ export function SocialScreen() {
     setActiveGroupId,
     unreadGroupIds,
     hasUnreadChat,
+    pendingInvites,
+    hasPendingInvites,
+    outgoingPendingInviteUids,
     setViewingChatGroupId,
     markGroupAsRead,
     chatFocusNonce,
@@ -55,7 +70,11 @@ export function SocialScreen() {
     chatError,
     clearChatError,
     openCreateModal,
-    addMemberByUsername,
+    fetchDirectoryUsers,
+    sendGroupInvite,
+    respondToGroupInvite,
+    updateMemberPermissions,
+    removeGroupMember,
     sendMessage,
     leaveGroup,
     deleteGroup,
@@ -90,8 +109,18 @@ export function SocialScreen() {
   const [sending, setSending] = useState(false);
 
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteHandle, setInviteHandle] = useState('');
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [directoryUsers, setDirectoryUsers] = useState<DirectoryUser[]>([]);
+  const [directoryLoading, setDirectoryLoading] = useState(false);
+  const [friendFilter, setFriendFilter] = useState('');
+  const [selectedFriend, setSelectedFriend] = useState<DirectoryUser | null>(null);
+  const [inviteRole, setInviteRole] = useState<GroupMemberRole>('member');
+  const [invitePerms, setInvitePerms] = useState<GroupMemberPermissions>({
+    ...DEFAULT_MEMBER_PERMISSIONS,
+  });
   const [inviteBusy, setInviteBusy] = useState(false);
+  const [respondingInviteId, setRespondingInviteId] = useState<string | null>(null);
+  const [memberActionUid, setMemberActionUid] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -179,8 +208,28 @@ export function SocialScreen() {
   useEffect(() => {
     setFeedback(null);
     setInviteOpen(false);
+    setMembersOpen(false);
+    setSelectedFriend(null);
+    setFriendFilter('');
     setConfirmDelete(false);
   }, [activeGroupId]);
+
+  useEffect(() => {
+    if (!inviteOpen || !user) return;
+    let cancelled = false;
+    setDirectoryLoading(true);
+    fetchDirectoryUsers()
+      .then((list) => {
+        if (!cancelled) setDirectoryUsers(list);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setDirectoryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [inviteOpen, user, fetchDirectoryUsers]);
 
   useEffect(() => {
     if (!user || !activeGroupId) {
@@ -276,20 +325,71 @@ export function SocialScreen() {
     }
   };
 
-  const handleInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeGroup || !inviteHandle.trim() || inviteBusy) return;
+  const handleSendInvite = async () => {
+    if (!activeGroup || !selectedFriend || inviteBusy) return;
     setInviteBusy(true);
     setFeedback(null);
     try {
-      const res = await addMemberByUsername(activeGroup.id, inviteHandle);
-      setInviteHandle('');
+      await sendGroupInvite(activeGroup.id, selectedFriend, inviteRole, invitePerms);
+      setFeedback({
+        type: 'ok',
+        text: `Invited @${selectedFriend.username} as ${inviteRole}.`,
+      });
+      setSelectedFriend(null);
+      setInviteRole('member');
+      setInvitePerms({ ...DEFAULT_MEMBER_PERMISSIONS });
       setInviteOpen(false);
-      setFeedback({ type: 'ok', text: `Added @${res.username} to the group.` });
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Unable to add member.' });
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Unable to send invite.' });
     } finally {
       setInviteBusy(false);
+    }
+  };
+
+  const handleRespondInvite = async (inviteId: string, accept: boolean) => {
+    setRespondingInviteId(inviteId);
+    setFeedback(null);
+    try {
+      await respondToGroupInvite(inviteId, accept);
+      setFeedback({
+        type: 'ok',
+        text: accept ? 'Joined group!' : 'Invitation declined.',
+      });
+    } catch (err) {
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Could not update invite.' });
+    } finally {
+      setRespondingInviteId(null);
+    }
+  };
+
+  const handleToggleMemberPermission = async (
+    targetUid: string,
+    nextRole: GroupMemberRole,
+    nextPerms: GroupMemberPermissions
+  ) => {
+    if (!activeGroup) return;
+    setMemberActionUid(targetUid);
+    setFeedback(null);
+    try {
+      await updateMemberPermissions(activeGroup.id, targetUid, nextRole, nextPerms);
+    } catch (err) {
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Could not update permissions.' });
+    } finally {
+      setMemberActionUid(null);
+    }
+  };
+
+  const handleRemoveMember = async (targetUid: string, username: string) => {
+    if (!activeGroup) return;
+    setMemberActionUid(targetUid);
+    setFeedback(null);
+    try {
+      await removeGroupMember(activeGroup.id, targetUid);
+      setFeedback({ type: 'ok', text: `Removed @${username} from the group.` });
+    } catch (err) {
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Could not remove member.' });
+    } finally {
+      setMemberActionUid(null);
     }
   };
 
@@ -414,7 +514,24 @@ export function SocialScreen() {
         </div>
       );
     }
-    if (!activeGroup) return null;
+    if (!activeGroup || !user) return null;
+
+    const myPerms = getGroupMemberPermissions(activeGroup, user.uid);
+    const myRole = getGroupMemberRole(activeGroup, user.uid);
+    const isOwner = activeGroup.ownerId === user.uid;
+    const canInviteFriends = isOwner || myRole === 'admin' || myPerms.canInvite;
+    const canManageMembers = isOwner || myRole === 'admin' || myPerms.canRemoveMembers;
+
+    const availableFriends = directoryUsers.filter((candidate) => {
+      if (activeGroup.memberIds.includes(candidate.uid)) return false;
+      if (outgoingPendingInviteUids.has(candidate.uid)) return false;
+      const q = friendFilter.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        candidate.displayName.toLowerCase().includes(q) ||
+        candidate.username.toLowerCase().includes(q)
+      );
+    });
 
     return (
       <div className="space-y-3 border-b border-white/[0.08] p-3.5 sm:p-4">
@@ -552,17 +669,42 @@ export function SocialScreen() {
           </div>
 
           {/* Group Actions */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {canInviteFriends && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMembersOpen(false);
+                  setInviteOpen((prev) => !prev);
+                }}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  inviteOpen
+                    ? 'border-[#E34855]/60 bg-[#761B2B]/30 text-[#F4F1F2]'
+                    : 'border-white/[0.08] bg-[#19191F] text-[#F4F1F2] hover:border-[#E34855]/45'
+                }`}
+              >
+                <UserPlus className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
+                Add Friends
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => setInviteOpen((prev) => !prev)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#F4F1F2] hover:border-[#E34855]/45 whitespace-nowrap"
+              onClick={() => {
+                setInviteOpen(false);
+                setMembersOpen((prev) => !prev);
+              }}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                membersOpen
+                  ? 'border-[#E34855]/60 bg-[#761B2B]/30 text-[#F4F1F2]'
+                  : 'border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:border-[#E34855]/45 hover:text-[#F4F1F2]'
+              }`}
             >
-              <UserPlus className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
-              Add @username
+              <Shield className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
+              Members &amp; Roles
             </button>
 
-            {activeGroup.ownerId === user.uid ? (
+            {isOwner ? (
               !confirmDelete ? (
                 <button
                   type="button"
@@ -597,23 +739,280 @@ export function SocialScreen() {
           </div>
         </div>
 
-        {inviteOpen && (
-          <form onSubmit={handleInvite} className="flex gap-2">
-            <input
-              type="text"
-              value={inviteHandle}
-              onChange={(e) => setInviteHandle(e.target.value.toLowerCase())}
-              placeholder="Enter friend's exact @username"
-              className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#09090C] px-3 font-mono text-xs text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={inviteBusy || !inviteHandle.trim()}
-              className="h-10 rounded-xl bg-[#E34855] px-4 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50 whitespace-nowrap"
-            >
-              {inviteBusy ? 'Adding…' : 'Add'}
-            </button>
-          </form>
+        {/* Add Friends Picker + Role & Permissions */}
+        {inviteOpen && canInviteFriends && (
+          <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#09090C] p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[#F4F1F2]">
+                Invite registered users
+              </p>
+              <button
+                type="button"
+                onClick={() => setInviteOpen(false)}
+                aria-label="Close invite picker"
+                className="text-[#A1A1AA] hover:text-[#F4F1F2]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
+              <input
+                type="text"
+                value={friendFilter}
+                onChange={(e) => setFriendFilter(e.target.value)}
+                placeholder="Filter friends by name or @username…"
+                className="h-10 w-full rounded-lg border border-white/[0.08] bg-[#121217] pl-8 pr-3 text-xs text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+              />
+            </div>
+
+            {directoryLoading ? (
+              <p className="py-3 text-center text-xs text-[#A1A1AA]">Loading friends…</p>
+            ) : availableFriends.length === 0 ? (
+              <p className="py-3 text-center text-xs text-[#A1A1AA]">
+                No eligible users available to invite right now.
+              </p>
+            ) : (
+              <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                {availableFriends.map((candidate) => {
+                  const chosen = selectedFriend?.uid === candidate.uid;
+                  return (
+                    <button
+                      key={candidate.uid}
+                      type="button"
+                      onClick={() => setSelectedFriend(chosen ? null : candidate)}
+                      className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
+                        chosen
+                          ? 'border-[#E34855]/60 bg-[#761B2B]/25 text-[#F4F1F2]'
+                          : 'border-white/[0.06] bg-[#121217] text-[#F4F1F2] hover:border-white/20'
+                      }`}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        {candidate.avatarUrl ? (
+                          <SafeImage
+                            src={candidate.avatarUrl}
+                            alt={candidate.displayName}
+                            className="h-8 w-8 shrink-0 rounded-full border border-white/[0.08]"
+                          />
+                        ) : (
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-[#19191F] text-xs font-semibold text-[#A1A1AA]">
+                            {candidate.displayName.slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-semibold text-[#F4F1F2]">
+                            {candidate.displayName}
+                          </p>
+                          <p className="truncate font-mono text-[11px] text-[#A1A1AA]">
+                            @{candidate.username}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium ${
+                          chosen ? 'bg-[#E34855] text-[#09090C]' : 'bg-[#19191F] text-[#A1A1AA]'
+                        }`}
+                      >
+                        {chosen ? 'Selected' : 'Select'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {selectedFriend && (
+              <div className="space-y-3 rounded-xl border border-[#E34855]/30 bg-[#121217] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#F4F1F2]">
+                    Role for @{selectedFriend.username}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {(['member', 'admin'] as const).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => {
+                          setInviteRole(r);
+                          setInvitePerms(
+                            r === 'admin'
+                              ? { ...DEFAULT_ADMIN_PERMISSIONS }
+                              : { ...DEFAULT_MEMBER_PERMISSIONS }
+                          );
+                        }}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold capitalize transition-colors ${
+                          inviteRole === r
+                            ? 'bg-[#E34855] text-[#09090C]'
+                            : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:text-[#F4F1F2]'
+                        }`}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      ['canInvite', 'Invite friends'],
+                      ['canManageRooms', 'Manage rooms'],
+                      ['canRemoveMembers', 'Remove members'],
+                    ] as const
+                  ).map(([permKey, label]) => (
+                    <label
+                      key={permKey}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/[0.06] bg-[#09090C] px-2.5 py-2 text-[11px] text-[#F4F1F2]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={invitePerms[permKey]}
+                        onChange={(e) =>
+                          setInvitePerms((prev) => ({ ...prev, [permKey]: e.target.checked }))
+                        }
+                        className="accent-[#E34855]"
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleSendInvite}
+                    disabled={inviteBusy}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#E34855] px-4 py-2 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {inviteBusy ? 'Sending…' : `Send Invite to @${selectedFriend.username}`}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Members & Roles Panel */}
+        {membersOpen && (
+          <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#09090C] p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[#F4F1F2]">
+                Members &amp; Roles ({activeGroup.memberIds.length})
+              </p>
+              <button
+                type="button"
+                onClick={() => setMembersOpen(false)}
+                aria-label="Close members list"
+                className="text-[#A1A1AA] hover:text-[#F4F1F2]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+              {activeGroup.memberIds.map((memberId) => {
+                const username = activeGroup.memberUsernames[memberId] ?? 'listener';
+                const memberIsOwner = memberId === activeGroup.ownerId;
+                const role = getGroupMemberRole(activeGroup, memberId);
+                const perms = getGroupMemberPermissions(activeGroup, memberId);
+                const busy = memberActionUid === memberId;
+
+                return (
+                  <div
+                    key={memberId}
+                    className="space-y-2 rounded-xl border border-white/[0.06] bg-[#121217] px-3 py-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-mono text-xs font-semibold text-[#F4F1F2]">
+                          @{username}
+                        </span>
+                        {memberId === user.uid && (
+                          <span className="text-[10px] text-[#A1A1AA]">(you)</span>
+                        )}
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                            memberIsOwner || role === 'admin'
+                              ? 'border border-[#E34855]/35 bg-[#761B2B]/30 text-[#F4F1F2]'
+                              : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA]'
+                          }`}
+                        >
+                          {memberIsOwner ? 'Owner' : role}
+                        </span>
+                      </div>
+
+                      {canManageMembers && !memberIsOwner && memberId !== user.uid && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              const nextRole: GroupMemberRole = role === 'admin' ? 'member' : 'admin';
+                              const nextPerms =
+                                nextRole === 'admin'
+                                  ? { ...DEFAULT_ADMIN_PERMISSIONS }
+                                  : { ...DEFAULT_MEMBER_PERMISSIONS };
+                              handleToggleMemberPermission(memberId, nextRole, nextPerms);
+                            }}
+                            className="rounded-lg border border-white/[0.08] bg-[#19191F] px-2.5 py-1 text-[11px] font-medium text-[#F4F1F2] hover:border-[#E34855]/45 disabled:opacity-50"
+                          >
+                            {role === 'admin' ? 'Set Member' : 'Make Admin'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleRemoveMember(memberId, username)}
+                            aria-label={`Remove @${username}`}
+                            className="rounded-lg border border-white/[0.08] bg-[#19191F] px-2 py-1 text-[11px] text-[#E34855] hover:bg-[#761B2B]/25 disabled:opacity-50"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {!memberIsOwner && (
+                      <div className="flex flex-wrap gap-2 text-[11px] text-[#A1A1AA]">
+                        {(
+                          [
+                            ['canInvite', 'Invite'],
+                            ['canManageRooms', 'Rooms'],
+                            ['canRemoveMembers', 'Manage members'],
+                          ] as const
+                        ).map(([key, label]) =>
+                          canManageMembers && memberId !== user.uid ? (
+                            <label key={key} className="inline-flex cursor-pointer items-center gap-1.5">
+                              <input
+                                type="checkbox"
+                                checked={perms[key]}
+                                disabled={busy}
+                                onChange={(e) =>
+                                  handleToggleMemberPermission(memberId, role, {
+                                    ...perms,
+                                    [key]: e.target.checked,
+                                  })
+                                }
+                                className="accent-[#E34855]"
+                              />
+                              <span>{label}</span>
+                            </label>
+                          ) : (
+                            perms[key] && (
+                              <span key={key} className="text-[10px] text-[#71717A]">
+                                • {label}
+                              </span>
+                            )
+                          )
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         )}
 
         {feedback && (
@@ -634,21 +1033,25 @@ export function SocialScreen() {
       activeRoomSession.groupId === activeGroup.id &&
       activeRoomSession.roomId === roomId;
     const listenerCount = roomDoc ? getRoomActiveListenerList(roomDoc.activeListeners).length : 0;
+    const myPerms = user ? getGroupMemberPermissions(activeGroup, user.uid) : null;
+    const canManageRooms = Boolean(
+      user && (activeGroup.ownerId === user.uid || myPerms?.canManageRooms)
+    );
 
     return (
       <RoomPlayerQueuePanel
         target={{ kind: 'group', groupId: activeGroup.id, roomId }}
         title={roomDoc?.name || `Music Room ${slot}`}
         subtitle={`Private room ${slot} of 2 · ${activeGroup.name} members only · queue continuously`}
-        canRename={Boolean(user)}
+        canRename={canManageRooms}
         onRename={(nextName) => renameGroupRoom(activeGroup.id, slot, nextName)}
         currentTrack={roomDoc?.currentTrack ?? null}
         isPlaying={Boolean(roomDoc?.isPlaying)}
         positionSec={roomDoc?.positionSec ?? 0}
         queue={roomDoc?.queue ?? []}
         isJoined={isJoined}
-        canControl={Boolean(user)}
-        canAddTracks={Boolean(user)}
+        canControl={canManageRooms}
+        canAddTracks={canManageRooms}
         canSkipOrControlQueue={false}
         currentUserId={user?.uid ?? null}
         activeListenerCount={listenerCount}
@@ -712,9 +1115,9 @@ export function SocialScreen() {
         >
           <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
           Chat Groups
-          {hasUnreadChat && tab !== 'groups' && (
+          {(hasUnreadChat || hasPendingInvites) && tab !== 'groups' && (
             <span
-              aria-label="Unread chat messages"
+              aria-label="Unread messages or pending group invites"
               className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.75)]"
             />
           )}
@@ -752,6 +1155,78 @@ export function SocialScreen() {
           )}
         </button>
       </div>
+
+      {/* Pending Group Invites Notification Box */}
+      {user && tab === 'groups' && pendingInvites.length > 0 && (
+        <section
+          aria-label="Pending group invitations"
+          className="space-y-2.5 rounded-2xl border border-[#E34855]/35 bg-[#761B2B]/15 p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]" />
+              <h2 className="font-display text-sm font-bold text-[#F4F1F2]">
+                Group Invitations ({pendingInvites.length})
+              </h2>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {pendingInvites.map((inv) => {
+              const busy = respondingInviteId === inv.id;
+              const permSummary = [
+                inv.permissions.canInvite ? 'Invite friends' : null,
+                inv.permissions.canManageRooms ? 'Manage rooms' : null,
+                inv.permissions.canRemoveMembers ? 'Manage members' : null,
+              ]
+                .filter(Boolean)
+                .join(' · ');
+              return (
+                <div
+                  key={inv.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#121217] px-3.5 py-2.5"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-xs font-semibold text-[#F4F1F2]">
+                        {inv.groupName}
+                      </span>
+                      <span className="rounded-md border border-[#E34855]/30 bg-[#761B2B]/25 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#F4F1F2]">
+                        {inv.role}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#A1A1AA]">
+                      Invited by @{inv.fromUsername}
+                      {permSummary ? ` · ${permSummary}` : ' · Chat & listen'}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleRespondInvite(inv.id, false)}
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F1F2] disabled:opacity-50"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      Decline
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleRespondInvite(inv.id, true)}
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E34855] px-3 py-1.5 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {busy ? 'Joining…' : 'Accept'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* TAB 1: PRIVATE CHAT GROUPS + 2 MUSIC ROOMS PER GROUP */}
       {tab === 'groups' && (

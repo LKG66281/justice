@@ -114,19 +114,33 @@
     },
     "TasteProfile": {
       "title": "TasteProfile",
-      "description": "Compact fixed-schema per-user music taste variables across 12 broad categories.",
+      "description": "Compact fixed-schema per-user music taste variables across 16 mood/genre categories.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "scores": { "type": "object", "description": "Numeric counters (0..500) for romantic, pop, hip_hop, electronic, rock, lofi_chill, acoustic, jazz_blues, classical, indian_bollywood, ambient, live_radio." },
+        "scores": { "type": "object", "description": "Numeric counters (0..500) for romantic, phonk, sad, english, movie, pop, hip_hop, electronic, rock, lofi_chill, acoustic, jazz_blues, classical, indian_bollywood, ambient, live_radio." },
         "totalSignals": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "scores", "totalSignals", "updatedAt"]
     },
+    "UserDirectoryEntry": {
+      "title": "UserDirectoryEntry",
+      "description": "Public non-PII user directory entry for verified friend discovery and group invitations (no email or private data).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "avatarUrl": { "type": "string", "minLength": 0, "maxLength": 35000 },
+        "allowGroupInvites": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "allowGroupInvites", "updatedAt"]
+    },
     "ChatGroup": {
       "title": "ChatGroup",
-      "description": "Private member-only music chat group with bounded member list (max 50) and denormalized @username map.",
+      "description": "Private member-only music chat group with bounded member list (max 50), roles/permissions, and denormalized @username map.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -135,12 +149,35 @@
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "memberIds": { "type": "array", "description": "Bounded array of member UIDs (max 50)." },
         "memberUsernames": { "type": "object", "description": "Map of UID to lowercase @username label." },
+        "memberRoles": { "type": "object", "description": "Map of UID to role ('admin' | 'member')." },
+        "memberPermissions": { "type": "object", "description": "Map of UID to explicit group permissions (canInvite, canManageRooms, canRemoveMembers)." },
         "lastMessageText": { "type": "string", "minLength": 0, "maxLength": 160 },
         "lastMessageAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "name", "description", "ownerId", "memberIds", "memberUsernames", "createdAt", "updatedAt"]
+    },
+    "GroupInvite": {
+      "title": "GroupInvite",
+      "description": "Pending or resolved invitation for a user to join a private chat group with a designated role and permissions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUsername": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "fromDisplayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUsername": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "permissions": { "type": "object", "description": "Proposed group permissions (canInvite, canManageRooms, canRemoveMembers)." },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "groupId", "groupName", "fromUid", "fromUsername", "fromDisplayName", "toUid", "toUsername", "role", "permissions", "status", "createdAt", "updatedAt"]
     },
     "GroupMessage": {
       "title": "GroupMessage",
@@ -232,6 +269,10 @@
       "schema": { "$ref": "#/entities/UsernameReservation" },
       "description": "Unique username reservation preventing duplicate handles without allowing list scraping."
     },
+    "/userDirectory/{userId}": {
+      "schema": { "$ref": "#/entities/UserDirectoryEntry" },
+      "description": "Verified non-PII friend directory for group invitations, writable strictly by userId."
+    },
     "/userPreferences/{userId}": {
       "schema": { "$ref": "#/entities/UserPreferences" },
       "description": "Private user privacy and EQ preferences owned strictly by userId."
@@ -255,6 +296,10 @@
     "/chatGroups/{groupId}": {
       "schema": { "$ref": "#/entities/ChatGroup" },
       "description": "Private chat groups accessible strictly by members listed in memberIds."
+    },
+    "/groupInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/GroupInvite" },
+      "description": "Private group invitations readable by sender, recipient, or group members; recipient joins group on acceptance."
     },
     "/chatGroups/{groupId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/GroupMessage" },

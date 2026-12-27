@@ -138,7 +138,8 @@ service cloud.firestore {
 
     function isValidTasteProfile(data, expectedUid) {
       let expectedKeys = [
-        'romantic', 'pop', 'hip_hop', 'electronic', 'rock', 'lofi_chill',
+        'romantic', 'phonk', 'sad', 'english', 'movie',
+        'pop', 'hip_hop', 'electronic', 'rock', 'lofi_chill',
         'acoustic', 'jazz_blues', 'classical', 'indian_bollywood', 'ambient', 'live_radio'
       ];
       return data.keys().hasAll(['userId', 'scores', 'totalSignals', 'updatedAt'])
@@ -149,6 +150,10 @@ service cloud.firestore {
         && data.scores.keys().hasAll(expectedKeys)
         && data.scores.keys().hasOnly(expectedKeys)
         && isValidTasteScore(data.scores.romantic)
+        && isValidTasteScore(data.scores.phonk)
+        && isValidTasteScore(data.scores.sad)
+        && isValidTasteScore(data.scores.english)
+        && isValidTasteScore(data.scores.movie)
         && isValidTasteScore(data.scores.pop)
         && isValidTasteScore(data.scores.hip_hop)
         && isValidTasteScore(data.scores.electronic)
@@ -163,9 +168,48 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidUserDirectoryEntry(data, expectedUid) {
+      return data.keys().hasAll(['uid', 'username', 'displayName', 'allowGroupInvites', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'displayName', 'avatarUrl', 'allowGroupInvites', 'updatedAt'])
+        && data.uid is string && data.uid == expectedUid && isValidId(data.uid)
+        && isValidUsername(data.username)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 35000))
+        && data.allowGroupInvites is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGroupPermissions(p) {
+      return p is map
+        && p.keys().hasAll(['canInvite', 'canManageRooms', 'canRemoveMembers'])
+        && p.keys().hasOnly(['canInvite', 'canManageRooms', 'canRemoveMembers'])
+        && p.canInvite is bool
+        && p.canManageRooms is bool
+        && p.canRemoveMembers is bool;
+    }
+
+    function isValidGroupInvite(data, expectedId) {
+      return data.keys().hasAll(['id', 'groupId', 'groupName', 'fromUid', 'fromUsername', 'fromDisplayName', 'toUid', 'toUsername', 'role', 'permissions', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'groupId', 'groupName', 'fromUid', 'fromUsername', 'fromDisplayName', 'toUid', 'toUsername', 'role', 'permissions', 'status', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == expectedId
+        && isValidId(data.groupId)
+        && data.id == data.groupId + '_' + data.toUid
+        && data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 60
+        && data.fromUid is string && isValidId(data.fromUid)
+        && isValidUsername(data.fromUsername)
+        && data.fromDisplayName is string && data.fromDisplayName.size() >= 1 && data.fromDisplayName.size() <= 60
+        && data.toUid is string && isValidId(data.toUid)
+        && isValidUsername(data.toUsername)
+        && data.role is string && data.role in ['admin', 'member']
+        && isValidGroupPermissions(data.permissions)
+        && data.status is string && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidChatGroup(data, expectedId) {
       return data.keys().hasAll(['id', 'name', 'description', 'ownerId', 'memberIds', 'memberUsernames', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'name', 'description', 'ownerId', 'memberIds', 'memberUsernames', 'lastMessageText', 'lastMessageAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'ownerId', 'memberIds', 'memberUsernames', 'memberRoles', 'memberPermissions', 'lastMessageText', 'lastMessageAt', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == expectedId && isValidId(data.id)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
         && data.description is string && data.description.size() <= 200
@@ -173,6 +217,8 @@ service cloud.firestore {
         && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 50
         && data.memberIds[0] is string && isValidId(data.memberIds[0])
         && data.memberUsernames is map && data.memberUsernames.size() <= 50
+        && (!('memberRoles' in data) || (data.memberRoles is map && data.memberRoles.size() <= 50))
+        && (!('memberPermissions' in data) || (data.memberPermissions is map && data.memberPermissions.size() <= 50))
         && (!('lastMessageText' in data) || (data.lastMessageText is string && data.lastMessageText.size() <= 160))
         && (!('lastMessageAt' in data) || data.lastMessageAt is timestamp)
         && data.createdAt is timestamp
@@ -328,6 +374,22 @@ service cloud.firestore {
       return request.auth.uid in get(/databases/$(database)/documents/chatGroups/$(groupId)).data.memberIds;
     }
 
+    function canManageGroupMembers(groupData, uid) {
+      return groupData.ownerId == uid
+        || groupData.get('memberRoles', {}).get(uid, 'member') == 'admin'
+        || groupData.get('memberPermissions', {}).get(uid, {}).get('canRemoveMembers', false) == true;
+    }
+
+    function canInviteToGroup(groupId, uid) {
+      let groupData = get(/databases/$(database)/documents/chatGroups/$(groupId)).data;
+      return uid in groupData.memberIds
+        && (
+          groupData.ownerId == uid
+          || groupData.get('memberRoles', {}).get(uid, 'member') == 'admin'
+          || groupData.get('memberPermissions', {}).get(uid, {}).get('canInvite', false) == true
+        );
+    }
+
     function isLiveRoomPublic(roomId) {
       return get(/databases/$(database)/documents/liveRooms/$(roomId)).data.visibility == 'public';
     }
@@ -415,6 +477,21 @@ service cloud.firestore {
       allow delete: if isVerified() && isValidUsername(username) && existing().uid == request.auth.uid;
     }
 
+    // --- /userDirectory/{userId} (verified non-PII friend directory for invitations) ---
+    match /userDirectory/{userId} {
+      allow get, list: if isVerified();
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserDirectoryEntry(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserDirectoryEntry(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
     // --- /userPreferences/{userId} ---
     match /userPreferences/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -451,7 +528,58 @@ service cloud.firestore {
       allow delete: if isValidId(userId) && isOwner(userId);
     }
 
-    // --- /chatGroups/{groupId} (private, member-only access) ---
+    // --- /groupInvites/{inviteId} (deterministic id: groupId_toUid) ---
+    match /groupInvites/{inviteId} {
+      allow get: if isVerified()
+        && (
+          existing().toUid == request.auth.uid
+          || existing().fromUid == request.auth.uid
+          || isGroupMember(existing().groupId)
+        );
+      allow list: if isVerified()
+        && (
+          resource.data.toUid == request.auth.uid
+          || isGroupMember(resource.data.groupId)
+        );
+      allow create: if isVerified()
+        && isValidGroupInvite(incoming(), inviteId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().toUid != request.auth.uid
+        && incoming().status == 'pending'
+        && canInviteToGroup(incoming().groupId, request.auth.uid)
+        && !(incoming().toUid in get(/databases/$(database)/documents/chatGroups/$(incoming().groupId)).data.memberIds)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      // Recipient accepts or declines pending invite
+      allow update: if isVerified()
+        && existing().toUid == request.auth.uid
+        && existing().status == 'pending'
+        && isValidGroupInvite(incoming(), inviteId)
+        && incoming().status in ['accepted', 'declined']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+      // Authorized inviter re-invites a previously declined/resolved user
+      allow update: if isVerified()
+        && isValidGroupInvite(incoming(), inviteId)
+        && existing().status != 'pending'
+        && incoming().id == existing().id
+        && incoming().groupId == existing().groupId
+        && incoming().toUid == existing().toUid
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && canInviteToGroup(existing().groupId, request.auth.uid)
+        && !(existing().toUid in get(/databases/$(database)/documents/chatGroups/$(existing().groupId)).data.memberIds);
+      allow delete: if isVerified()
+        && (
+          existing().fromUid == request.auth.uid
+          || existing().toUid == request.auth.uid
+          || get(/databases/$(database)/documents/chatGroups/$(existing().groupId)).data.ownerId == request.auth.uid
+        );
+    }
+
+    // --- /chatGroups/{groupId} (private, member-only access + invite acceptance) ---
     match /chatGroups/{groupId} {
       allow get: if isVerified()
         && isValidId(groupId)
@@ -467,7 +595,6 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow update: if isVerified()
         && isValidId(groupId)
-        && request.auth.uid in existing().memberIds
         && isValidChatGroup(incoming(), groupId)
         && incoming().id == existing().id
         && incoming().ownerId == existing().ownerId
@@ -475,27 +602,54 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (
-            existing().ownerId == request.auth.uid
-            && existing().ownerId in incoming().memberIds
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'description', 'memberIds', 'memberUsernames', 'lastMessageText', 'lastMessageAt', 'updatedAt'
-            ])
+            request.auth.uid in existing().memberIds
+            && (
+              (
+                existing().ownerId == request.auth.uid
+                && existing().ownerId in incoming().memberIds
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'name', 'description', 'memberIds', 'memberUsernames', 'memberRoles', 'memberPermissions', 'lastMessageText', 'lastMessageAt', 'updatedAt'
+                ])
+              )
+              ||
+              (
+                canManageGroupMembers(existing(), request.auth.uid)
+                && existing().ownerId in incoming().memberIds
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'memberIds', 'memberUsernames', 'memberRoles', 'memberPermissions', 'lastMessageText', 'lastMessageAt', 'updatedAt'
+                ])
+              )
+              ||
+              (
+                existing().ownerId in incoming().memberIds
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'memberIds', 'memberUsernames', 'memberRoles', 'memberPermissions', 'lastMessageText', 'lastMessageAt', 'updatedAt'
+                ])
+                && (
+                  incoming().memberIds == existing().memberIds
+                  || (
+                    existing().memberIds.hasAll(incoming().memberIds)
+                    && !(request.auth.uid in incoming().memberIds)
+                    && incoming().memberIds.size() == existing().memberIds.size() - 1
+                  )
+                )
+              )
+            )
           )
           ||
           (
-            existing().ownerId in incoming().memberIds
+            !(request.auth.uid in existing().memberIds)
+            && exists(/databases/$(database)/documents/groupInvites/$(groupId + '_' + request.auth.uid))
+            && get(/databases/$(database)/documents/groupInvites/$(groupId + '_' + request.auth.uid)).data.status == 'pending'
+            && get(/databases/$(database)/documents/groupInvites/$(groupId + '_' + request.auth.uid)).data.toUid == request.auth.uid
+            && get(/databases/$(database)/documents/groupInvites/$(groupId + '_' + request.auth.uid)).data.groupId == groupId
+            && existing().ownerId in incoming().memberIds
+            && incoming().memberIds.hasAll(existing().memberIds)
+            && request.auth.uid in incoming().memberIds
+            && incoming().memberIds.size() == existing().memberIds.size() + 1
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'memberIds', 'memberUsernames', 'lastMessageText', 'lastMessageAt', 'updatedAt'
+              'memberIds', 'memberUsernames', 'memberRoles', 'memberPermissions', 'updatedAt'
             ])
-            && (
-              incoming().memberIds == existing().memberIds
-              || incoming().memberIds.hasAll(existing().memberIds)
-              || (
-                existing().memberIds.hasAll(incoming().memberIds)
-                && !(request.auth.uid in incoming().memberIds)
-                && incoming().memberIds.size() == existing().memberIds.size() - 1
-              )
-            )
           )
         );
       allow delete: if isVerified()
