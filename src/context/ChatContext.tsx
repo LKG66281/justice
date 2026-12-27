@@ -83,7 +83,10 @@ const SHARED_TRACK_AVAILABILITY = new Set<Track['availability']>([
   'local_synth_demo',
 ]);
 
-export function toSharedTrackPayload(track: Track): SharedTrackPayload {
+export function toSharedTrackPayload(
+  track: Track,
+  addedBy?: { uid: string; username: string }
+): SharedTrackPayload {
   const safeId = (track.id?.trim() || `${track.providerId}_${track.providerTrackId}` || 'track').slice(0, 160);
   const safeProviderId = (track.providerId?.trim() || 'audius').slice(0, 64);
   const safeProviderTrackId = (track.providerTrackId?.trim() || safeId).slice(0, 160);
@@ -121,6 +124,12 @@ export function toSharedTrackPayload(track: Track): SharedTrackPayload {
   }
   if (typeof track.isLive === 'boolean') {
     payload.isLive = track.isLive;
+  }
+  if (addedBy?.uid?.trim()) {
+    payload.addedBy = addedBy.uid.trim().slice(0, 128);
+  }
+  if (addedBy?.username?.trim()) {
+    payload.addedByUsername = addedBy.username.trim().toLowerCase().slice(0, 30);
   }
   return payload;
 }

@@ -203,6 +203,7 @@ export function FloatingAIChat({
       requestSocialTab: rooms.requestSocialTab,
       tasteSummary: formatTasteSummaryForAI(player.tasteProfile) || undefined,
       isSignedIn: Boolean(user),
+      currentUserId: user?.uid ?? null,
     }),
     [player, groups, activeGroupId, setActiveGroupId, createGroup, addMemberByUsername, sendMessage, rooms, user, flashRobotStatus]
   );

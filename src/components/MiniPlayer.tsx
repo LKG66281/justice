@@ -37,6 +37,11 @@ export function MiniPlayer() {
   if (!currentTrack) return null;
 
   const isSyncedRoom = Boolean(broadcastLock && activeRoomSession);
+  const canSkipSyncedRoom = Boolean(
+    user &&
+      activeRoomSession?.kind === 'live' &&
+      activeLiveRoomDoc?.hostId === user.uid
+  );
   const roomName =
     activeRoomSession?.kind === 'group'
       ? activeGroupRoomDoc?.name ?? 'Music Room'
@@ -185,22 +190,24 @@ export function MiniPlayer() {
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              if (isSyncedRoom && activeRoomSession) {
-                skipRoomNext(activeRoomSession).catch(() => undefined);
-              } else {
-                nextTrack();
-              }
-            }}
-            disabled={isSyncedRoom && (!user || (roomQueueLen === 0 && !currentTrack))}
-            aria-label={isSyncedRoom ? 'Next song in room' : 'Next track'}
-            title={isSyncedRoom ? (user ? 'Skip to next song in room' : 'Sign in to skip room track') : 'Next track'}
-            className="flex h-11 w-9 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F] disabled:opacity-40 sm:w-11 md:h-10 md:w-10"
-          >
-            <SkipForward className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {(!isSyncedRoom || canSkipSyncedRoom) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (isSyncedRoom && activeRoomSession) {
+                  skipRoomNext(activeRoomSession).catch(() => undefined);
+                } else {
+                  nextTrack();
+                }
+              }}
+              disabled={isSyncedRoom && (roomQueueLen === 0 && !currentTrack)}
+              aria-label={isSyncedRoom ? 'Next song in room' : 'Next track'}
+              title={isSyncedRoom ? 'Skip to next song in room' : 'Next track'}
+              className="flex h-11 w-9 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F] disabled:opacity-40 sm:w-11 md:h-10 md:w-10"
+            >
+              <SkipForward className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
 
           <div className="ml-2 hidden items-center gap-2 lg:flex">
             <button

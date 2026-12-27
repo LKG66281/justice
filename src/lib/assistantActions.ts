@@ -92,6 +92,7 @@ export interface AssistantExecutorDeps {
   requestSocialTab?: (tab: SocialViewTab) => void;
   tasteSummary?: string;
   isSignedIn: boolean;
+  currentUserId?: string | null;
 }
 
 export function buildAssistantAppContext(deps: AssistantExecutorDeps): AssistantAppContext {
@@ -880,9 +881,38 @@ export async function executeAssistantActions(
               if (deps.activeRoomSession) {
                 if (!deps.isSignedIn) {
                   results.push({ id, type: action.type, status: 'error', summary: 'Sign in first to skip songs in a room.' });
+                } else if (deps.activeRoomSession.kind === 'group') {
+                  results.push({
+                    id,
+                    type: action.type,
+                    status: 'info',
+                    summary: 'Group room members can add songs to the queue, but cannot stop or skip another running song.',
+                  });
                 } else {
-                  await deps.skipRoomNext?.(deps.activeRoomSession);
-                  results.push({ id, type: action.type, status: 'success', summary: 'Skipped to next song in room' });
+                  const liveDoc =
+                    deps.activeLiveRoomDoc ??
+                    deps.liveRooms?.find((r) => r.id === deps.activeRoomSession?.roomId) ??
+                    null;
+                  if (deps.currentUserId && liveDoc && liveDoc.hostId !== deps.currentUserId) {
+                    results.push({
+                      id,
+                      type: action.type,
+                      status: 'info',
+                      summary: `Only room admin (@${liveDoc.hostUsername}) can skip songs in "${liveDoc.title}".`,
+                    });
+                  } else {
+                    try {
+                      await deps.skipRoomNext?.(deps.activeRoomSession);
+                      results.push({ id, type: action.type, status: 'success', summary: 'Skipped to next song in room' });
+                    } catch (err) {
+                      results.push({
+                        id,
+                        type: action.type,
+                        status: 'info',
+                        summary: err instanceof Error ? err.message : 'Unable to skip room song.',
+                      });
+                    }
+                  }
                 }
               } else {
                 deps.nextTrack();
@@ -1292,9 +1322,35 @@ export async function executeAssistantActions(
           }
           deps.setActiveScreen('social');
 
+          if (target.kind === 'live') {
+            const liveDoc =
+              (deps.activeLiveRoomDoc?.id === target.roomId ? deps.activeLiveRoomDoc : null) ??
+              deps.liveRooms?.find((r) => r.id === target.roomId) ??
+              null;
+            if (deps.currentUserId && liveDoc && liveDoc.hostId && liveDoc.hostId !== deps.currentUserId) {
+              results.push({
+                id,
+                type: action.type,
+                status: 'info',
+                summary: `Only Live Room admin (@${liveDoc.hostUsername}) can add or remove songs in "${liveDoc.title}".`,
+              });
+              break;
+            }
+          }
+
+          const groupHasPlayingTrack =
+            target.kind === 'group' &&
+            Boolean(
+              (deps.activeGroupRoomDoc?.id === target.roomId &&
+                deps.activeGroupRoomDoc?.groupId === target.groupId &&
+                deps.activeGroupRoomDoc?.currentTrack) ||
+                deps.activeGroupRooms?.find((r) => r.id === target.roomId)?.currentTrack
+            );
+
           const addedNames: string[] = [];
           const missedNames: string[] = [];
           let firstPlayedNow = false;
+          let permissionError: string | null = null;
           for (let sIdx = 0; sIdx < songs.slice(0, 8).length; sIdx += 1) {
             const q = songs[sIdx];
             deps.onProgress?.(`Finding "${q}" for room…`);
@@ -1303,15 +1359,30 @@ export async function executeAssistantActions(
               missedNames.push(q);
               continue;
             }
-            if (action.playNow && sIdx === 0) {
-              await deps.onBeforeStartPlayback?.();
-              await deps.playTrackInRoom(target, chosen);
-              firstPlayedNow = true;
-            } else {
-              const res = await deps.enqueueTrackInRoom(target, chosen);
-              if (res.startedPlaying) firstPlayedNow = true;
+            try {
+              if (action.playNow && sIdx === 0 && (target.kind === 'live' || !groupHasPlayingTrack)) {
+                await deps.onBeforeStartPlayback?.();
+                await deps.playTrackInRoom(target, chosen);
+                firstPlayedNow = true;
+              } else {
+                const res = await deps.enqueueTrackInRoom(target, chosen);
+                if (res.startedPlaying) firstPlayedNow = true;
+              }
+              addedNames.push(`"${chosen.title}"`);
+            } catch (err) {
+              permissionError = err instanceof Error ? err.message : 'Unable to modify room queue.';
+              break;
             }
-            addedNames.push(`"${chosen.title}"`);
+          }
+
+          if (permissionError && addedNames.length === 0) {
+            results.push({
+              id,
+              type: action.type,
+              status: 'info',
+              summary: permissionError,
+            });
+            break;
           }
 
           const parts: string[] = [];
@@ -1350,11 +1421,47 @@ export async function executeAssistantActions(
             break;
           }
           if (action.command === 'next') {
-            await deps.skipRoomNext?.(target);
-            results.push({ id, type: action.type, status: 'success', summary: 'Skipped to next song in room' });
+            if (target.kind === 'group') {
+              results.push({
+                id,
+                type: action.type,
+                status: 'info',
+                summary: 'Group room members can add songs, but cannot stop or skip another running song.',
+              });
+              break;
+            }
+            try {
+              await deps.skipRoomNext?.(target);
+              results.push({ id, type: action.type, status: 'success', summary: 'Skipped to next song in room' });
+            } catch (err) {
+              results.push({
+                id,
+                type: action.type,
+                status: 'info',
+                summary: err instanceof Error ? err.message : 'Only the room admin can skip songs.',
+              });
+            }
           } else if (action.command === 'clear_queue') {
-            await deps.clearRoomQueue?.(target);
-            results.push({ id, type: action.type, status: 'success', summary: 'Cleared room upcoming queue' });
+            if (target.kind === 'group') {
+              results.push({
+                id,
+                type: action.type,
+                status: 'info',
+                summary: 'Group room members cannot clear other members’ queued songs.',
+              });
+              break;
+            }
+            try {
+              await deps.clearRoomQueue?.(target);
+              results.push({ id, type: action.type, status: 'success', summary: 'Cleared room upcoming queue' });
+            } catch (err) {
+              results.push({
+                id,
+                type: action.type,
+                status: 'info',
+                summary: err instanceof Error ? err.message : 'Only the room admin can clear the queue.',
+              });
+            }
           } else if (action.command === 'pause') {
             results.push({
               id,
@@ -1363,13 +1470,22 @@ export async function executeAssistantActions(
               summary: 'Broadcast rooms play continuously from the server clock and cannot be paused locally. Say "leave room" to exit, or "next" to skip.',
             });
           } else {
-            await deps.startRoomQueue?.(target);
-            results.push({
-              id,
-              type: action.type,
-              status: 'success',
-              summary: 'Started synced room broadcast',
-            });
+            try {
+              await deps.startRoomQueue?.(target);
+              results.push({
+                id,
+                type: action.type,
+                status: 'success',
+                summary: 'Started synced room broadcast',
+              });
+            } catch (err) {
+              results.push({
+                id,
+                type: action.type,
+                status: 'info',
+                summary: err instanceof Error ? err.message : 'Unable to start room broadcast.',
+              });
+            }
           }
           break;
         }

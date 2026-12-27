@@ -96,6 +96,11 @@ export function FullPlayer() {
   if (!isFullPlayerOpen || !currentTrack) return null;
 
   const isSyncedRoom = Boolean(broadcastLock && activeRoomSession);
+  const canSkipSyncedRoom = Boolean(
+    user &&
+      activeRoomSession?.kind === 'live' &&
+      activeLiveRoomDoc?.hostId === user.uid
+  );
   const roomName =
     activeRoomSession?.kind === 'group'
       ? activeGroupRoomDoc?.name ?? 'Music Room'
@@ -399,15 +404,17 @@ export function FullPlayer() {
                       <Radio className="h-4 w-4 text-emerald-400" aria-hidden="true" />
                       <span>Broadcasting Live</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => skipRoomNext(activeRoomSession).catch(() => undefined)}
-                      disabled={!user || (roomQueueLen === 0 && !currentTrack)}
-                      className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/[0.12] bg-[#121217] px-4 text-xs font-semibold text-[#F4F1F2] transition-colors hover:border-[#E34855]/50 disabled:opacity-40"
-                    >
-                      <SkipForward className="h-4 w-4 text-[#E34855]" aria-hidden="true" />
-                      <span>Next in Room</span>
-                    </button>
+                    {canSkipSyncedRoom && (
+                      <button
+                        type="button"
+                        onClick={() => skipRoomNext(activeRoomSession).catch(() => undefined)}
+                        disabled={roomQueueLen === 0 && !currentTrack}
+                        className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/[0.12] bg-[#121217] px-4 text-xs font-semibold text-[#F4F1F2] transition-colors hover:border-[#E34855]/50 disabled:opacity-40"
+                      >
+                        <SkipForward className="h-4 w-4 text-[#E34855]" aria-hidden="true" />
+                        <span>Next in Room</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => leaveRoom()}
@@ -657,15 +664,17 @@ export function FullPlayer() {
                     <Radio className="h-4 w-4 text-emerald-400" aria-hidden="true" />
                     <span>Broadcasting Live</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => skipRoomNext(activeRoomSession).catch(() => undefined)}
-                    disabled={!user || (roomQueueLen === 0 && !currentTrack)}
-                    className="inline-flex h-12 items-center gap-2 rounded-xl border border-white/[0.12] bg-[#121217] px-4 text-xs font-semibold text-[#F4F1F2] transition-colors hover:border-[#E34855]/50 disabled:opacity-40"
-                  >
-                    <SkipForward className="h-4 w-4 text-[#E34855]" aria-hidden="true" />
-                    <span>Next in Room</span>
-                  </button>
+                  {canSkipSyncedRoom && (
+                    <button
+                      type="button"
+                      onClick={() => skipRoomNext(activeRoomSession).catch(() => undefined)}
+                      disabled={roomQueueLen === 0 && !currentTrack}
+                      className="inline-flex h-12 items-center gap-2 rounded-xl border border-white/[0.12] bg-[#121217] px-4 text-xs font-semibold text-[#F4F1F2] transition-colors hover:border-[#E34855]/50 disabled:opacity-40"
+                    >
+                      <SkipForward className="h-4 w-4 text-[#E34855]" aria-hidden="true" />
+                      <span>Next in Room</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => leaveRoom()}

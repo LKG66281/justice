@@ -31,6 +31,7 @@ export class YouTubePlayerController {
   private pendingVolume = 0.72;
   private pendingMuted = false;
   private pendingSeekSec: number | null = null;
+  private endedEmitted = false;
 
   constructor(callbacks: YouTubeCallbacks) {
     this.callbacks = callbacks;
@@ -52,6 +53,7 @@ export class YouTubePlayerController {
     this.lastLoadedFraction = 0;
     this.isBuffering = Boolean(el);
     this.awaitingInitialStart = Boolean(el);
+    this.endedEmitted = false;
     this.stopSubscribeLoop();
     this.clearPrebufferTimer();
     if (!el) return;
@@ -203,6 +205,7 @@ export class YouTubePlayerController {
   private emitState(playerState: number): void {
     // Official YT.PlayerState codes: 0=ENDED, 1=PLAYING, 2=PAUSED, 3=BUFFERING
     if (playerState === 1) {
+      this.endedEmitted = false;
       this.isBuffering = false;
       this.awaitingInitialStart = false;
       this.clearPrebufferTimer();
@@ -224,6 +227,8 @@ export class YouTubePlayerController {
       this.callbacks.onBufferUpdate?.(Math.round(this.lastLoadedFraction * 100), true);
       this.callbacks.onStateChange('buffering');
     } else if (playerState === 0) {
+      if (this.endedEmitted) return;
+      this.endedEmitted = true;
       this.isBuffering = false;
       this.clearPrebufferTimer();
       this.callbacks.onBufferUpdate?.(100, false);

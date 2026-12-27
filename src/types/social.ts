@@ -33,6 +33,15 @@ export interface SharedTrackPayload {
   durationSec: number;
   streamUrl?: string;
   isLive?: boolean;
+  addedBy?: string;
+  addedByUsername?: string;
+}
+
+export interface RoomListenerInfo {
+  uid: string;
+  username: string;
+  displayName: string;
+  lastSeenMs: number;
 }
 
 export interface GroupListeningRoom {
@@ -45,6 +54,7 @@ export interface GroupListeningRoom {
   positionSec: number;
   startedAtMs: number | null;
   queue: SharedTrackPayload[];
+  activeListeners: Record<string, RoomListenerInfo>;
   hostId: string;
   hostUsername: string;
   updatedBy: string;
@@ -65,6 +75,7 @@ export interface LiveRoom {
   positionSec: number;
   startedAtMs: number | null;
   queue: SharedTrackPayload[];
+  activeListeners: Record<string, RoomListenerInfo>;
   updatedBy: string;
   updatedByUsername: string;
   createdAt: string;

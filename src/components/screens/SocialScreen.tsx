@@ -29,9 +29,10 @@ import {
   useChat,
 } from '../../context/ChatContext';
 import { usePlayer } from '../../context/PlayerContext';
-import { type SocialViewTab, useRooms } from '../../context/RoomsContext';
+import { getRoomActiveListenerList, type SocialViewTab, useRooms } from '../../context/RoomsContext';
 import { searchCatalogue } from '../../lib/api';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { formatDuration } from '../../lib/format';
 import type { Track } from '../../types/music';
 import type { GroupListeningRoom, SharedTrackPayload } from '../../types/social';
 import { SafeImage } from '../SafeImage';
@@ -588,19 +589,25 @@ export function SocialScreen() {
       activeRoomSession?.kind === 'group' &&
       activeRoomSession.groupId === activeGroup.id &&
       activeRoomSession.roomId === roomId;
+    const listenerCount = roomDoc ? getRoomActiveListenerList(roomDoc.activeListeners).length : 0;
 
     return (
       <RoomPlayerQueuePanel
         target={{ kind: 'group', groupId: activeGroup.id, roomId }}
         title={roomDoc?.name || `Music Room ${slot}`}
-        subtitle={`Private room ${slot} of 2 · ${activeGroup.name} members only`}
+        subtitle={`Private room ${slot} of 2 · ${activeGroup.name} members only · queue continuously`}
         canRename={Boolean(user)}
         onRename={(nextName) => renameGroupRoom(activeGroup.id, slot, nextName)}
         currentTrack={roomDoc?.currentTrack ?? null}
         isPlaying={Boolean(roomDoc?.isPlaying)}
+        positionSec={roomDoc?.positionSec ?? 0}
         queue={roomDoc?.queue ?? []}
         isJoined={isJoined}
         canControl={Boolean(user)}
+        canAddTracks={Boolean(user)}
+        canSkipOrControlQueue={false}
+        currentUserId={user?.uid ?? null}
+        activeListenerCount={listenerCount}
         onJoinOrLeave={() => {
           if (isJoined) {
             leaveRoom();
@@ -953,6 +960,7 @@ export function SocialScreen() {
                     const roomKey: 'room_1' | 'room_2' = slot === 2 ? 'room_2' : 'room_1';
                     const r = slot === 2 ? roomSlot2 : roomSlot1;
                     const isFocused = roomsTabSlot === slot;
+                    const listenerCount = r ? getRoomActiveListenerList(r.activeListeners).length : 0;
                     const isJoined =
                       activeRoomSession?.kind === 'group' &&
                       activeRoomSession.groupId === activeGroup.id &&
@@ -1010,9 +1018,15 @@ export function SocialScreen() {
                           </button>
                         </div>
 
-                        <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#71717A]">
-                          <span>{r?.queue.length ?? 0} in queue</span>
-                          <span>{isFocused ? 'Selected below' : 'Click to open'}</span>
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#71717A]">
+                          <span className="truncate">
+                            {listenerCount > 0
+                              ? `${listenerCount} listening · ${r?.queue.length ?? 0} queued`
+                              : r?.currentTrack && !r.isPlaying
+                              ? `Paused at ${formatDuration(r.positionSec)} · ${r.queue.length} queued`
+                              : `Empty · ${r?.queue.length ?? 0} queued`}
+                          </span>
+                          <span className="shrink-0">{isFocused ? 'Selected below' : 'Click to open'}</span>
                         </div>
                       </div>
                     );
@@ -1043,7 +1057,7 @@ export function SocialScreen() {
                 </span>
               </div>
               <p className="text-xs text-[#A1A1AA] break-words">
-                Anyone on Justice can tune in, queue songs, and chat together in public live rooms.
+                Anyone can tune in live and chat worldwide. Room admins control the queue, and admin automatically hands over if the host leaves.
               </p>
             </div>
 
@@ -1210,6 +1224,7 @@ export function SocialScreen() {
                 const isSelected = selectedLiveRoom?.id === room.id;
                 const isSynced =
                   activeRoomSession?.kind === 'live' && activeRoomSession.roomId === room.id;
+                const listenerCount = getRoomActiveListenerList(room.activeListeners).length;
                 return (
                   <button
                     key={room.id}
@@ -1242,13 +1257,19 @@ export function SocialScreen() {
                       <p className="truncate text-xs text-[#A1A1AA]">
                         {room.currentTrack
                           ? `${room.currentTrack.title} — ${room.currentTrack.artist}`
-                          : room.description || `Hosted by @${room.hostUsername}`}
+                          : room.description || `Admin: @${room.hostUsername}`}
                       </p>
                     </div>
 
                     <div className="mt-3 flex min-w-0 w-full items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5 text-[11px] text-[#71717A]">
-                      <span className="min-w-0 truncate">@{room.hostUsername}</span>
-                      <span className="shrink-0">{room.queue.length} queued</span>
+                      <span className="min-w-0 truncate">Admin: @{room.hostUsername}</span>
+                      <span className="shrink-0">
+                        {listenerCount > 0
+                          ? `${listenerCount} listening · ${room.queue.length} queued`
+                          : room.currentTrack && !room.isPlaying
+                          ? `Paused ${formatDuration(room.positionSec)}`
+                          : `Empty · ${room.queue.length} queued`}
+                      </span>
                     </div>
                   </button>
                 );
@@ -1256,25 +1277,34 @@ export function SocialScreen() {
             </div>
           )}
 
-          {/* Active Live Room: Top Song Bar -> Collaborative Queue & Search -> Community Chat Below */}
-          {selectedLiveRoom && (
+          {/* Active Live Room: Top Song Bar -> Queue & Admin Controls -> Community Chat Below */}
+          {selectedLiveRoom && (() => {
+            const isLiveAdmin = Boolean(user && selectedLiveRoom.hostId === user.uid);
+            const liveListenerCount = getRoomActiveListenerList(selectedLiveRoom.activeListeners).length;
+            return (
             <div className="min-w-0 max-w-full space-y-4 overflow-hidden">
               <RoomPlayerQueuePanel
                 target={{ kind: 'live', roomId: selectedLiveRoom.id }}
                 title={selectedLiveRoom.title}
-                subtitle={`Public Live Room · hosted by @${selectedLiveRoom.hostUsername}${
+                subtitle={`Public Live Room · Admin: @${selectedLiveRoom.hostUsername}${
                   selectedLiveRoom.description ? ` · ${selectedLiveRoom.description}` : ''
                 }`}
-                canDelete={Boolean(user && selectedLiveRoom.hostId === user.uid)}
+                canDelete={isLiveAdmin}
                 onDelete={() => deleteLiveRoom(selectedLiveRoom.id)}
                 currentTrack={selectedLiveRoom.currentTrack}
                 isPlaying={selectedLiveRoom.isPlaying}
+                positionSec={selectedLiveRoom.positionSec}
                 queue={selectedLiveRoom.queue}
                 isJoined={
                   activeRoomSession?.kind === 'live' &&
                   activeRoomSession.roomId === selectedLiveRoom.id
                 }
-                canControl={Boolean(user)}
+                canControl={isLiveAdmin}
+                canAddTracks={isLiveAdmin}
+                canSkipOrControlQueue={isLiveAdmin}
+                currentUserId={user?.uid ?? null}
+                activeListenerCount={liveListenerCount}
+                adminUsername={selectedLiveRoom.hostUsername}
                 onJoinOrLeave={() => {
                   const isJoined =
                     activeRoomSession?.kind === 'live' &&
@@ -1393,7 +1423,7 @@ export function SocialScreen() {
                 ) : (
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#09090C] px-4 py-3 text-xs">
                     <span className="text-[#A1A1AA]">
-                      Listening as guest. Sign in to add songs to the queue or chat below.
+                      Listening as guest. Sign in to chat or host your own Live Room.
                     </span>
                     <button
                       type="button"
@@ -1408,7 +1438,8 @@ export function SocialScreen() {
                 )}
               </section>
             </div>
-          )}
+            );
+          })()}
         </div>
       )}
     </div>

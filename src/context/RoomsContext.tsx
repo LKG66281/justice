@@ -23,6 +23,7 @@ import type {
   GroupListeningRoom,
   LiveRoom,
   LiveRoomMessage,
+  RoomListenerInfo,
   SharedTrackPayload,
 } from '../types/social';
 import { useAuth } from './AuthContext';
@@ -86,6 +87,9 @@ interface RoomsContextValue {
 }
 
 const RoomsContext = createContext<RoomsContextValue | null>(null);
+
+const LISTENER_HEARTBEAT_MS = 12_000;
+const LISTENER_STALE_MS = 28_000;
 
 function isShareableTrack(track: Track): boolean {
   return (
@@ -168,7 +172,96 @@ function parseSharedTrack(raw: unknown): SharedTrackPayload | null {
     parsed.isLive = r.isLive;
   }
 
+  if (typeof r.addedBy === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(r.addedBy)) {
+    parsed.addedBy = r.addedBy;
+  }
+
+  if (typeof r.addedByUsername === 'string' && /^[a-z0-9_]{3,30}$/.test(r.addedByUsername)) {
+    parsed.addedByUsername = r.addedByUsername;
+  }
+
   return parsed;
+}
+
+function parseActiveListeners(raw: unknown): Record<string, RoomListenerInfo> {
+  if (!raw || typeof raw !== 'object') return {};
+  const result: Record<string, RoomListenerInfo> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!val || typeof val !== 'object') continue;
+    const entry = val as Record<string, unknown>;
+    const uid = typeof entry.uid === 'string' && entry.uid.trim() ? entry.uid.trim().slice(0, 128) : key.slice(0, 128);
+    const lastSeenMs = typeof entry.lastSeenMs === 'number' && Number.isFinite(entry.lastSeenMs) ? entry.lastSeenMs : 0;
+    if (!uid || lastSeenMs <= 0) continue;
+    const username =
+      typeof entry.username === 'string' && entry.username.trim()
+        ? entry.username.trim().toLowerCase().slice(0, 30)
+        : 'listener';
+    const displayName =
+      typeof entry.displayName === 'string' && entry.displayName.trim()
+        ? entry.displayName.trim().slice(0, 60)
+        : username;
+    result[uid] = { uid, username, displayName, lastSeenMs };
+  }
+  return result;
+}
+
+function pruneStaleListeners(
+  map: Record<string, RoomListenerInfo>,
+  nowMs: number
+): Record<string, RoomListenerInfo> {
+  const clean: Record<string, RoomListenerInfo> = {};
+  for (const [uid, info] of Object.entries(map)) {
+    if (nowMs - info.lastSeenMs <= LISTENER_STALE_MS) {
+      clean[uid] = info;
+    }
+  }
+  return clean;
+}
+
+function getMaxLastSeenMs(map: Record<string, RoomListenerInfo>): number | null {
+  let maxMs: number | null = null;
+  for (const info of Object.values(map)) {
+    if (maxMs === null || info.lastSeenMs > maxMs) {
+      maxMs = info.lastSeenMs;
+    }
+  }
+  return maxMs;
+}
+
+export function getRoomActiveListenerList(
+  activeListeners: Record<string, RoomListenerInfo>,
+  nowMs = Date.now()
+): RoomListenerInfo[] {
+  return Object.values(pruneStaleListeners(activeListeners, nowMs));
+}
+
+function computeStoppedPositionFromRaw(
+  data: Record<string, unknown>,
+  cur: SharedTrackPayload | null,
+  nowMs: number
+): number {
+  const basePos =
+    typeof data.positionSec === 'number' && Number.isFinite(data.positionSec)
+      ? Math.max(0, data.positionSec)
+      : 0;
+  if (!Boolean(data.isPlaying) || !cur) {
+    return basePos;
+  }
+  const startedAtRaw = data.startedAt as { toMillis?: () => number } | undefined;
+  const startedAtMs = startedAtRaw?.toMillis ? startedAtRaw.toMillis() : null;
+  if (!startedAtMs) return basePos;
+
+  const rawListeners = parseActiveListeners(data.activeListeners);
+  const liveListeners = pruneStaleListeners(rawListeners, nowMs);
+  const hasLive = Object.keys(liveListeners).length > 0;
+  const refMs = hasLive ? nowMs : (getMaxLastSeenMs(rawListeners) ?? startedAtMs);
+  const elapsed = Math.max(0, (refMs - startedAtMs) / 1000);
+  const rawPos = basePos + elapsed;
+
+  if (cur.durationSec > 0 && !cur.isLive) {
+    return Math.min(cur.durationSec, rawPos);
+  }
+  return Math.min(86400, rawPos);
 }
 
 function parseGroupRoomDoc(
@@ -176,22 +269,33 @@ function parseGroupRoomDoc(
   fallbackGroupId: string,
   fallbackRoomId: string
 ): GroupListeningRoom {
+  const nowMs = Date.now();
   const id = data.id === 'room_2' || fallbackRoomId === 'room_2' ? 'room_2' : 'room_1';
   const slot: 1 | 2 = id === 'room_2' ? 2 : 1;
   const startedAtRaw = data.startedAt as { toMillis?: () => number } | undefined;
   const updatedAtRaw = data.updatedAt as { toDate?: () => Date } | undefined;
+  const currentTrack = parseSharedTrack(data.currentTrack);
+  const rawListeners = parseActiveListeners(data.activeListeners);
+  const activeListeners = pruneStaleListeners(rawListeners, nowMs);
+  const hasLiveListeners = Object.keys(activeListeners).length > 0;
+  const effectiveIsPlaying = Boolean(data.isPlaying) && hasLiveListeners;
+  const positionSec = effectiveIsPlaying
+    ? (typeof data.positionSec === 'number' ? Math.max(0, data.positionSec) : 0)
+    : computeStoppedPositionFromRaw(data, currentTrack, nowMs);
+
   return {
     id,
     groupId: String(data.groupId ?? fallbackGroupId),
     slot,
     name: String(data.name ?? `Music Room ${slot}`),
-    currentTrack: parseSharedTrack(data.currentTrack),
-    isPlaying: Boolean(data.isPlaying),
-    positionSec: typeof data.positionSec === 'number' ? data.positionSec : 0,
-    startedAtMs: startedAtRaw?.toMillis ? startedAtRaw.toMillis() : null,
+    currentTrack,
+    isPlaying: effectiveIsPlaying,
+    positionSec,
+    startedAtMs: effectiveIsPlaying && startedAtRaw?.toMillis ? startedAtRaw.toMillis() : null,
     queue: Array.isArray(data.queue)
       ? data.queue.map(parseSharedTrack).filter((t): t is SharedTrackPayload => Boolean(t))
       : [],
+    activeListeners,
     hostId: String(data.hostId ?? ''),
     hostUsername: String(data.hostUsername ?? ''),
     updatedBy: String(data.updatedBy ?? ''),
@@ -201,9 +305,19 @@ function parseGroupRoomDoc(
 }
 
 function parseLiveRoomDoc(data: Record<string, unknown>, fallbackId: string): LiveRoom {
+  const nowMs = Date.now();
   const startedAtRaw = data.startedAt as { toMillis?: () => number } | undefined;
   const createdAtRaw = data.createdAt as { toDate?: () => Date } | undefined;
   const updatedAtRaw = data.updatedAt as { toDate?: () => Date } | undefined;
+  const currentTrack = parseSharedTrack(data.currentTrack);
+  const rawListeners = parseActiveListeners(data.activeListeners);
+  const activeListeners = pruneStaleListeners(rawListeners, nowMs);
+  const hasLiveListeners = Object.keys(activeListeners).length > 0;
+  const effectiveIsPlaying = Boolean(data.isPlaying) && hasLiveListeners;
+  const positionSec = effectiveIsPlaying
+    ? (typeof data.positionSec === 'number' ? Math.max(0, data.positionSec) : 0)
+    : computeStoppedPositionFromRaw(data, currentTrack, nowMs);
+
   return {
     id: String(data.id ?? fallbackId),
     title: String(data.title ?? 'Live Room'),
@@ -212,13 +326,14 @@ function parseLiveRoomDoc(data: Record<string, unknown>, fallbackId: string): Li
     hostId: String(data.hostId ?? ''),
     hostName: String(data.hostName ?? 'Host'),
     hostUsername: String(data.hostUsername ?? ''),
-    currentTrack: parseSharedTrack(data.currentTrack),
-    isPlaying: Boolean(data.isPlaying),
-    positionSec: typeof data.positionSec === 'number' ? data.positionSec : 0,
-    startedAtMs: startedAtRaw?.toMillis ? startedAtRaw.toMillis() : null,
+    currentTrack,
+    isPlaying: effectiveIsPlaying,
+    positionSec,
+    startedAtMs: effectiveIsPlaying && startedAtRaw?.toMillis ? startedAtRaw.toMillis() : null,
     queue: Array.isArray(data.queue)
       ? data.queue.map(parseSharedTrack).filter((t): t is SharedTrackPayload => Boolean(t))
       : [],
+    activeListeners,
     updatedBy: String(data.updatedBy ?? ''),
     updatedByUsername: String(data.updatedByUsername ?? ''),
     createdAt: createdAtRaw?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
@@ -257,6 +372,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     isPlaying,
     isBuffering,
     positionSec,
+    durationSec: playerDurationSec,
     playTrack,
     pausePlayback,
     resumePlayback,
@@ -283,9 +399,13 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
   const [requestedSocialTab, setRequestedSocialTab] = useState<SocialViewTab | null>(null);
 
   const ensuredGroupsRef = useRef<Set<string>>(new Set());
+  const finalizedStaleRef = useRef<Set<string>>(new Set());
   const syncSignatureRef = useRef<string>('');
   const advancingEndRef = useRef<string>('');
   const beforePlayRef = useRef<(() => Promise<void> | void) | null>(null);
+  const activeSessionRef = useRef<ActiveRoomSession | null>(null);
+  activeSessionRef.current = activeRoomSession;
+
   const activeRoomDocRef = useRef<{
     currentTrack: SharedTrackPayload | null;
     isPlaying: boolean;
@@ -298,6 +418,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     isPlaying,
     isBuffering,
     positionSec,
+    durationSec: playerDurationSec,
     playTrack,
     pausePlayback,
     resumePlayback,
@@ -309,12 +430,55 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     isPlaying,
     isBuffering,
     positionSec,
+    durationSec: playerDurationSec,
     playTrack,
     pausePlayback,
     resumePlayback,
     syncSeek,
     rememberTrack,
   };
+
+  const userProfileRef = useRef({ user, profile });
+  userProfileRef.current = { user, profile };
+
+  // Helper: Freeze any stale room doc whose last listener timed out without firing clean Leave
+  const finalizeStaleRoomIfNeeded = useCallback(
+    (target: RoomTarget, raw: Record<string, unknown>, updatedAtIso: string) => {
+      const { user: u, profile: p } = userProfileRef.current;
+      if (!u || !p) return;
+      const nowMs = Date.now();
+      const rawListeners = parseActiveListeners(raw.activeListeners);
+      const liveListeners = pruneStaleListeners(rawListeners, nowMs);
+      if (!Boolean(raw.isPlaying) || Object.keys(liveListeners).length > 0) return;
+
+      const dedupeKey = `${target.kind}:${target.kind === 'group' ? `${target.groupId}_${target.roomId}` : target.roomId}:${updatedAtIso}`;
+      if (finalizedStaleRef.current.has(dedupeKey)) return;
+      finalizedStaleRef.current.add(dedupeKey);
+
+      const ref = getRoomDocRef(target);
+      runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const data = snap.data() as Record<string, unknown>;
+        const txNow = Date.now();
+        const txListeners = pruneStaleListeners(parseActiveListeners(data.activeListeners), txNow);
+        if (!Boolean(data.isPlaying) || Object.keys(txListeners).length > 0) return;
+
+        const cur = parseSharedTrack(data.currentTrack);
+        const stoppedSec = computeStoppedPositionFromRaw(data, cur, txNow);
+        tx.update(ref, {
+          isPlaying: false,
+          positionSec: stoppedSec,
+          startedAt: deleteField(),
+          activeListeners: {},
+          updatedBy: u.uid,
+          updatedByUsername: p.username,
+          updatedAt: serverTimestamp(),
+        });
+      }).catch(() => undefined);
+    },
+    []
+  );
 
   const ensureGroupRooms = useCallback(
     async (groupId: string) => {
@@ -338,6 +502,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
             isPlaying: false,
             positionSec: 0,
             queue: [],
+            activeListeners: {},
             hostId: user.uid,
             hostUsername: profile.username,
             updatedBy: user.uid,
@@ -371,7 +536,16 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       q,
       (snap) => {
         const parsed = snap.docs
-          .map((d) => parseGroupRoomDoc(d.data() as Record<string, unknown>, activeGroupId, d.id))
+          .map((d) => {
+            const raw = d.data() as Record<string, unknown>;
+            const room = parseGroupRoomDoc(raw, activeGroupId, d.id);
+            finalizeStaleRoomIfNeeded(
+              { kind: 'group', groupId: activeGroupId, roomId: room.id },
+              raw,
+              room.updatedAt
+            );
+            return room;
+          })
           .sort((a, b) => a.slot - b.slot);
         setActiveGroupRooms(parsed);
         setGroupRoomsLoading(false);
@@ -392,7 +566,53 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     );
 
     return () => unsubscribe();
-  }, [authReady, uid, activeGroupId, ensureGroupRooms]);
+  }, [authReady, uid, activeGroupId, ensureGroupRooms, finalizeStaleRoomIfNeeded]);
+
+  // Remove presence and freeze empty room in Firestore cleanly
+  const leaveRoomTransaction = useCallback(async (session: ActiveRoomSession) => {
+    const { user: u, profile: p } = userProfileRef.current;
+    if (!u || !p) return;
+    const ref = getRoomDocRef(session);
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const data = snap.data() as Record<string, unknown>;
+        const nowMs = Date.now();
+        const cur = parseSharedTrack(data.currentTrack);
+        const remainingMap = pruneStaleListeners(parseActiveListeners(data.activeListeners), nowMs);
+        delete remainingMap[u.uid];
+
+        const remainingList = Object.values(remainingMap);
+        const updates: Record<string, unknown> = {
+          activeListeners: remainingMap,
+          updatedBy: u.uid,
+          updatedByUsername: p.username,
+          updatedAt: serverTimestamp(),
+        };
+
+        // Live Room: when the current admin leaves, pick a random listener remaining in the room as new admin
+        if (session.kind === 'live' && data.hostId === u.uid && remainingList.length > 0) {
+          const nextAdmin = remainingList[Math.floor(Math.random() * remainingList.length)];
+          updates.hostId = nextAdmin.uid;
+          updates.hostName = nextAdmin.displayName;
+          updates.hostUsername = nextAdmin.username;
+        }
+
+        // Empty-room auto-pause: freeze at exact current playback second!
+        if (remainingList.length === 0 && Boolean(data.isPlaying)) {
+          const stoppedSec = computeStoppedPositionFromRaw(data, cur, nowMs);
+          updates.isPlaying = false;
+          updates.positionSec = stoppedSec;
+          updates.startedAt = deleteField();
+        }
+
+        tx.update(ref, updates);
+      });
+    } catch {
+      // Best-effort presence leave (handles network offline or deleted doc gracefully)
+    }
+  }, []);
 
   // Drop active group room session if user leaves/loses access to that group
   useEffect(() => {
@@ -401,10 +621,12 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       groups.length > 0 &&
       !groups.some((g) => g.id === activeRoomSession.groupId)
     ) {
+      leaveRoomTransaction(activeRoomSession).catch(() => undefined);
       setActiveRoomSession(null);
       setActiveGroupRoomDoc(null);
+      setBroadcastLock(false);
     }
-  }, [groups, activeRoomSession]);
+  }, [groups, activeRoomSession, leaveRoomTransaction, setBroadcastLock]);
 
   // Listen to all Public Live Rooms worldwide (open to guests & signed-in users)
   useEffect(() => {
@@ -420,7 +642,12 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       q,
       (snap) => {
         const parsed = snap.docs
-          .map((d) => parseLiveRoomDoc(d.data() as Record<string, unknown>, d.id))
+          .map((d) => {
+            const raw = d.data() as Record<string, unknown>;
+            const room = parseLiveRoomDoc(raw, d.id);
+            finalizeStaleRoomIfNeeded({ kind: 'live', roomId: room.id }, raw, room.updatedAt);
+            return room;
+          })
           .sort((a, b) => {
             if (a.isPlaying !== b.isPlaying) return a.isPlaying ? -1 : 1;
             return b.updatedAt.localeCompare(a.updatedAt);
@@ -439,7 +666,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     );
 
     return () => unsubscribe();
-  }, [authReady]);
+  }, [authReady, finalizeStaleRoomIfNeeded]);
 
   // Live single-doc listener + synchronized audio reconciliation for activeRoomSession
   useEffect(() => {
@@ -485,7 +712,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       p.rememberTrack(trackObj);
       const sameTrackLoaded = p.currentTrack?.id === trackObj.id;
 
-      // Broadcast rooms are server-clocked and continuous; if a legacy doc has isPlaying=false, stop cleanly without locking in local pause
+      // Room is paused (e.g. empty room or waiting for next listener) -> pause local player too
       if (!room.isPlaying) {
         if (p.isPlaying) p.pausePlayback(true);
         return;
@@ -495,7 +722,6 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
         if (beforePlayRef.current) {
           await beforePlayRef.current();
         }
-        // Recompute right after async mic/pre-play setup so elapsed seconds stay razor accurate
         const exactLivePos = computeTargetPosition(room);
         playerStateRef.current.playTrack(trackObj, [trackObj], {
           startAtSec: exactLivePos,
@@ -603,11 +829,85 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     };
   }, [activeRoomSession, setBroadcastLock, setExternalTrackEndHandler]);
 
+  // Keep active listener heartbeat fresh + recover live room admin if previous host timed out
+  useEffect(() => {
+    if (!activeRoomSession || !user || !profile) return;
+
+    const sendHeartbeat = () => {
+      const ref = getRoomDocRef(activeRoomSession);
+      const myDisplayName = (profile.displayName || user.displayName || 'Listener').slice(0, 60);
+
+      runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const data = snap.data() as Record<string, unknown>;
+        const nowMs = Date.now();
+        const cleanListeners = pruneStaleListeners(parseActiveListeners(data.activeListeners), nowMs);
+        cleanListeners[user.uid] = {
+          uid: user.uid,
+          username: profile.username,
+          displayName: myDisplayName,
+          lastSeenMs: nowMs,
+        };
+
+        const updates: Record<string, unknown> = {
+          activeListeners: cleanListeners,
+          updatedBy: user.uid,
+          updatedByUsername: profile.username,
+          updatedAt: serverTimestamp(),
+        };
+
+        // If Live Room admin timed out/left without transferring, promote self cleanly
+        if (
+          activeRoomSession.kind === 'live' &&
+          data.hostId !== user.uid &&
+          !cleanListeners[String(data.hostId ?? '')]
+        ) {
+          updates.hostId = user.uid;
+          updates.hostName = myDisplayName;
+          updates.hostUsername = profile.username;
+        }
+
+        // If the room had stopped earlier and still wasn't marked playing while we are listening, wake it up
+        const cur = parseSharedTrack(data.currentTrack);
+        const qList = Array.isArray(data.queue)
+          ? data.queue.map(parseSharedTrack).filter((t): t is SharedTrackPayload => Boolean(t))
+          : [];
+        if (cur && !Boolean(data.isPlaying)) {
+          updates.isPlaying = true;
+          updates.startedAt = serverTimestamp();
+        } else if (!cur && qList.length > 0) {
+          const [next, ...rest] = qList;
+          updates.currentTrack = next;
+          updates.queue = rest;
+          updates.positionSec = 0;
+          updates.isPlaying = true;
+          updates.startedAt = serverTimestamp();
+        }
+
+        tx.update(ref, updates);
+      }).catch(() => undefined);
+    };
+
+    const intervalId = window.setInterval(sendHeartbeat, LISTENER_HEARTBEAT_MS);
+    const handleUnload = () => {
+      if (activeSessionRef.current) {
+        leaveRoomTransaction(activeSessionRef.current).catch(() => undefined);
+      }
+    };
+    window.addEventListener('pagehide', handleUnload);
+    window.addEventListener('beforeunload', handleUnload);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('pagehide', handleUnload);
+      window.removeEventListener('beforeunload', handleUnload);
+    };
+  }, [activeRoomSession, user, profile, leaveRoomTransaction]);
+
   const advanceRoomOnEnd = useCallback(
     async (session: ActiveRoomSession, endedTrack: Track) => {
-      if (!user || !profile) {
-        return;
-      }
+      if (!user || !profile) return;
       const key = `${session.kind}:${session.kind === 'group' ? `${session.groupId}:${session.roomId}` : session.roomId}:${endedTrack.id}`;
       if (advancingEndRef.current === key) return;
       advancingEndRef.current = key;
@@ -622,12 +922,29 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
           if (!snap.exists()) return;
           const data = snap.data() as Record<string, unknown>;
           const cur = parseSharedTrack(data.currentTrack);
-          // Only advance if this exact track is still the active room track
           if (!cur || cur.id !== endedTrack.id) return;
+
+          const nowMs = Date.now();
+          const cleanListeners = pruneStaleListeners(parseActiveListeners(data.activeListeners), nowMs);
+          // Continuous auto-advance ONLY proceeds if anyone is currently inside the room!
+          const hasAnyoneInRoom = Object.keys(cleanListeners).length > 0;
 
           const qList = Array.isArray(data.queue)
             ? data.queue.map(parseSharedTrack).filter((t): t is SharedTrackPayload => Boolean(t))
             : [];
+
+          if (!hasAnyoneInRoom) {
+            tx.update(ref, {
+              activeListeners: {},
+              isPlaying: false,
+              positionSec: cur.durationSec > 0 ? cur.durationSec : 0,
+              startedAt: deleteField(),
+              updatedBy: user.uid,
+              updatedByUsername: profile.username,
+              updatedAt: serverTimestamp(),
+            });
+            return;
+          }
 
           if (qList.length > 0) {
             const [next, ...rest] = qList;
@@ -664,7 +981,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     [user, profile]
   );
 
-  // Periodic server-clock drift correction & anti-local-pause heartbeat while tuned into a broadcast room
+  // Periodic server-clock drift correction & continuous track-end monitor
   useEffect(() => {
     if (!activeRoomSession) return;
     const intervalId = window.setInterval(() => {
@@ -675,17 +992,15 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       if (p.currentTrack?.id !== room.currentTrack.id) return;
 
       const expectedPos = computeTargetPosition(room);
-      const dur = room.currentTrack.durationSec;
+      const dur = room.currentTrack.durationSec > 0 ? room.currentTrack.durationSec : p.durationSec;
 
-      // Auto-advance room when track finishes according to server clock (even if tab throttled ended event)
-      if (dur > 0 && !room.currentTrack.isLive && expectedPos >= dur + 1.5) {
+      if (dur > 0 && !room.currentTrack.isLive && expectedPos >= dur + 0.5) {
         if (user && profile) {
           advanceRoomOnEnd(activeRoomSession, sharedTrackToTrack(room.currentTrack)).catch(() => undefined);
         }
         return;
       }
 
-      // Broadcast cannot stay paused locally: auto-resume and resync to live clock if interrupted
       if (!p.isPlaying && !p.isBuffering) {
         if (!room.currentTrack.isLive && expectedPos > 1) {
           p.syncSeek(expectedPos);
@@ -694,7 +1009,6 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Re-align if local device drifted > 3.5s from server broadcast clock
       if (!room.currentTrack.isLive && !p.isBuffering) {
         const drift = Math.abs(p.positionSec - expectedPos);
         if (drift > 3.5) {
@@ -706,7 +1020,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(intervalId);
   }, [activeRoomSession, advanceRoomOnEnd, user, profile]);
 
-  // Wire track-end handler to synced room playback instead of personal playlist loop while tuned into a room
+  // Wire track-end handler to synced room playback while tuned into a room
   useEffect(() => {
     if (!activeRoomSession) {
       setExternalTrackEndHandler(null);
@@ -718,15 +1032,106 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     return () => setExternalTrackEndHandler(null);
   }, [activeRoomSession, advanceRoomOnEnd, setExternalTrackEndHandler]);
 
+  // Shared transaction to enter a room, register presence, recover stale host, and auto-resume from exact paused timestamp
+  const enterRoomTransaction = useCallback(
+    async (target: RoomTarget) => {
+      if (!user || !profile) return;
+      const ref = getRoomDocRef(target);
+      const myDisplayName = (profile.displayName || user.displayName || 'Listener').slice(0, 60);
+
+      try {
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) return;
+          const data = snap.data() as Record<string, unknown>;
+          const nowMs = Date.now();
+          const cleanListeners = pruneStaleListeners(parseActiveListeners(data.activeListeners), nowMs);
+          const wasEmpty = Object.keys(cleanListeners).length === 0;
+          const prevHostAlive = Boolean(typeof data.hostId === 'string' && cleanListeners[data.hostId]);
+
+          cleanListeners[user.uid] = {
+            uid: user.uid,
+            username: profile.username,
+            displayName: myDisplayName,
+            lastSeenMs: nowMs,
+          };
+
+          const updates: Record<string, unknown> = {
+            activeListeners: cleanListeners,
+            updatedBy: user.uid,
+            updatedByUsername: profile.username,
+            updatedAt: serverTimestamp(),
+          };
+
+          if (target.kind === 'live' && data.hostId !== user.uid && (wasEmpty || !prevHostAlive)) {
+            updates.hostId = user.uid;
+            updates.hostName = myDisplayName;
+            updates.hostUsername = profile.username;
+          }
+
+          const cur = parseSharedTrack(data.currentTrack);
+          const qList = Array.isArray(data.queue)
+            ? data.queue.map(parseSharedTrack).filter((t): t is SharedTrackPayload => Boolean(t))
+            : [];
+
+          if (cur) {
+            if (!(Boolean(data.isPlaying) && !wasEmpty)) {
+              const resumePos = computeStoppedPositionFromRaw(data, cur, nowMs);
+              if (cur.durationSec > 0 && !cur.isLive && resumePos >= cur.durationSec - 1) {
+                if (qList.length > 0) {
+                  const [next, ...rest] = qList;
+                  updates.currentTrack = next;
+                  updates.queue = rest;
+                  updates.positionSec = 0;
+                  updates.isPlaying = true;
+                  updates.startedAt = serverTimestamp();
+                } else {
+                  updates.currentTrack = deleteField();
+                  updates.positionSec = 0;
+                  updates.isPlaying = false;
+                  updates.startedAt = deleteField();
+                }
+              } else {
+                updates.positionSec = resumePos;
+                updates.isPlaying = true;
+                updates.startedAt = serverTimestamp();
+              }
+            }
+          } else if (qList.length > 0) {
+            const [next, ...rest] = qList;
+            updates.currentTrack = next;
+            updates.queue = rest;
+            updates.positionSec = 0;
+            updates.isPlaying = true;
+            updates.startedAt = serverTimestamp();
+          }
+
+          tx.update(ref, updates);
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, ref.path);
+      }
+    },
+    [user, profile]
+  );
+
   const joinGroupRoom = useCallback(
     async (groupId: string, slot: 1 | 2, opts?: { beforePlay?: () => Promise<void> | void }) => {
       if (!user || !profile) throw new Error('Please sign in first to join a private music room.');
       if (opts?.beforePlay) beforePlayRef.current = opts.beforePlay;
+
+      const roomId: 'room_1' | 'room_2' = slot === 2 ? 'room_2' : 'room_1';
+      const prev = activeSessionRef.current;
+      if (prev && !(prev.kind === 'group' && prev.groupId === groupId && prev.roomId === roomId)) {
+        await leaveRoomTransaction(prev);
+      }
+
       await ensureGroupRooms(groupId);
+      await enterRoomTransaction({ kind: 'group', groupId, roomId });
       syncSignatureRef.current = '';
-      setActiveRoomSession({ kind: 'group', groupId, roomId: slot === 2 ? 'room_2' : 'room_1' });
+      setActiveRoomSession({ kind: 'group', groupId, roomId });
     },
-    [user, profile, ensureGroupRooms]
+    [user, profile, ensureGroupRooms, enterRoomTransaction, leaveRoomTransaction]
   );
 
   const renameGroupRoom = useCallback(
@@ -758,6 +1163,12 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       const description = (input.description ?? '').trim().slice(0, 200);
       if (opts?.beforePlay) beforePlayRef.current = opts.beforePlay;
 
+      const prev = activeSessionRef.current;
+      if (prev) {
+        await leaveRoomTransaction(prev);
+      }
+
+      const myDisplayName = (profile.displayName || user.displayName || 'Listener').slice(0, 60);
       const roomId = `live_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const payload: Record<string, unknown> = {
         id: roomId,
@@ -765,11 +1176,19 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
         description,
         visibility: 'public',
         hostId: user.uid,
-        hostName: (profile.displayName || user.displayName || 'Listener').slice(0, 60),
+        hostName: myDisplayName,
         hostUsername: profile.username,
         isPlaying: false,
         positionSec: 0,
         queue: [],
+        activeListeners: {
+          [user.uid]: {
+            uid: user.uid,
+            username: profile.username,
+            displayName: myDisplayName,
+            lastSeenMs: Date.now(),
+          },
+        },
         updatedBy: user.uid,
         updatedByUsername: profile.username,
         createdAt: serverTimestamp(),
@@ -777,7 +1196,10 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       };
 
       if (input.initialTrack && isShareableTrack(input.initialTrack)) {
-        payload.currentTrack = toSharedTrackPayload(input.initialTrack);
+        payload.currentTrack = toSharedTrackPayload(input.initialTrack, {
+          uid: user.uid,
+          username: profile.username,
+        });
         payload.isPlaying = true;
         payload.startedAt = serverTimestamp();
       }
@@ -792,20 +1214,31 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       setActiveRoomSession({ kind: 'live', roomId });
       return roomId;
     },
-    [user, profile]
+    [user, profile, leaveRoomTransaction]
   );
 
   const joinLiveRoom = useCallback(
     async (roomId: string, opts?: { beforePlay?: () => Promise<void> | void }) => {
       if (opts?.beforePlay) beforePlayRef.current = opts.beforePlay;
+      const prev = activeSessionRef.current;
+      if (prev && !(prev.kind === 'live' && prev.roomId === roomId)) {
+        await leaveRoomTransaction(prev);
+      }
+      if (user && profile) {
+        await enterRoomTransaction({ kind: 'live', roomId });
+      }
       syncSignatureRef.current = '';
       setActiveRoomSession({ kind: 'live', roomId });
     },
-    []
+    [user, profile, enterRoomTransaction, leaveRoomTransaction]
   );
 
   const leaveRoom = useCallback(
     (opts?: { skipPause?: boolean }) => {
+      const leaving = activeSessionRef.current;
+      if (leaving) {
+        leaveRoomTransaction(leaving).catch(() => undefined);
+      }
       setBroadcastLock(false);
       setActiveRoomSession(null);
       setActiveGroupRoomDoc(null);
@@ -817,10 +1250,10 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
         playerStateRef.current.pausePlayback(true);
       }
     },
-    [setBroadcastLock, setExternalTrackEndHandler]
+    [leaveRoomTransaction, setBroadcastLock, setExternalTrackEndHandler]
   );
 
-  // Automatically disengage synced room mode if the user launches a personal song outside rooms
+  // Automatically disengage synced room mode cleanly if the user launches a personal song outside rooms
   useEffect(() => {
     if (!activeRoomSession) {
       setBeforePersonalPlayHandler(null);
@@ -831,34 +1264,6 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     });
     return () => setBeforePersonalPlayHandler(null);
   }, [activeRoomSession, leaveRoom, setBeforePersonalPlayHandler]);
-
-  const playTrackInRoom = useCallback(
-    async (target: RoomTarget, track: Track) => {
-      if (!user || !profile) throw new Error('Please sign in first to change room playback.');
-      if (!isShareableTrack(track)) {
-        throw new Error('Only streamable tracks can be shared into a synced room.');
-      }
-      if (target.kind === 'group') {
-        await ensureGroupRooms(target.groupId);
-      }
-      rememberTrack(track);
-      const ref = getRoomDocRef(target);
-      try {
-        await updateDoc(ref, {
-          currentTrack: toSharedTrackPayload(track),
-          isPlaying: true,
-          positionSec: 0,
-          startedAt: serverTimestamp(),
-          updatedBy: user.uid,
-          updatedByUsername: profile.username,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, ref.path);
-      }
-    },
-    [user, profile, ensureGroupRooms, rememberTrack]
-  );
 
   const enqueueTrackInRoom = useCallback(
     async (
@@ -874,7 +1279,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
         await ensureGroupRooms(target.groupId);
       }
       rememberTrack(track);
-      const payload = toSharedTrackPayload(track);
+      const payload = toSharedTrackPayload(track, { uid: user.uid, username: profile.username });
       const ref = getRoomDocRef(target);
       let startedPlaying = false;
 
@@ -883,18 +1288,28 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
           const snap = await tx.get(ref);
           if (!snap.exists()) throw new Error('Listening room no longer exists.');
           const data = snap.data() as Record<string, unknown>;
+
+          if (target.kind === 'live' && data.hostId !== user.uid) {
+            throw new Error('Only the current Live Room admin can add songs here.');
+          }
+
+          const nowMs = Date.now();
+          const cleanListeners = pruneStaleListeners(parseActiveListeners(data.activeListeners), nowMs);
+          const hasAnyoneInRoom = Object.keys(cleanListeners).length > 0;
+
           const cur = parseSharedTrack(data.currentTrack);
           const qList = Array.isArray(data.queue)
             ? data.queue.map(parseSharedTrack).filter((t): t is SharedTrackPayload => Boolean(t))
             : [];
 
-          if ((!cur || !Boolean(data.isPlaying)) && opts?.autoPlayIfIdle !== false) {
-            startedPlaying = true;
+          // Only load straight into currentTrack when no song is loaded yet (never interrupt a running or paused track)
+          if (!cur && opts?.autoPlayIfIdle !== false) {
+            startedPlaying = hasAnyoneInRoom;
             tx.update(ref, {
               currentTrack: payload,
-              isPlaying: true,
+              isPlaying: hasAnyoneInRoom,
               positionSec: 0,
-              startedAt: serverTimestamp(),
+              ...(hasAnyoneInRoom ? { startedAt: serverTimestamp() } : {}),
               updatedBy: user.uid,
               updatedByUsername: profile.username,
               updatedAt: serverTimestamp(),
@@ -913,11 +1328,87 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
           });
         });
       } catch (error) {
-        if (error instanceof Error && error.message.includes('limit')) throw error;
+        if (
+          error instanceof Error &&
+          (error.message.includes('limit') || error.message.includes('admin'))
+        ) {
+          throw error;
+        }
         handleFirestoreError(error, OperationType.UPDATE, ref.path);
       }
 
       return { startedPlaying };
+    },
+    [user, profile, ensureGroupRooms, rememberTrack]
+  );
+
+  const playTrackInRoom = useCallback(
+    async (target: RoomTarget, track: Track) => {
+      if (!user || !profile) throw new Error('Please sign in first to change room playback.');
+      if (!isShareableTrack(track)) {
+        throw new Error('Only streamable tracks can be shared into a synced room.');
+      }
+
+      if (target.kind === 'group') {
+        await ensureGroupRooms(target.groupId);
+        const ref = getRoomDocRef(target);
+        rememberTrack(track);
+        const payload = toSharedTrackPayload(track, { uid: user.uid, username: profile.username });
+        try {
+          await runTransaction(db, async (tx) => {
+            const snap = await tx.get(ref);
+            if (!snap.exists()) throw new Error('Listening room no longer exists.');
+            const data = snap.data() as Record<string, unknown>;
+            const cur = parseSharedTrack(data.currentTrack);
+            if (cur) {
+              throw new Error('Group room members can add songs to the queue, but cannot stop or replace another playing song.');
+            }
+            const cleanListeners = pruneStaleListeners(parseActiveListeners(data.activeListeners), Date.now());
+            const hasAnyoneInRoom = Object.keys(cleanListeners).length > 0;
+            tx.update(ref, {
+              currentTrack: payload,
+              isPlaying: hasAnyoneInRoom,
+              positionSec: 0,
+              ...(hasAnyoneInRoom ? { startedAt: serverTimestamp() } : {}),
+              updatedBy: user.uid,
+              updatedByUsername: profile.username,
+              updatedAt: serverTimestamp(),
+            });
+          });
+        } catch (error) {
+          if (error instanceof Error && error.message.includes('Group room members')) throw error;
+          handleFirestoreError(error, OperationType.UPDATE, ref.path);
+        }
+        return;
+      }
+
+      rememberTrack(track);
+      const ref = getRoomDocRef(target);
+      const payload = toSharedTrackPayload(track, { uid: user.uid, username: profile.username });
+      try {
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) throw new Error('Live room no longer exists.');
+          const data = snap.data() as Record<string, unknown>;
+          if (data.hostId !== user.uid) {
+            throw new Error('Only the current Live Room admin can play or change songs.');
+          }
+          const cleanListeners = pruneStaleListeners(parseActiveListeners(data.activeListeners), Date.now());
+          const hasAnyoneInRoom = Object.keys(cleanListeners).length > 0;
+          tx.update(ref, {
+            currentTrack: payload,
+            isPlaying: hasAnyoneInRoom,
+            positionSec: 0,
+            ...(hasAnyoneInRoom ? { startedAt: serverTimestamp() } : { startedAt: deleteField() }),
+            updatedBy: user.uid,
+            updatedByUsername: profile.username,
+            updatedAt: serverTimestamp(),
+          });
+        });
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('admin')) throw error;
+        handleFirestoreError(error, OperationType.UPDATE, ref.path);
+      }
     },
     [user, profile, ensureGroupRooms, rememberTrack]
   );
@@ -935,6 +1426,17 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
             ? data.queue.map(parseSharedTrack).filter((t): t is SharedTrackPayload => Boolean(t))
             : [];
           if (index < 0 || index >= qList.length) return;
+
+          if (target.kind === 'live') {
+            if (data.hostId !== user.uid) {
+              throw new Error('Only the current Live Room admin can remove songs.');
+            }
+          } else {
+            if (qList[index].addedBy !== user.uid) {
+              throw new Error('In group rooms, you cannot remove songs added by other members.');
+            }
+          }
+
           const next = [...qList];
           next.splice(index, 1);
           tx.update(ref, {
@@ -945,6 +1447,12 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
           });
         });
       } catch (error) {
+        if (
+          error instanceof Error &&
+          (error.message.includes('admin') || error.message.includes('cannot remove'))
+        ) {
+          throw error;
+        }
         handleFirestoreError(error, OperationType.UPDATE, ref.path);
       }
     },
@@ -954,12 +1462,18 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
   const moveRoomQueueItem = useCallback(
     async (target: RoomTarget, fromIndex: number, toIndex: number) => {
       if (!user || !profile) throw new Error('Please sign in first.');
+      if (target.kind === 'group') {
+        throw new Error('Group members can add new songs, but cannot reorder other members’ tracks.');
+      }
       const ref = getRoomDocRef(target);
       try {
         await runTransaction(db, async (tx) => {
           const snap = await tx.get(ref);
           if (!snap.exists()) return;
           const data = snap.data() as Record<string, unknown>;
+          if (data.hostId !== user.uid) {
+            throw new Error('Only the current Live Room admin can reorder the queue.');
+          }
           const qList = Array.isArray(data.queue)
             ? data.queue.map(parseSharedTrack).filter((t): t is SharedTrackPayload => Boolean(t))
             : [];
@@ -983,6 +1497,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
           });
         });
       } catch (error) {
+        if (error instanceof Error && error.message.includes('admin')) throw error;
         handleFirestoreError(error, OperationType.UPDATE, ref.path);
       }
     },
@@ -992,15 +1507,27 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
   const clearRoomQueue = useCallback(
     async (target: RoomTarget) => {
       if (!user || !profile) throw new Error('Please sign in first.');
+      if (target.kind === 'group') {
+        throw new Error('Group room members cannot clear other members’ queued songs.');
+      }
       const ref = getRoomDocRef(target);
       try {
-        await updateDoc(ref, {
-          queue: [],
-          updatedBy: user.uid,
-          updatedByUsername: profile.username,
-          updatedAt: serverTimestamp(),
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) return;
+          const data = snap.data() as Record<string, unknown>;
+          if (data.hostId !== user.uid) {
+            throw new Error('Only the current Live Room admin can clear the queue.');
+          }
+          tx.update(ref, {
+            queue: [],
+            updatedBy: user.uid,
+            updatedByUsername: profile.username,
+            updatedAt: serverTimestamp(),
+          });
         });
       } catch (error) {
+        if (error instanceof Error && error.message.includes('admin')) throw error;
         handleFirestoreError(error, OperationType.UPDATE, ref.path);
       }
     },
@@ -1016,6 +1543,16 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
           const snap = await tx.get(ref);
           if (!snap.exists()) return;
           const data = snap.data() as Record<string, unknown>;
+          if (target.kind === 'live' && data.hostId !== user.uid) {
+            throw new Error('Only the current Live Room admin can start playback.');
+          }
+
+          const nowMs = Date.now();
+          const cleanListeners = pruneStaleListeners(parseActiveListeners(data.activeListeners), nowMs);
+          if (Object.keys(cleanListeners).length === 0) {
+            return;
+          }
+
           const cur = parseSharedTrack(data.currentTrack);
           const qList = Array.isArray(data.queue)
             ? data.queue.map(parseSharedTrack).filter((t): t is SharedTrackPayload => Boolean(t))
@@ -1038,7 +1575,6 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
             return;
           }
           if (cur && !currentlyPlaying) {
-            // Promote legacy paused track straight into continuous live play
             tx.update(ref, {
               isPlaying: true,
               positionSec: Math.max(0, Math.min(86400, basePos)),
@@ -1050,6 +1586,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
           }
         });
       } catch (error) {
+        if (error instanceof Error && error.message.includes('admin')) throw error;
         handleFirestoreError(error, OperationType.UPDATE, ref.path);
       }
     },
@@ -1059,12 +1596,20 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
   const skipRoomNext = useCallback(
     async (target: RoomTarget) => {
       if (!user || !profile) throw new Error('Please sign in first.');
+      if (target.kind === 'group') {
+        throw new Error('Group room members cannot stop or skip another running song.');
+      }
       const ref = getRoomDocRef(target);
       try {
         await runTransaction(db, async (tx) => {
           const snap = await tx.get(ref);
           if (!snap.exists()) return;
           const data = snap.data() as Record<string, unknown>;
+          if (data.hostId !== user.uid) {
+            throw new Error('Only the current Live Room admin can skip songs.');
+          }
+          const cleanListeners = pruneStaleListeners(parseActiveListeners(data.activeListeners), Date.now());
+          const hasAnyoneInRoom = Object.keys(cleanListeners).length > 0;
           const qList = Array.isArray(data.queue)
             ? data.queue.map(parseSharedTrack).filter((t): t is SharedTrackPayload => Boolean(t))
             : [];
@@ -1074,9 +1619,9 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
             tx.update(ref, {
               currentTrack: next,
               queue: rest,
-              isPlaying: true,
+              isPlaying: hasAnyoneInRoom,
               positionSec: 0,
-              startedAt: serverTimestamp(),
+              ...(hasAnyoneInRoom ? { startedAt: serverTimestamp() } : { startedAt: deleteField() }),
               updatedBy: user.uid,
               updatedByUsername: profile.username,
               updatedAt: serverTimestamp(),
@@ -1094,6 +1639,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
           }
         });
       } catch (error) {
+        if (error instanceof Error && error.message.includes('admin')) throw error;
         handleFirestoreError(error, OperationType.UPDATE, ref.path);
       }
     },
@@ -1118,7 +1664,10 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
         createdAt: serverTimestamp(),
       };
       if (validTrack) {
-        payload.sharedTrack = toSharedTrackPayload(validTrack);
+        payload.sharedTrack = toSharedTrackPayload(validTrack, {
+          uid: user.uid,
+          username: profile.username,
+        });
       }
 
       try {
@@ -1144,13 +1693,20 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
         }
         await deleteDoc(doc(db, 'liveRooms', roomId));
         if (activeRoomSession?.kind === 'live' && activeRoomSession.roomId === roomId) {
-          leaveRoom();
+          setBroadcastLock(false);
+          setActiveRoomSession(null);
+          setActiveGroupRoomDoc(null);
+          setActiveLiveRoomDoc(null);
+          activeRoomDocRef.current = null;
+          syncSignatureRef.current = '';
+          setExternalTrackEndHandler(null);
+          playerStateRef.current.pausePlayback(true);
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `liveRooms/${roomId}`);
       }
     },
-    [user, activeRoomSession, leaveRoom]
+    [user, activeRoomSession, setBroadcastLock, setExternalTrackEndHandler]
   );
 
   const requestSocialTab = useCallback((tab: SocialViewTab) => {
