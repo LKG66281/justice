@@ -740,40 +740,32 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             };
 
       try {
-        const existingSnap = await getDoc(inviteRef);
-        if (existingSnap.exists()) {
+        const existingSnap = await getDoc(inviteRef).catch(() => null);
+        let existingCreatedAt = serverTimestamp();
+        if (existingSnap && existingSnap.exists()) {
           const existingData = existingSnap.data();
           if (existingData.status === 'pending') {
             throw new Error(`An invitation is already pending for @${targetUser.username}.`);
           }
-          await updateDoc(inviteRef, {
-            groupName: group.name.slice(0, 60),
-            fromUid: user.uid,
-            fromUsername: profile.username,
-            fromDisplayName: (profile.displayName || profile.username).slice(0, 60),
-            toUsername: targetUser.username,
-            role,
-            permissions: normalizedPerms,
-            status: 'pending',
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await setDoc(inviteRef, {
-            id: inviteId,
-            groupId,
-            groupName: group.name.slice(0, 60),
-            fromUid: user.uid,
-            fromUsername: profile.username,
-            fromDisplayName: (profile.displayName || profile.username).slice(0, 60),
-            toUid: targetUser.uid,
-            toUsername: targetUser.username,
-            role,
-            permissions: normalizedPerms,
-            status: 'pending',
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
+          if (existingData.createdAt) {
+            existingCreatedAt = existingData.createdAt;
+          }
         }
+        await setDoc(inviteRef, {
+          id: inviteId,
+          groupId,
+          groupName: group.name.slice(0, 60),
+          fromUid: user.uid,
+          fromUsername: profile.username,
+          fromDisplayName: (profile.displayName || profile.username).slice(0, 60),
+          toUid: targetUser.uid,
+          toUsername: targetUser.username,
+          role,
+          permissions: normalizedPerms,
+          status: 'pending',
+          createdAt: existingCreatedAt,
+          updatedAt: serverTimestamp(),
+        });
       } catch (error) {
         if (error instanceof Error && error.message.includes('already pending')) {
           throw error;

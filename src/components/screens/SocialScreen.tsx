@@ -525,11 +525,18 @@ export function SocialScreen() {
     const availableFriends = directoryUsers.filter((candidate) => {
       if (activeGroup.memberIds.includes(candidate.uid)) return false;
       if (outgoingPendingInviteUids.has(candidate.uid)) return false;
-      const q = friendFilter.trim().toLowerCase();
+      const rawQ = friendFilter.trim().toLowerCase();
+      if (!rawQ) return true;
+      const q = rawQ.startsWith('@') ? rawQ.slice(1) : rawQ;
       if (!q) return true;
       const uLower = (candidate.usernameLower || candidate.username).toLowerCase();
       const nameLower = candidate.displayName.toLowerCase();
-      return uLower.includes(q) || nameLower.includes(q);
+      const matchesQuery = (text: string) => {
+        if (text.startsWith(q)) return true;
+        const words = text.split(/[\s_.-]+/);
+        return words.some((w) => w.startsWith(q));
+      };
+      return matchesQuery(uLower) || matchesQuery(nameLower);
     });
 
     return (

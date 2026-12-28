@@ -217,7 +217,7 @@ function hasInvalidSharedTrackShape(raw: unknown): boolean {
   if ('streamUrl' in r && (typeof r.streamUrl !== 'string' || r.streamUrl.length > 1000)) return true;
   if ('isLive' in r && typeof r.isLive !== 'boolean') return true;
   if ('addedBy' in r && (typeof r.addedBy !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(r.addedBy))) return true;
-  if ('addedByUsername' in r && (typeof r.addedByUsername !== 'string' || !/^[a-z0-9_]{3,30}$/.test(r.addedByUsername))) return true;
+  if ('addedByUsername' in r && (typeof r.addedByUsername !== 'string' || !/^[a-zA-Z0-9_]{3,30}$/.test(r.addedByUsername))) return true;
   return false;
 }
 
@@ -241,7 +241,7 @@ function buildSafeTrackDiag(raw: unknown): Record<string, unknown> | null {
     hasValidAddedBy: !('addedBy' in r) || (typeof r.addedBy === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(r.addedBy)),
     hasValidAddedByUsername:
       !('addedByUsername' in r) ||
-      (typeof r.addedByUsername === 'string' && /^[a-z0-9_]{3,30}$/.test(r.addedByUsername)),
+      (typeof r.addedByUsername === 'string' && /^[a-zA-Z0-9_]{3,30}$/.test(r.addedByUsername)),
   };
 }
 
@@ -269,7 +269,7 @@ function getLiveRoomRuleFailures(
   if (inc.visibility !== 'public') fails.push('visibility');
   if (typeof inc.hostId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(inc.hostId)) fails.push('hostId');
   if (typeof inc.hostName !== 'string' || inc.hostName.length < 1 || inc.hostName.length > 60) fails.push('hostName');
-  if (typeof inc.hostUsername !== 'string' || !/^[a-z0-9_]{3,30}$/.test(inc.hostUsername)) fails.push('hostUsername');
+  if (typeof inc.hostUsername !== 'string' || !/^[a-zA-Z0-9_]{3,30}$/.test(inc.hostUsername)) fails.push('hostUsername');
   if ('currentTrack' in inc && inc.currentTrack !== null && hasInvalidSharedTrackShape(inc.currentTrack)) {
     fails.push('currentTrack');
   }
@@ -295,7 +295,7 @@ function getLiveRoomRuleFailures(
     fails.push('activeListeners');
   }
   if (inc.updatedBy !== uid) fails.push('updatedBy');
-  if (typeof inc.updatedByUsername !== 'string' || !/^[a-z0-9_]{3,30}$/.test(inc.updatedByUsername)) {
+  if (typeof inc.updatedByUsername !== 'string' || !/^[a-zA-Z0-9_]{3,30}$/.test(inc.updatedByUsername)) {
     fails.push('updatedByUsername');
   }
   if (!isFirestoreTimestamp(ex.createdAt)) fails.push('exCreatedAt');
@@ -436,7 +436,7 @@ function parseSharedTrack(raw: unknown): SharedTrackPayload | null {
     parsed.addedBy = r.addedBy;
   }
 
-  if (typeof r.addedByUsername === 'string' && /^[a-z0-9_]{3,30}$/.test(r.addedByUsername)) {
+  if (typeof r.addedByUsername === 'string' && /^[a-zA-Z0-9_]{3,30}$/.test(r.addedByUsername)) {
     parsed.addedByUsername = r.addedByUsername;
   }
 
@@ -1403,10 +1403,10 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
               hostIdMatches: data.hostId === user.uid,
               hostUsernameValid:
                 typeof normalized.hostUsername === 'string' &&
-                /^[a-z0-9_]{3,30}$/.test(normalized.hostUsername),
+                /^[a-zA-Z0-9_]{3,30}$/.test(normalized.hostUsername),
               updatedByUsernameValid:
                 typeof normalized.updatedByUsername === 'string' &&
-                /^[a-z0-9_]{3,30}$/.test(normalized.updatedByUsername),
+                /^[a-zA-Z0-9_]{3,30}$/.test(normalized.updatedByUsername),
               listenerCount: Object.keys(cleanListeners).length,
             };
             tx.set(ref, normalized);
@@ -1506,10 +1506,10 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
               : -1,
             hostUsernameValid:
               typeof (updates.hostUsername ?? data.hostUsername) === 'string' &&
-              /^[a-z0-9_]{3,30}$/.test(String(updates.hostUsername ?? data.hostUsername)),
+              /^[a-zA-Z0-9_]{3,30}$/.test(String(updates.hostUsername ?? data.hostUsername)),
             updatedByUsernameValid:
               typeof updates.updatedByUsername === 'string' &&
-              /^[a-z0-9_]{3,30}$/.test(updates.updatedByUsername),
+              /^[a-zA-Z0-9_]{3,30}$/.test(updates.updatedByUsername),
             exCreatedAtIsTs: isFirestoreTimestamp(data.createdAt),
             exUpdatedAtIsTs: isFirestoreTimestamp(data.updatedAt),
           };

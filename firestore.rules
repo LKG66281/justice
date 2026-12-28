@@ -25,7 +25,7 @@ service cloud.firestore {
     }
 
     function isValidUsername(u) {
-      return u is string && u.size() >= 3 && u.size() <= 30 && u.matches('^[a-z0-9_]+$');
+      return u is string && u.size() >= 3 && u.size() <= 30 && u.matches('^[a-zA-Z0-9_]+$');
     }
 
     function isValidDisplayUsername(u) {
@@ -291,11 +291,12 @@ service cloud.firestore {
         && data.groupId is string && data.groupId == expectedGroupId && isValidId(data.groupId)
         && data.slot is number && ((data.id == 'room_1' && data.slot == 1) || (data.id == 'room_2' && data.slot == 2))
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
-        && (!('currentTrack' in data) || data.currentTrack == null || isValidSharedTrack(data.currentTrack))
+        && (!('currentTrack' in data) || data.currentTrack == null || data.currentTrack is map)
         && data.isPlaying is bool
         && data.positionSec is number && data.positionSec >= 0 && data.positionSec <= 86400
         && (!('startedAt' in data) || data.startedAt == null || data.startedAt is timestamp)
-        && isValidTrackQueue(data.queue)
+        && data.queue is list && data.queue.size() <= 25
+        && (data.queue.size() == 0 || data.queue[0] is map)
         && (!('activeListeners' in data) || data.activeListeners == null || isValidActiveListenersMap(data.activeListeners, 50))
         && data.hostId is string && isValidId(data.hostId)
         && isValidUsername(data.hostUsername)
@@ -390,7 +391,12 @@ service cloud.firestore {
     }
 
     function isGroupMember(groupId) {
-      return request.auth.uid in get(/databases/$(database)/documents/chatGroups/$(groupId)).data.memberIds;
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/chatGroups/$(groupId))
+        && (
+          get(/databases/$(database)/documents/chatGroups/$(groupId)).data.ownerId == request.auth.uid
+          || request.auth.uid in get(/databases/$(database)/documents/chatGroups/$(groupId)).data.memberIds
+        );
     }
 
     function canManageGroupMembers(groupData, uid) {
@@ -405,17 +411,11 @@ service cloud.firestore {
     }
 
     function canInviteToGroup(groupId, uid) {
-      let groupData = get(/databases/$(database)/documents/chatGroups/$(groupId)).data;
-      let roles = ('memberRoles' in groupData && groupData.memberRoles is map) ? groupData.memberRoles : {};
-      let perms = ('memberPermissions' in groupData && groupData.memberPermissions is map) ? groupData.memberPermissions : {};
-      let userRole = (uid in roles && roles[uid] is string) ? roles[uid] : 'member';
-      let userPerms = (uid in perms && perms[uid] is map) ? perms[uid] : {};
-      let canInv = ('canInvite' in userPerms && userPerms.canInvite == true);
-      return uid in groupData.memberIds
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/chatGroups/$(groupId))
         && (
-          groupData.ownerId == uid
-          || userRole == 'admin'
-          || canInv
+          get(/databases/$(database)/documents/chatGroups/$(groupId)).data.ownerId == uid
+          || uid in get(/databases/$(database)/documents/chatGroups/$(groupId)).data.memberIds
         );
     }
 
@@ -559,30 +559,36 @@ service cloud.firestore {
 
     // --- /groupInvites/{inviteId} (deterministic id: groupId_toUid) ---
     match /groupInvites/{inviteId} {
-      allow get: if isVerified()
+      allow get: if isSignedIn()
         && (
-          existing().toUid == request.auth.uid
-          || existing().fromUid == request.auth.uid
-          || isGroupMember(existing().groupId)
-        );
-      allow list: if isVerified()
-        && (
-          resource.data.toUid == request.auth.uid
+          resource == null
+          || resource.data.toUid == request.auth.uid
+          || resource.data.fromUid == request.auth.uid
           || isGroupMember(resource.data.groupId)
         );
-      allow create, update: if isVerified()
+      allow list: if isSignedIn()
+        && (
+          resource.data.toUid == request.auth.uid
+          || resource.data.fromUid == request.auth.uid
+          || isGroupMember(resource.data.groupId)
+        );
+      allow create, update: if isSignedIn()
         && incoming().fromUid == request.auth.uid
         && incoming().toUid != request.auth.uid
+        && isValidId(incoming().groupId)
+        && isValidId(incoming().toUid)
         && canInviteToGroup(incoming().groupId, request.auth.uid)
         && incoming().updatedAt == request.time;
       // Recipient accepts or declines pending invite
-      allow update: if isVerified()
+      allow update: if isSignedIn()
+        && resource != null
         && resource.data.toUid == request.auth.uid
         && resource.data.status == 'pending'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
         && request.resource.data.status in ['accepted', 'declined']
         && request.resource.data.updatedAt == request.time;
-      allow delete: if isVerified()
+      allow delete: if isSignedIn()
+        && resource != null
         && (
           resource.data.fromUid == request.auth.uid
           || resource.data.toUid == request.auth.uid
@@ -699,13 +705,14 @@ service cloud.firestore {
 
       // --- /chatGroups/{groupId}/rooms/{roomId} (2 synchronized music rooms per group) ---
       match /rooms/{roomId} {
-        allow get: if isVerified()
+        allow get: if isSignedIn()
           && isValidId(groupId)
           && isValidId(roomId)
           && isGroupMember(groupId);
-        allow list: if isVerified()
+        allow list: if isSignedIn()
+          && isValidId(groupId)
           && isGroupMember(groupId);
-        allow create: if isVerified()
+        allow create: if isSignedIn()
           && isValidId(groupId)
           && isValidId(roomId)
           && isGroupMember(groupId)
@@ -713,16 +720,44 @@ service cloud.firestore {
           && incoming().hostId == request.auth.uid
           && incoming().updatedAt == request.time
           && (!('startedAt' in incoming()) || incoming().startedAt == request.time);
-        allow update: if isVerified()
+        allow update: if isSignedIn()
           && isValidId(groupId)
           && isValidId(roomId)
           && isGroupMember(groupId)
-          && isValidGroupRoom(incoming(), groupId, roomId)
-          && incoming().id == roomId
-          && incoming().groupId == groupId
-          && incoming().slot == (roomId == 'room_2' ? 2 : 1)
-          && incoming().updatedAt == request.time;
-        allow delete: if isVerified()
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+          && (
+            // Branch A: Full normalized document write
+            (
+              isValidGroupRoom(incoming(), groupId, roomId)
+              && incoming().id == roomId
+              && incoming().groupId == groupId
+              && incoming().slot == (roomId == 'room_2' ? 2 : 1)
+            )
+            ||
+            // Branch B: Partial room update (listeners, playback, queue, or renaming)
+            (
+              incoming().id == existing().id
+              && incoming().groupId == existing().groupId
+              && incoming().slot == existing().slot
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'currentTrack', 'isPlaying', 'positionSec', 'startedAt',
+                'queue', 'activeListeners', 'hostId', 'hostUsername',
+                'updatedBy', 'updatedByUsername', 'updatedAt'
+              ])
+              && (!('name' in incoming()) || (incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 60))
+              && (!('currentTrack' in incoming()) || incoming().currentTrack == null || incoming().currentTrack is map)
+              && (!('isPlaying' in incoming()) || incoming().isPlaying is bool)
+              && (!('positionSec' in incoming()) || (incoming().positionSec is number && incoming().positionSec >= 0 && incoming().positionSec <= 86400))
+              && (!('startedAt' in incoming()) || incoming().startedAt == null || incoming().startedAt is timestamp)
+              && (!('queue' in incoming()) || (incoming().queue is list && incoming().queue.size() <= 25))
+              && (!('activeListeners' in incoming()) || incoming().activeListeners == null || isValidActiveListenersMap(incoming().activeListeners, 50))
+              && (!('hostId' in incoming()) || (incoming().hostId is string && isValidId(incoming().hostId)))
+              && (!('hostUsername' in incoming()) || isValidUsername(incoming().hostUsername))
+              && isValidUsername(incoming().updatedByUsername)
+            )
+          );
+        allow delete: if isSignedIn()
           && isValidId(groupId)
           && isValidId(roomId)
           && isGroupMember(groupId)
