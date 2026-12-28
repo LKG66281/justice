@@ -807,6 +807,7 @@ aiRouter.post('/ai/assistant', async (req, res) => {
   try {
     const ai = getGeminiClient();
     const collectedActions: Array<Record<string, unknown>> = [];
+    const emittedToolCalls: string[] = [];
     const draftState: { playlistDraft?: Record<string, unknown>; searchQueries: string[] } = {
       searchQueries: [],
     };
@@ -831,6 +832,7 @@ aiRouter.post('/ai/assistant', async (req, res) => {
       let invokedServerSearch = false;
       const resultSteps = await Promise.all(
         calls.map(async (call) => {
+          emittedToolCalls.push(call.name);
           const args = (call.arguments ?? {}) as Record<string, unknown>;
           if (call.name === 'search_catalogue') {
             invokedServerSearch = true;
@@ -873,6 +875,10 @@ aiRouter.post('/ai/assistant', async (req, res) => {
         },
       });
     }
+
+    console.log(
+      `[AI TOOLS] msg=${JSON.stringify(message.slice(0, 120))} calls=${JSON.stringify(emittedToolCalls)} actions=${JSON.stringify(collectedActions)}`
+    );
 
     const reply =
       interaction.output_text?.trim() || summarizeQueuedActionsFallback(collectedActions);

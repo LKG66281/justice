@@ -49,6 +49,18 @@ const RADIO_TAGS = [
   { id: 'chill', label: 'Chill' },
 ];
 
+const moodMixCache: {
+  bucket: number;
+  seed: number;
+  tracks: Track[];
+  labels: string[];
+} = {
+  bucket: -1,
+  seed: 0,
+  tracks: [],
+  labels: [],
+};
+
 export function HomeScreen() {
   const {
     demoTracks,
@@ -67,11 +79,12 @@ export function HomeScreen() {
   const [, setHealthError] = useState<string | null>(null);
 
   // Mood-weighted personalized track suggestions
-  const [moodMixTracks, setMoodMixTracks] = useState<Track[]>([]);
-  const [moodMixLabels, setMoodMixLabels] = useState<string[]>([]);
+  const [moodMixTracks, setMoodMixTracks] = useState<Track[]>(() => moodMixCache.tracks);
+  const [moodMixLabels, setMoodMixLabels] = useState<string[]>(() => moodMixCache.labels);
   const [moodMixLoading, setMoodMixLoading] = useState(false);
-  const [moodMixSeed, setMoodMixSeed] = useState(0);
-  const lastMoodFetchBucketRef = useRef<number>(-1);
+  const [moodMixSeed, setMoodMixSeed] = useState(() => moodMixCache.seed);
+  const lastMoodFetchBucketRef = useRef<number>(moodMixCache.bucket);
+  const lastMoodFetchSeedRef = useRef<number>(moodMixCache.seed);
 
   // Audius trending state with timeframe, genre, and pagination
   const [trendTime, setTrendTime] = useState<'week' | 'month' | 'allTime'>('week');
@@ -222,19 +235,32 @@ export function HomeScreen() {
       setMoodMixTracks([]);
       setMoodMixLabels([]);
       lastMoodFetchBucketRef.current = -1;
+      lastMoodFetchSeedRef.current = 0;
+      moodMixCache.bucket = -1;
+      moodMixCache.seed = 0;
+      moodMixCache.tracks = [];
+      moodMixCache.labels = [];
       return;
     }
-    if (lastMoodFetchBucketRef.current === signalBucket && moodMixSeed === 0) {
+    if (
+      lastMoodFetchBucketRef.current === signalBucket &&
+      lastMoodFetchSeedRef.current === moodMixSeed
+    ) {
       return;
     }
     lastMoodFetchBucketRef.current = signalBucket;
+    lastMoodFetchSeedRef.current = moodMixSeed;
+    moodMixCache.bucket = signalBucket;
+    moodMixCache.seed = moodMixSeed;
 
     const picks = pickProportionalCategories(tasteProfile, 3);
     if (picks.length === 0) return;
 
     let active = true;
+    const nextLabels = picks.map((p) => `${p.label} ${p.percent}%`);
     setMoodMixLoading(true);
-    setMoodMixLabels(picks.map((p) => `${p.label} ${p.percent}%`));
+    setMoodMixLabels(nextLabels);
+    moodMixCache.labels = nextLabels;
 
     Promise.allSettled(
       picks.map((cat) =>
@@ -269,7 +295,9 @@ export function HomeScreen() {
         const ordered = [...pool].sort(
           (a, b) => (rankedMap.get(a.id) ?? 999) - (rankedMap.get(b.id) ?? 999)
         );
-        setMoodMixTracks(biasTracksByMoodWeights(ordered, tasteProfile).slice(0, 8));
+        const nextTracks = biasTracksByMoodWeights(ordered, tasteProfile).slice(0, 8);
+        moodMixCache.tracks = nextTracks;
+        setMoodMixTracks(nextTracks);
       })
       .catch(() => undefined)
       .finally(() => {
