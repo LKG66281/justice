@@ -420,9 +420,23 @@ const ASSISTANT_TOOLS = [
   },
 ];
 
-async function runServerCatalogueSearch(query: string, provider = 'all', limit = 6) {
+async function runServerCatalogueSearch(
+  query: string,
+  provider = 'all',
+  limit = 6
+): Promise<{
+  items: Array<{
+    title: string;
+    artist: string;
+    providerId: string;
+    genre?: string;
+    durationSec: number;
+    isLive: boolean;
+  }>;
+  debugLogs: string[];
+}> {
   const cleanQuery = query.trim().slice(0, 120);
-  if (!cleanQuery) return { items: [] };
+  if (!cleanQuery) return { items: [], debugLogs: [] };
   const safeLimit = Math.max(1, Math.min(10, Math.round(limit)));
 
   try {
@@ -443,9 +457,10 @@ async function runServerCatalogueSearch(query: string, provider = 'all', limit =
         durationSec: t.durationSec,
         isLive: Boolean(t.isLive),
       })),
+      debugLogs: result.debugLogs ?? [],
     };
   } catch {
-    return { items: [] };
+    return { items: [], debugLogs: [] };
   }
 }
 
@@ -808,6 +823,7 @@ aiRouter.post('/ai/assistant', async (req, res) => {
     const ai = getGeminiClient();
     const collectedActions: Array<Record<string, unknown>> = [];
     const emittedToolCalls: string[] = [];
+    const debugLogs: string[] = [];
     const draftState: { playlistDraft?: Record<string, unknown>; searchQueries: string[] } = {
       searchQueries: [],
     };
@@ -841,11 +857,12 @@ aiRouter.post('/ai/assistant', async (req, res) => {
               typeof args.provider === 'string' ? args.provider : 'all',
               typeof args.limit === 'number' ? args.limit : 6
             );
+            debugLogs.push(...searchRes.debugLogs);
             return {
               type: 'function_result' as const,
               call_id: call.id,
               name: call.name,
-              result: JSON.stringify(searchRes),
+              result: JSON.stringify({ items: searchRes.items }),
             };
           }
 
@@ -876,9 +893,9 @@ aiRouter.post('/ai/assistant', async (req, res) => {
       });
     }
 
-    console.log(
-      `[AI TOOLS] msg=${JSON.stringify(message.slice(0, 120))} calls=${JSON.stringify(emittedToolCalls)} actions=${JSON.stringify(collectedActions)}`
-    );
+    const aiToolsLog = `[AI TOOLS] msg=${JSON.stringify(message.slice(0, 120))} calls=${JSON.stringify(emittedToolCalls)} actions=${JSON.stringify(collectedActions)}`;
+    console.log(aiToolsLog);
+    debugLogs.push(aiToolsLog);
 
     const reply =
       interaction.output_text?.trim() || summarizeQueuedActionsFallback(collectedActions);
@@ -895,6 +912,7 @@ aiRouter.post('/ai/assistant', async (req, res) => {
           ? `Executing ${collectedActions.length} action${collectedActions.length === 1 ? '' : 's'}.`
           : 'Ready.',
       providerConnected: activeProviders.length > 0,
+      debugLogs,
     });
   } catch (err) {
     const detail = err instanceof Error ? err.message : 'Unable to reach Music Assistant right now.';

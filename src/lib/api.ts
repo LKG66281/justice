@@ -37,6 +37,7 @@ export interface CatalogueSearchResponse<T = Track | Artist | Album> {
   page?: number;
   hasMore?: boolean;
   sourceCounts?: Record<string, number>;
+  debugLogs?: string[];
 }
 
 export interface AssistantResponse {
@@ -53,6 +54,7 @@ export interface AssistantResponse {
   };
   toolStatus: string;
   providerConnected: boolean;
+  debugLogs?: string[];
 }
 
 export async function fetchHealth(): Promise<HealthResponse> {
@@ -207,6 +209,12 @@ export async function searchCatalogue<T = Track>(
 
   const data = (await res.json()) as CatalogueSearchResponse<T>;
 
+  if (Array.isArray(data.debugLogs)) {
+    for (const line of data.debugLogs) {
+      console.log(line);
+    }
+  }
+
   if (res.ok && type === 'tracks' && Array.isArray(data.items)) {
     const trackItems = data.items as unknown as Track[];
     if (provider === 'youtube') {
@@ -258,6 +266,11 @@ export async function sendAssistantMessage(payload: {
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data?.error || `Assistant request failed (${res.status}).`);
+  }
+  if (Array.isArray(data?.debugLogs)) {
+    for (const line of data.debugLogs) {
+      console.log(line);
+    }
   }
   return data as AssistantResponse;
 }

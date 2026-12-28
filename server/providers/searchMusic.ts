@@ -39,6 +39,7 @@ export interface SearchMusicResult<T = Track | Artist | Album> {
   page: number;
   hasMore: boolean;
   sourceCounts?: Record<string, number>;
+  debugLogs?: string[];
 }
 
 interface SupabaseRuntimeConfig {
@@ -151,7 +152,7 @@ async function querySupabaseSongs(
   query: string,
   limit: number,
   config: SupabaseRuntimeConfig
-): Promise<{ rows: SupabaseSongRow[]; configured: boolean }> {
+): Promise<{ rows: SupabaseSongRow[]; configured: boolean; log?: string }> {
   if (!config.url || !config.readKey) {
     return { rows: [], configured: false };
   }
@@ -177,17 +178,17 @@ async function querySupabaseSongs(
     });
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      console.warn(
-        `[DB READ ERR] q="${sanitizeLogValue(query)}" status=${res.status} error="${sanitizeLogValue(errText, 200)}"`
-      );
-      return { rows: [], configured: true };
+      const log = `[DB READ ERR] q="${sanitizeLogValue(query)}" status=${res.status} error="${sanitizeLogValue(errText, 200)}"`;
+      console.warn(log);
+      return { rows: [], configured: true, log };
     }
     const data = (await res.json()) as unknown;
     return { rows: Array.isArray(data) ? (data as SupabaseSongRow[]) : [], configured: true };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.warn(`[DB READ ERR] q="${sanitizeLogValue(query)}" error="${sanitizeLogValue(message, 200)}"`);
-    return { rows: [], configured: true };
+    const log = `[DB READ ERR] q="${sanitizeLogValue(query)}" error="${sanitizeLogValue(message, 200)}"`;
+    console.warn(log);
+    return { rows: [], configured: true, log };
   } finally {
     clearTimeout(timer);
   }
@@ -197,10 +198,21 @@ async function saveYouTubeTracksToSupabase(
   query: string,
   ytTracks: Track[],
   config: SupabaseRuntimeConfig
-): Promise<void> {
-  if (!config.testMode || !config.secretKey || !config.url) {
-    console.log('[DB SAVE SKIPPED] reason=test_mode_off_or_missing_secret');
-    return;
+): Promise<string | null> {
+  if (!config.url) {
+    const log = '[DB SAVE SKIPPED] reason=missing_supabase_url';
+    console.log(log);
+    return log;
+  }
+  if (!config.secretKey) {
+    const log = '[DB SAVE SKIPPED] reason=missing_secret_key';
+    console.log(log);
+    return log;
+  }
+  if (!config.testMode) {
+    const log = '[DB SAVE SKIPPED] reason=test_mode_off';
+    console.log(log);
+    return log;
   }
 
   const nowIso = new Date().toISOString();
@@ -217,7 +229,9 @@ async function saveYouTubeTracksToSupabase(
     }));
 
   if (rowsToSave.length === 0) {
-    return;
+    const log = '[DB SAVE SKIPPED] reason=no_valid_youtube_video_ids';
+    console.log(log);
+    return log;
   }
 
   const controller = new AbortController();
@@ -234,15 +248,18 @@ async function saveYouTubeTracksToSupabase(
     });
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      console.error(
-        `[DB SAVE ERR] q="${sanitizeLogValue(query)}" status=${res.status} error="${sanitizeLogValue(errText, 240)}"`
-      );
-      return;
+      const log = `[DB SAVE ERR] q="${sanitizeLogValue(query)}" status=${res.status} error="${sanitizeLogValue(errText, 240)}"`;
+      console.error(log);
+      return log;
     }
-    console.log(`[DB SAVE] q="${sanitizeLogValue(query)}" saved=${rowsToSave.length} (test mode)`);
+    const log = `[DB SAVE] q="${sanitizeLogValue(query)}" saved=${rowsToSave.length} (test mode)`;
+    console.log(log);
+    return log;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`[DB SAVE ERR] q="${sanitizeLogValue(query)}" error="${sanitizeLogValue(message, 240)}"`);
+    const log = `[DB SAVE ERR] q="${sanitizeLogValue(query)}" error="${sanitizeLogValue(message, 240)}"`;
+    console.error(log);
+    return log;
   } finally {
     clearTimeout(timer);
   }
@@ -264,7 +281,13 @@ export async function searchMusic<T = Track | Artist | Album>(
   }
 
   const safeLogQ = sanitizeLogValue(q);
-  console.log(
+  const debugLogs: string[] = [];
+  const pushLog = (line: string, level: 'log' | 'warn' = 'log') => {
+    debugLogs.push(line);
+    if (level === 'warn') console.warn(line);
+    else console.log(line);
+  };
+  pushLog(
     `[SEARCH] reason=${reason} q="${safeLogQ}" type=${type} provider=${providerParam} page=${page} ytFallback=${allowYoutubeFallback}`
   );
 
@@ -281,10 +304,10 @@ export async function searchMusic<T = Track | Artist | Album>(
       );
     }
     if (type === 'artists') {
-      return (await adapter.searchArtists(q, limit, page)) as SearchMusicResult<T>;
+      return { ...((await adapter.searchArtists(q, limit, page)) as SearchMusicResult<T>), debugLogs };
     }
     if (type === 'albums') {
-      return (await adapter.searchAlbums(q, limit, page)) as SearchMusicResult<T>;
+      return { ...((await adapter.searchAlbums(q, limit, page)) as SearchMusicResult<T>), debugLogs };
     }
     if (providerParam === 'youtube') {
       const ytLimit = Math.min(Math.max(Math.trunc(limit), 1), 25);
@@ -292,12 +315,13 @@ export async function searchMusic<T = Track | Artist | Album>(
 
       if (page === 1) {
         const dbQuery = await querySupabaseSongs(q, ytLimit, supabaseConfig);
+        if (dbQuery.log) debugLogs.push(dbQuery.log);
         const dbTracks = dbQuery.rows
           .map(supabaseRowToTrack)
           .filter((t): t is Track => Boolean(t));
 
         if (dbTracks.length >= 1) {
-          console.log(`[DB HIT] q="${safeLogQ}" count=${dbTracks.length} -> skipping YouTube API`);
+          pushLog(`[DB HIT] q="${safeLogQ}" count=${dbTracks.length} -> skipping YouTube API`);
           return {
             items: dbTracks as unknown as T[],
             total: dbTracks.length,
@@ -305,16 +329,18 @@ export async function searchMusic<T = Track | Artist | Album>(
             page,
             hasMore: false,
             sourceCounts: { supabase: dbTracks.length },
+            debugLogs,
           };
         }
 
-        console.log(
+        pushLog(
           dbQuery.configured
             ? `[DB MISS] q="${safeLogQ}" -> checking YouTube fallback`
             : `[DB MISS] q="${safeLogQ}" (supabase_not_configured) -> checking YouTube fallback`
         );
 
         if (!allowYoutubeFallback) {
+          pushLog(`[YT SKIPPED] q="${safeLogQ}" reason=yt_fallback_disabled`);
           return {
             items: [],
             total: 0,
@@ -322,6 +348,7 @@ export async function searchMusic<T = Track | Artist | Album>(
             page,
             hasMore: false,
             sourceCounts: {},
+            debugLogs,
           };
         }
       }
@@ -329,20 +356,22 @@ export async function searchMusic<T = Track | Artist | Album>(
       const wasCached = Boolean(youtubeMusicCache.getQuery(normalizeSearchCacheKey(q, ytLimit, page)));
       const result = await youtubeProvider.searchTracks(q, ytLimit, page);
       const ytItems = result.items ?? [];
-      console.log(
+      pushLog(
         wasCached
           ? `[YT CACHE HIT] q="${safeLogQ}" count=${ytItems.length}`
           : `[YT API FETCH] q="${safeLogQ}" count=${ytItems.length}`
       );
       if (page === 1 && ytItems.length > 0) {
-        await saveYouTubeTracksToSupabase(q, ytItems, supabaseConfig);
+        const saveLog = await saveYouTubeTracksToSupabase(q, ytItems, supabaseConfig);
+        if (saveLog) debugLogs.push(saveLog);
       }
       return {
         ...result,
         sourceCounts: { youtube: ytItems.length },
+        debugLogs,
       } as unknown as SearchMusicResult<T>;
     }
-    return (await adapter.searchTracks(q, limit, page)) as SearchMusicResult<T>;
+    return { ...((await adapter.searchTracks(q, limit, page)) as SearchMusicResult<T>), debugLogs };
   }
 
   const activeProviders = providerRegistry.getActive();
@@ -419,6 +448,9 @@ export async function searchMusic<T = Track | Artist | Album>(
     page === 1
       ? await querySupabaseSongs(q, dbLimit, supabaseConfig)
       : { rows: [] as SupabaseSongRow[], configured: Boolean(supabaseConfig.url && supabaseConfig.readKey) };
+  if ('log' in dbQuery && dbQuery.log) {
+    debugLogs.push(dbQuery.log);
+  }
 
   const dbTracks = dbQuery.rows
     .map(supabaseRowToTrack)
@@ -426,18 +458,22 @@ export async function searchMusic<T = Track | Artist | Album>(
 
   if (page === 1 && dbTracks.length >= 1) {
     // Step 2: DB HIT -> skip YouTube API completely
-    console.log(`[DB HIT] q="${safeLogQ}" count=${dbTracks.length} -> skipping YouTube API`);
+    pushLog(`[DB HIT] q="${safeLogQ}" count=${dbTracks.length} -> skipping YouTube API`);
     sourceCounts.supabase = dbTracks.length;
     primaryYouTubeGroups.push(dbTracks);
   } else if (page === 1) {
     // Step 3: DB MISS -> check YouTube fallback only if allowed, page === 1, and configured
     if (!dbQuery.configured) {
-      console.log(`[DB MISS] q="${safeLogQ}" (supabase_not_configured) -> checking YouTube fallback`);
+      pushLog(`[DB MISS] q="${safeLogQ}" (supabase_not_configured) -> checking YouTube fallback`);
     } else {
-      console.log(`[DB MISS] q="${safeLogQ}" -> checking YouTube fallback`);
+      pushLog(`[DB MISS] q="${safeLogQ}" -> checking YouTube fallback`);
     }
 
-    if (allowYoutubeFallback && youtubeProvider.isConfigured()) {
+    if (!allowYoutubeFallback) {
+      pushLog(`[YT SKIPPED] q="${safeLogQ}" reason=yt_fallback_disabled`);
+    } else if (!youtubeProvider.isConfigured()) {
+      pushLog(`[YT SKIPPED] q="${safeLogQ}" reason=missing_youtube_api_key`);
+    } else {
       const ytLimit = Math.min(perSource, 8);
       const ytCacheKey = normalizeSearchCacheKey(q, ytLimit, 1);
       const wasYtCached = Boolean(youtubeMusicCache.getQuery(ytCacheKey));
@@ -446,19 +482,20 @@ export async function searchMusic<T = Track | Artist | Album>(
         const ytResult = await youtubeProvider.searchTracks(q, ytLimit, 1);
         const ytItems = ytResult.items ?? [];
         sourceCounts.youtube = ytItems.length;
-        console.log(
+        pushLog(
           wasYtCached
             ? `[YT CACHE HIT] q="${safeLogQ}" count=${ytItems.length}`
             : `[YT API FETCH] q="${safeLogQ}" count=${ytItems.length}`
         );
         if (ytItems.length > 0) {
           primaryYouTubeGroups.push(ytItems);
-          await saveYouTubeTracksToSupabase(q, ytItems, supabaseConfig);
+          const saveLog = await saveYouTubeTracksToSupabase(q, ytItems, supabaseConfig);
+          if (saveLog) debugLogs.push(saveLog);
         }
       } catch (err) {
         sourceCounts.youtube = 0;
         const message = err instanceof Error ? err.message : String(err);
-        console.warn(`[YT API ERR] q="${safeLogQ}" error="${sanitizeLogValue(message, 200)}"`);
+        pushLog(`[YT API ERR] q="${safeLogQ}" error="${sanitizeLogValue(message, 200)}"`, 'warn');
       }
     }
   }
@@ -485,5 +522,6 @@ export async function searchMusic<T = Track | Artist | Album>(
     page,
     hasMore,
     sourceCounts,
+    debugLogs,
   };
 }
