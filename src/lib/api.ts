@@ -158,7 +158,12 @@ export async function searchCatalogue<T = Track>(
   query: string,
   type: 'tracks' | 'artists' | 'albums' = 'tracks',
   limit = 24,
-  options: { provider?: CatalogueProviderFilter; page?: number } = {}
+  options: {
+    provider?: CatalogueProviderFilter;
+    page?: number;
+    reason?: string;
+    allowYoutubeFallback?: boolean;
+  } = {}
 ): Promise<{ status: number; data: CatalogueSearchResponse<T> }> {
   const provider = options.provider ?? 'all';
   const page = options.page ?? 1;
@@ -186,6 +191,12 @@ export async function searchCatalogue<T = Track>(
     provider,
     page: String(page),
   });
+  if (options.reason) {
+    params.set('reason', options.reason.slice(0, 40));
+  }
+  if (options.allowYoutubeFallback === false) {
+    params.set('ytFallback', '0');
+  }
   const res = await fetch(`/api/catalogue/search?${params.toString()}`);
   const data = (await res.json()) as CatalogueSearchResponse<T>;
 

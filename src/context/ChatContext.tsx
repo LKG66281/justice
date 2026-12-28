@@ -110,6 +110,7 @@ interface CreateGroupResult {
 interface ChatContextValue {
   groups: ChatGroupSummary[];
   activeGroupId: string | null;
+  activeGroupMemberReady: boolean;
   setActiveGroupId: (id: string | null) => void;
   unreadGroupIds: Set<string>;
   hasUnreadChat: boolean;
@@ -287,6 +288,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
   const [groups, setGroups] = useState<ChatGroupSummary[]>([]);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [confirmedGroupIds, setConfirmedGroupIds] = useState<Set<string>>(() => new Set());
   const [viewingChatGroupId, setViewingChatGroupId] = useState<string | null>(null);
   const [chatFocusNonce, setChatFocusNonce] = useState(0);
   const [seenMap, setSeenMap] = useState<Record<string, string>>({});
@@ -299,6 +301,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const recentSelfSendRef = useRef<Record<string, number>>({});
   const groupsRef = useRef<ChatGroupSummary[]>([]);
   groupsRef.current = groups;
+  const confirmedGroupIdsRef = useRef<Set<string>>(confirmedGroupIds);
+  confirmedGroupIdsRef.current = confirmedGroupIds;
 
   useEffect(() => {
     setSeenMap(loadSeenMap(uid));
@@ -344,6 +348,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     if (!uid) {
       setGroups([]);
       setActiveGroupId(null);
+      setConfirmedGroupIds(new Set());
       setViewingChatGroupId(null);
       setChatLoading(false);
       return;
@@ -358,7 +363,28 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
     const unsubscribe = onSnapshot(
       q,
+      { includeMetadataChanges: true },
       (snap) => {
+        let hasNewlyConfirmed = false;
+        const knownConfirmed = confirmedGroupIdsRef.current;
+        for (const d of snap.docs) {
+          if (!d.metadata.hasPendingWrites && !knownConfirmed.has(d.id)) {
+            hasNewlyConfirmed = true;
+            break;
+          }
+        }
+        if (hasNewlyConfirmed) {
+          setConfirmedGroupIds((prev) => {
+            const next = new Set(prev);
+            for (const d of snap.docs) {
+              if (!d.metadata.hasPendingWrites) {
+                next.add(d.id);
+              }
+            }
+            return next;
+          });
+        }
+
         const list: ChatGroupSummary[] = snap.docs
           .map((d) => {
             const data = d.data();
@@ -506,7 +532,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
   // Track pending invites already sent from the currently active group
   const activeGroupMemberReady = Boolean(
-    uid && activeGroupId && groups.some((g) => g.id === activeGroupId && g.memberIds.includes(uid))
+    uid &&
+      activeGroupId &&
+      confirmedGroupIds.has(activeGroupId) &&
+      groups.some(
+        (g) => g.id === activeGroupId && (g.ownerId === uid || g.memberIds.includes(uid))
+      )
   );
   useEffect(() => {
     if (!authReady || !uid || !activeGroupId || !activeGroupMemberReady) {
@@ -962,6 +993,19 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       const nextPerms = { ...(group.memberPermissions ?? {}) };
       delete nextPerms[user.uid];
 
+      const wasActive = activeGroupId === groupId;
+      const wasConfirmed = confirmedGroupIdsRef.current.has(groupId);
+      setConfirmedGroupIds((prev) => {
+        if (!prev.has(groupId)) return prev;
+        const next = new Set(prev);
+        next.delete(groupId);
+        return next;
+      });
+      if (wasActive) {
+        setActiveGroupId((prev) => (prev === groupId ? null : prev));
+        await new Promise((resolve) => window.setTimeout(resolve, 60));
+      }
+
       try {
         await updateDoc(doc(db, 'chatGroups', groupId), {
           memberIds: nextIds,
@@ -970,12 +1014,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           memberPermissions: nextPerms,
           updatedAt: serverTimestamp(),
         });
-        setActiveGroupId((prev) => (prev === groupId ? null : prev));
       } catch (error) {
+        if (wasConfirmed) {
+          setConfirmedGroupIds((prev) => new Set(prev).add(groupId));
+        }
+        if (wasActive) {
+          setActiveGroupId((prev) => prev ?? groupId);
+        }
         handleFirestoreError(error, OperationType.UPDATE, `chatGroups/${groupId}`);
       }
     },
-    [user, groups]
+    [user, groups, activeGroupId]
   );
 
   const deleteGroup = useCallback(
@@ -983,6 +1032,19 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       if (!user) return;
       const group = groups.find((g) => g.id === groupId);
       if (!group || group.ownerId !== user.uid) return;
+
+      const wasActive = activeGroupId === groupId;
+      const wasConfirmed = confirmedGroupIdsRef.current.has(groupId);
+      setConfirmedGroupIds((prev) => {
+        if (!prev.has(groupId)) return prev;
+        const next = new Set(prev);
+        next.delete(groupId);
+        return next;
+      });
+      if (wasActive) {
+        setActiveGroupId((prev) => (prev === groupId ? null : prev));
+        await new Promise((resolve) => window.setTimeout(resolve, 60));
+      }
 
       try {
         // Delete bounded invites, messages, and private music rooms first while parent doc exists, then delete parent doc
@@ -999,12 +1061,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           await batch.commit();
         }
         await deleteDoc(doc(db, 'chatGroups', groupId));
-        setActiveGroupId((prev) => (prev === groupId ? null : prev));
       } catch (error) {
+        if (wasConfirmed) {
+          setConfirmedGroupIds((prev) => new Set(prev).add(groupId));
+        }
+        if (wasActive) {
+          setActiveGroupId((prev) => prev ?? groupId);
+        }
         handleFirestoreError(error, OperationType.DELETE, `chatGroups/${groupId}`);
       }
     },
-    [user, groups]
+    [user, groups, activeGroupId]
   );
 
   const openCreateModal = useCallback(() => setIsCreateModalOpen(true), []);
@@ -1033,6 +1100,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     () => ({
       groups,
       activeGroupId,
+      activeGroupMemberReady,
       setActiveGroupId,
       unreadGroupIds,
       hasUnreadChat,
@@ -1064,6 +1132,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [
       groups,
       activeGroupId,
+      activeGroupMemberReady,
       unreadGroupIds,
       hasUnreadChat,
       pendingInvites,

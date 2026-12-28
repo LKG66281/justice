@@ -394,8 +394,11 @@ service cloud.firestore {
       return isSignedIn()
         && exists(/databases/$(database)/documents/chatGroups/$(groupId))
         && (
-          get(/databases/$(database)/documents/chatGroups/$(groupId)).data.ownerId == request.auth.uid
-          || request.auth.uid in get(/databases/$(database)/documents/chatGroups/$(groupId)).data.memberIds
+          ('ownerId' in get(/databases/$(database)/documents/chatGroups/$(groupId)).data
+            && get(/databases/$(database)/documents/chatGroups/$(groupId)).data.ownerId == request.auth.uid)
+          || ('memberIds' in get(/databases/$(database)/documents/chatGroups/$(groupId)).data
+            && get(/databases/$(database)/documents/chatGroups/$(groupId)).data.memberIds is list
+            && request.auth.uid in get(/databases/$(database)/documents/chatGroups/$(groupId)).data.memberIds)
         );
     }
 
@@ -414,8 +417,11 @@ service cloud.firestore {
       return isSignedIn()
         && exists(/databases/$(database)/documents/chatGroups/$(groupId))
         && (
-          get(/databases/$(database)/documents/chatGroups/$(groupId)).data.ownerId == uid
-          || uid in get(/databases/$(database)/documents/chatGroups/$(groupId)).data.memberIds
+          ('ownerId' in get(/databases/$(database)/documents/chatGroups/$(groupId)).data
+            && get(/databases/$(database)/documents/chatGroups/$(groupId)).data.ownerId == uid)
+          || ('memberIds' in get(/databases/$(database)/documents/chatGroups/$(groupId)).data
+            && get(/databases/$(database)/documents/chatGroups/$(groupId)).data.memberIds is list
+            && uid in get(/databases/$(database)/documents/chatGroups/$(groupId)).data.memberIds)
         );
     }
 

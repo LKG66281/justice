@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import {
-  archiveProvider,
   audiusProvider,
   jamendoProvider,
+  archiveProvider,
   providerRegistry,
   radioProvider,
   youtubeProvider,
 } from '../providers/registry.ts';
+import { searchMusic } from '../providers/searchMusic.ts';
 import type { Album, Artist, Track } from '../../src/types/music.ts';
 
 export const catalogueRouter = Router();
@@ -132,25 +133,18 @@ catalogueRouter.get('/catalogue/radio', async (req, res) => {
   }
 });
 
-function interleaveArrays<T>(groups: T[][]): T[] {
-  const out: T[] = [];
-  const maxLen = groups.reduce((acc, g) => Math.max(acc, g.length), 0);
-  for (let i = 0; i < maxLen; i++) {
-    for (const group of groups) {
-      if (i < group.length) out.push(group[i]);
-    }
-  }
-  return out;
-}
-
 catalogueRouter.get('/catalogue/search', async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-  const type = typeof req.query.type === 'string' ? req.query.type : 'tracks';
+  const typeRaw = typeof req.query.type === 'string' ? req.query.type : 'tracks';
+  const type: 'tracks' | 'artists' | 'albums' =
+    typeRaw === 'artists' || typeRaw === 'albums' ? typeRaw : 'tracks';
   const providerParam = typeof req.query.provider === 'string' ? req.query.provider : 'all';
   const limitRaw = Number(req.query.limit ?? 24);
   const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(Math.trunc(limitRaw), 1), 40) : 24;
   const pageRaw = Number(req.query.page ?? 1);
   const page = Number.isFinite(pageRaw) ? Math.max(Math.trunc(pageRaw), 1) : 1;
+  const reason = typeof req.query.reason === 'string' ? req.query.reason.trim().slice(0, 40) : 'http_catalogue_search';
+  const allowYoutubeFallback = req.query.ytFallback !== '0';
 
   if (!q) {
     res.status(400).json({ error: 'Query parameter "q" is required.' });
@@ -162,143 +156,29 @@ catalogueRouter.get('/catalogue/search', async (req, res) => {
     return;
   }
 
-  // Targeted single-provider search
-  if (providerParam !== 'all') {
-    const adapter = providerRegistry.getById(providerParam);
-    if (!adapter) {
-      res.status(404).json({ error: 'Requested music source not found.', items: [] });
-      return;
-    }
-    if (!adapter.isConfigured()) {
-      res.status(503).json({
-        code: 'PROVIDER_NOT_CONFIGURED',
-        error: `${adapter.name} is not configured yet. Add its secret key in AI Studio Secrets.`,
-        items: [],
-      });
-      return;
-    }
-    try {
-      if (type === 'artists') {
-        res.json(await adapter.searchArtists(q, limit, page));
-        return;
-      }
-      if (type === 'albums') {
-        res.json(await adapter.searchAlbums(q, limit, page));
-        return;
-      }
-      res.json(await adapter.searchTracks(q, limit, page));
-      return;
-    } catch (err) {
-      res.status(502).json({
-        code: 'PROVIDER_ERROR',
-        error: err instanceof Error ? err.message : 'Music provider search failed.',
-        items: [],
-        hasMore: false,
-        page,
-      });
-      return;
-    }
-  }
-
-  // Unified multi-source search across all configured sources
-  const activeProviders = providerRegistry.getActive();
-  if (activeProviders.length === 0) {
-    res.status(503).json({
-      code: 'PROVIDER_NOT_CONFIGURED',
-      error: 'No music provider is configured yet.',
-      items: [],
-    });
-    return;
-  }
-
   try {
-    if (type === 'artists') {
-      const jobs: Array<Promise<{ items: Artist[]; hasMore: boolean }>> = [
-        audiusProvider.searchArtists(q, 10, page),
-        archiveProvider.searchArtists(q, 8, page),
-      ];
-      if (jamendoProvider.isConfigured()) {
-        jobs.push(jamendoProvider.searchArtists(q, 10, page));
-      }
-      const settled = await Promise.allSettled(jobs);
-      const groups: Artist[][] = [];
-      let hasMore = false;
-      for (const s of settled) {
-        if (s.status === 'fulfilled') {
-          groups.push(s.value.items);
-          hasMore = hasMore || s.value.hasMore;
-        }
-      }
-      const items = interleaveArrays(groups).slice(0, limit);
-      res.json({ items, total: items.length, providerId: 'all', page, hasMore });
-      return;
-    }
-
-    if (type === 'albums') {
-      const jobs: Array<Promise<{ items: Album[]; hasMore: boolean }>> = [
-        audiusProvider.searchAlbums(q, 10, page),
-        archiveProvider.searchAlbums(q, 8, page),
-      ];
-      if (jamendoProvider.isConfigured()) {
-        jobs.push(jamendoProvider.searchAlbums(q, 10, page));
-      }
-      const settled = await Promise.allSettled(jobs);
-      const groups: Album[][] = [];
-      let hasMore = false;
-      for (const s of settled) {
-        if (s.status === 'fulfilled') {
-          groups.push(s.value.items);
-          hasMore = hasMore || s.value.hasMore;
-        }
-      }
-      const items = interleaveArrays(groups).slice(0, limit);
-      res.json({ items, total: items.length, providerId: 'all', page, hasMore });
-      return;
-    }
-
-    const perSource = Math.max(6, Math.ceil(limit * 0.4));
-    const entries: Array<{ id: string; promise: Promise<{ items: Track[]; hasMore: boolean }> }> = [
-      { id: 'audius', promise: audiusProvider.searchTracks(q, perSource, page) },
-      { id: 'archive', promise: archiveProvider.searchTracks(q, Math.min(perSource, 8), page) },
-      { id: 'radio', promise: radioProvider.searchTracks(q, Math.min(perSource, 6), page) },
-    ];
-    if (jamendoProvider.isConfigured()) {
-      entries.push({ id: 'jamendo', promise: jamendoProvider.searchTracks(q, perSource, page) });
-    }
-    if (youtubeProvider.isConfigured() && page === 1) {
-      // Query YouTube only on page 1 in unified mode to preserve daily API quota
-      entries.push({ id: 'youtube', promise: youtubeProvider.searchTracks(q, Math.min(perSource, 8), 1) });
-    }
-
-    const settled = await Promise.allSettled(entries.map((e) => e.promise));
-    const groups: Track[][] = [];
-    const sourceCounts: Record<string, number> = {};
-    let hasMore = false;
-
-    settled.forEach((s, idx) => {
-      const id = entries[idx].id;
-      if (s.status === 'fulfilled') {
-        groups.push(s.value.items);
-        sourceCounts[id] = s.value.items.length;
-        hasMore = hasMore || s.value.hasMore;
-      } else {
-        sourceCounts[id] = 0;
-      }
-    });
-
-    const items = interleaveArrays(groups);
-    res.json({
-      items,
-      total: items.length,
-      providerId: 'all',
+    const result = await searchMusic<Track | Artist | Album>({
+      query: q,
+      type,
+      provider: providerParam,
+      limit,
       page,
-      hasMore,
-      sourceCounts,
+      reason,
+      allowYoutubeFallback,
     });
+    res.json(result);
   } catch (err) {
+    const statusCode =
+      err && typeof err === 'object' && 'statusCode' in err && typeof err.statusCode === 'number'
+        ? err.statusCode
+        : 502;
+    const code =
+      err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+        ? err.code
+        : 'PROVIDER_ERROR';
     const message = err instanceof Error ? err.message : 'Music provider search failed.';
-    res.status(502).json({
-      code: 'PROVIDER_ERROR',
+    res.status(statusCode).json({
+      code,
       error: message,
       items: [],
       hasMore: false,

@@ -55,6 +55,7 @@ export function DiscoverScreen() {
       const { status, data } = await searchCatalogue<Track>(query, 'tracks', 20, {
         provider: 'all',
         page: nextPage,
+        reason: 'discover_mood',
       });
       if (status >= 400) {
         setError(data.error || 'Unable to load tracks right now.');

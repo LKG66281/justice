@@ -1,13 +1,7 @@
 import { Router } from 'express';
 import { getGeminiClient, isGeminiConfigured } from '../gemini.ts';
-import {
-  archiveProvider,
-  audiusProvider,
-  jamendoProvider,
-  providerRegistry,
-  radioProvider,
-  youtubeProvider,
-} from '../providers/registry.ts';
+import { providerRegistry } from '../providers/registry.ts';
+import { searchMusic } from '../providers/searchMusic.ts';
 import type { Track } from '../../src/types/music.ts';
 
 export const aiRouter = Router();
@@ -431,12 +425,17 @@ async function runServerCatalogueSearch(query: string, provider = 'all', limit =
   if (!cleanQuery) return { items: [] };
   const safeLimit = Math.max(1, Math.min(10, Math.round(limit)));
 
-  if (provider !== 'all') {
-    const adapter = providerRegistry.getById(provider);
-    if (!adapter || !adapter.isConfigured()) return { items: [] };
-    const result = await adapter.searchTracks(cleanQuery, safeLimit, 1);
+  try {
+    const result = await searchMusic<Track>({
+      query: cleanQuery,
+      type: 'tracks',
+      provider,
+      limit: safeLimit,
+      page: 1,
+      reason: 'ai_server_tool',
+    });
     return {
-      items: result.items.slice(0, safeLimit).map((t) => ({
+      items: (result.items ?? []).slice(0, safeLimit).map((t) => ({
         title: t.title,
         artist: t.artist,
         providerId: t.providerId,
@@ -445,31 +444,9 @@ async function runServerCatalogueSearch(query: string, provider = 'all', limit =
         isLive: Boolean(t.isLive),
       })),
     };
+  } catch {
+    return { items: [] };
   }
-
-  const jobs: Array<Promise<{ items: Track[] }>> = [
-    audiusProvider.searchTracks(cleanQuery, 4, 1),
-    archiveProvider.searchTracks(cleanQuery, 3, 1),
-    radioProvider.searchTracks(cleanQuery, 2, 1),
-  ];
-  if (jamendoProvider.isConfigured()) jobs.push(jamendoProvider.searchTracks(cleanQuery, 3, 1));
-  if (youtubeProvider.isConfigured()) jobs.push(youtubeProvider.searchTracks(cleanQuery, 4, 1));
-
-  const settled = await Promise.allSettled(jobs);
-  const collected: Track[] = [];
-  for (const s of settled) {
-    if (s.status === 'fulfilled') collected.push(...s.value.items);
-  }
-  return {
-    items: collected.slice(0, safeLimit).map((t) => ({
-      title: t.title,
-      artist: t.artist,
-      providerId: t.providerId,
-      genre: t.genre || undefined,
-      durationSec: t.durationSec,
-      isLive: Boolean(t.isLive),
-    })),
-  };
 }
 
 function mapToolCallToClientActions(

@@ -626,7 +626,7 @@ function computeTargetPosition(room: {
 
 export function RoomsProvider({ children }: { children: React.ReactNode }) {
   const { user, profile, authReady } = useAuth();
-  const { activeGroupId, groups } = useChat();
+  const { activeGroupId, groups, activeGroupMemberReady } = useChat();
   const {
     currentTrack,
     isPlaying,
@@ -784,7 +784,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
 
   // Listen to the 2 private Music Rooms of the currently selected chat group
   useEffect(() => {
-    if (!authReady || !uid || !activeGroupId) {
+    if (!authReady || !uid || !activeGroupId || !activeGroupMemberReady) {
       setActiveGroupRooms([]);
       setGroupRoomsLoading(false);
       return;
@@ -826,7 +826,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
     );
 
     return () => unsubscribe();
-  }, [authReady, uid, activeGroupId, ensureGroupRooms, finalizeStaleRoomIfNeeded]);
+  }, [authReady, uid, activeGroupId, activeGroupMemberReady, ensureGroupRooms, finalizeStaleRoomIfNeeded]);
 
   // Remove presence and freeze empty room in Firestore cleanly
   const leaveRoomTransaction = useCallback(async (session: ActiveRoomSession) => {

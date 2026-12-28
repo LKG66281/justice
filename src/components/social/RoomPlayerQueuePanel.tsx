@@ -150,7 +150,10 @@ export function RoomPlayerQueuePanel({
     setErrorText(null);
     setSearchEmpty(false);
     try {
-      const { status, data } = await searchCatalogue<Track>(q, 'tracks', 8, { provider: 'all' });
+      const { status, data } = await searchCatalogue<Track>(q, 'tracks', 8, {
+        provider: 'all',
+        reason: 'room_search',
+      });
       if (status >= 400) throw new Error(data.error || 'Search failed.');
       const items = (data.items ?? []).filter(
         (t) => t.providerId !== 'local' && !t.streamUrl?.startsWith('blob:') && !t.isDemoSynth

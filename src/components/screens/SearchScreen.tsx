@@ -72,6 +72,7 @@ export function SearchScreen() {
           const { status, data } = await searchCatalogue<Track>(trimmed, 'tracks', 24, {
             provider,
             page: nextPage,
+            reason: 'manual_search',
           });
           if (status >= 400) throw new Error(data.error || `Search failed (${status}).`);
           const items = data.items ?? [];
@@ -87,6 +88,7 @@ export function SearchScreen() {
           const { status, data } = await searchCatalogue<Artist>(trimmed, 'artists', 20, {
             provider: 'all',
             page: nextPage,
+            reason: 'manual_search',
           });
           if (status >= 400) throw new Error(data.error || `Search failed (${status}).`);
           const items = data.items ?? [];
@@ -102,6 +104,7 @@ export function SearchScreen() {
           const { status, data } = await searchCatalogue<Album>(trimmed, 'albums', 20, {
             provider: 'all',
             page: nextPage,
+            reason: 'manual_search',
           });
           if (status >= 400) throw new Error(data.error || `Search failed (${status}).`);
           const items = data.items ?? [];

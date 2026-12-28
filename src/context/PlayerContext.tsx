@@ -315,7 +315,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       await Promise.allSettled(
         seeded.map(async ({ playlist, seedQuery }) => {
           try {
-            const { status, data } = await searchCatalogue<Track>(seedQuery, 'tracks', 8, { provider: 'all' });
+            const { status, data } = await searchCatalogue<Track>(seedQuery, 'tracks', 8, {
+              provider: 'all',
+              reason: 'playlist_seed',
+              allowYoutubeFallback: false,
+            });
             if (isCancelled() || status >= 400) return;
             const playable = (data.items ?? []).filter(
               (t) =>

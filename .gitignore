@@ -9,3 +9,4 @@ coverage/
 !.env.example
 firebase-applet-config.json
 .cache/
+supabase_schema.sql

@@ -57,6 +57,7 @@ export function SocialScreen() {
   const {
     groups,
     activeGroupId,
+    activeGroupMemberReady,
     setActiveGroupId,
     unreadGroupIds,
     hasUnreadChat,
@@ -232,8 +233,9 @@ export function SocialScreen() {
   }, [inviteOpen, user, fetchDirectoryUsers]);
 
   useEffect(() => {
-    if (!user || !activeGroupId) {
+    if (!user || !activeGroupId || !activeGroupMemberReady) {
       setMessages([]);
+      setMessagesLoading(false);
       return;
     }
 
@@ -283,7 +285,7 @@ export function SocialScreen() {
     );
 
     return () => unsubscribe();
-  }, [user, activeGroupId, markGroupAsRead]);
+  }, [user, activeGroupId, activeGroupMemberReady, markGroupAsRead]);
 
   useEffect(() => {
     if (tab === 'live' && activeLiveRoomMessages.length > 0) {
@@ -420,7 +422,10 @@ export function SocialScreen() {
     setStarterSearching(true);
     setLiveFeedback(null);
     try {
-      const { status, data } = await searchCatalogue<Track>(q, 'tracks', 6, { provider: 'all' });
+      const { status, data } = await searchCatalogue<Track>(q, 'tracks', 6, {
+        provider: 'all',
+        reason: 'live_room_starter',
+      });
       if (status >= 400) throw new Error(data.error || 'Search failed.');
       const items = (data.items ?? []).filter(
         (t) => t.providerId !== 'local' && !t.streamUrl?.startsWith('blob:') && !t.isDemoSynth

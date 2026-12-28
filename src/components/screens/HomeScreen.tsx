@@ -237,7 +237,13 @@ export function HomeScreen() {
     setMoodMixLabels(picks.map((p) => `${p.label} ${p.percent}%`));
 
     Promise.allSettled(
-      picks.map((cat) => searchCatalogue<Track>(cat.searchQuery, 'tracks', 6, { provider: 'all' }))
+      picks.map((cat) =>
+        searchCatalogue<Track>(cat.searchQuery, 'tracks', 6, {
+          provider: 'all',
+          reason: 'home_mood_mix',
+          allowYoutubeFallback: false,
+        })
+      )
     )
       .then((settled) => {
         if (!active) return;

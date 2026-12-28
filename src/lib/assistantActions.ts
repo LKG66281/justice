@@ -359,10 +359,21 @@ async function resolveAndAddSongsToPlaylist(
   const missed: string[] = [];
   const addedTracks: Track[] = [];
 
+  const MAX_BULK_YT_FALLBACKS = 3;
+  let ytFallbacksUsed = 0;
+
   for (const songQuery of uniqueSongs) {
     try {
       deps.onProgress?.(`Searching for "${songQuery}"…`);
-      const { status, data } = await searchCatalogue<Track>(songQuery, 'tracks', 16, { provider: 'all' });
+      const allowYoutubeFallback = ytFallbacksUsed < MAX_BULK_YT_FALLBACKS;
+      const { status, data } = await searchCatalogue<Track>(songQuery, 'tracks', 16, {
+        provider: 'all',
+        reason: 'ai_playlist_fill',
+        allowYoutubeFallback,
+      });
+      if (allowYoutubeFallback && data.sourceCounts && 'youtube' in data.sourceCounts) {
+        ytFallbacksUsed += 1;
+      }
       const tracks = status < 400 ? data.items ?? [] : [];
       if (tracks.length === 0) {
         missed.push(songQuery);
@@ -758,7 +769,10 @@ export async function executeAssistantActions(
     if (localPlaylistMatch) {
       return localPlaylistMatch.track;
     }
-    const { status, data } = await searchCatalogue<Track>(clean, 'tracks', 16, { provider: 'all' });
+    const { status, data } = await searchCatalogue<Track>(clean, 'tracks', 16, {
+      provider: 'all',
+      reason: 'ai_resolve_song',
+    });
     const tracks = status < 400 ? data.items ?? [] : [];
     if (tracks.length === 0) return null;
     const { track } = await selectSmartTrack(
@@ -836,7 +850,10 @@ export async function executeAssistantActions(
           }
 
           const provider = action.provider ?? 'all';
-          const { status, data } = await searchCatalogue<Track>(query, 'tracks', 18, { provider });
+          const { status, data } = await searchCatalogue<Track>(query, 'tracks', 18, {
+            provider,
+            reason: 'ai_search_and_play',
+          });
           if (status >= 400) {
             throw new Error(data.error || `Search failed (${status}).`);
           }
@@ -914,6 +931,7 @@ export async function executeAssistantActions(
           }
           const { status, data } = await searchCatalogue<Track>(query, 'tracks', 14, {
             provider: action.provider ?? 'all',
+            reason: 'ai_add_to_queue',
           });
           if (status >= 400) throw new Error(data.error || 'Search failed.');
           const tracks = data.items ?? [];
