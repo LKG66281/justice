@@ -767,6 +767,9 @@ export async function executeAssistantActions(
       deps.recentEvents ?? []
     );
     if (localPlaylistMatch) {
+      console.info(
+        `[AI LOCAL PLAYLIST HIT] action=resolve_song q="${clean}" playlist="${localPlaylistMatch.playlist.title}" track="${localPlaylistMatch.track.title}" (skipped server search)`
+      );
       return localPlaylistMatch.track;
     }
     const { status, data } = await searchCatalogue<Track>(clean, 'tracks', 16, {
@@ -835,6 +838,9 @@ export async function executeAssistantActions(
             deps.recentEvents ?? []
           );
           if (playlistMatch) {
+            console.info(
+              `[AI LOCAL PLAYLIST HIT] action=search_and_play q="${query}" playlist="${playlistMatch.playlist.title}" track="${playlistMatch.track.title}" (skipped server search)`
+            );
             await deps.onBeforeStartPlayback?.();
             deps.playTrack(playlistMatch.track, playlistMatch.queue, {
               playlistId: playlistMatch.playlist.id,
@@ -920,6 +926,9 @@ export async function executeAssistantActions(
             deps.recentEvents ?? []
           );
           if (localQueued) {
+            console.info(
+              `[AI LOCAL PLAYLIST HIT] action=add_to_queue q="${query}" playlist="${localQueued.playlist.title}" track="${localQueued.track.title}" (skipped server search)`
+            );
             deps.addToQueue(localQueued.track);
             results.push({
               id,

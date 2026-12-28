@@ -168,22 +168,6 @@ export async function searchCatalogue<T = Track>(
   const provider = options.provider ?? 'all';
   const page = options.page ?? 1;
 
-  if (type === 'tracks' && provider === 'youtube') {
-    const cached = getCachedYouTubeSearch(query, limit, page);
-    if (cached) {
-      return {
-        status: 200,
-        data: {
-          providerId: 'youtube',
-          items: cached as unknown as T[],
-          total: cached.length,
-          page,
-          hasMore: false,
-        },
-      };
-    }
-  }
-
   const params = new URLSearchParams({
     q: query,
     type,
@@ -197,7 +181,30 @@ export async function searchCatalogue<T = Track>(
   if (options.allowYoutubeFallback === false) {
     params.set('ytFallback', '0');
   }
-  const res = await fetch(`/api/catalogue/search?${params.toString()}`);
+
+  let res: Response;
+  try {
+    res = await fetch(`/api/catalogue/search?${params.toString()}`);
+  } catch (err) {
+    // Only fall back to localStorage cache when the server is unreachable
+    if (type === 'tracks' && provider === 'youtube') {
+      const cached = getCachedYouTubeSearch(query, limit, page);
+      if (cached) {
+        return {
+          status: 200,
+          data: {
+            providerId: 'youtube',
+            items: cached as unknown as T[],
+            total: cached.length,
+            page,
+            hasMore: false,
+          },
+        };
+      }
+    }
+    throw err;
+  }
+
   const data = (await res.json()) as CatalogueSearchResponse<T>;
 
   if (res.ok && type === 'tracks' && Array.isArray(data.items)) {

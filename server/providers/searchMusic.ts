@@ -263,6 +263,11 @@ export async function searchMusic<T = Track | Artist | Album>(
     return { items: [], total: 0, providerId: providerParam, page, hasMore: false };
   }
 
+  const safeLogQ = sanitizeLogValue(q);
+  console.log(
+    `[SEARCH] reason=${reason} q="${safeLogQ}" type=${type} provider=${providerParam} page=${page} ytFallback=${allowYoutubeFallback}`
+  );
+
   // Targeted single-provider search
   if (providerParam !== 'all') {
     const adapter = providerRegistry.getById(providerParam);
@@ -283,14 +288,59 @@ export async function searchMusic<T = Track | Artist | Album>(
     }
     if (providerParam === 'youtube') {
       const ytLimit = Math.min(Math.max(Math.trunc(limit), 1), 25);
+      const supabaseConfig = getSupabaseConfig();
+
+      if (page === 1) {
+        const dbQuery = await querySupabaseSongs(q, ytLimit, supabaseConfig);
+        const dbTracks = dbQuery.rows
+          .map(supabaseRowToTrack)
+          .filter((t): t is Track => Boolean(t));
+
+        if (dbTracks.length >= 1) {
+          console.log(`[DB HIT] q="${safeLogQ}" count=${dbTracks.length} -> skipping YouTube API`);
+          return {
+            items: dbTracks as unknown as T[],
+            total: dbTracks.length,
+            providerId: 'youtube',
+            page,
+            hasMore: false,
+            sourceCounts: { supabase: dbTracks.length },
+          };
+        }
+
+        console.log(
+          dbQuery.configured
+            ? `[DB MISS] q="${safeLogQ}" -> checking YouTube fallback`
+            : `[DB MISS] q="${safeLogQ}" (supabase_not_configured) -> checking YouTube fallback`
+        );
+
+        if (!allowYoutubeFallback) {
+          return {
+            items: [],
+            total: 0,
+            providerId: 'youtube',
+            page,
+            hasMore: false,
+            sourceCounts: {},
+          };
+        }
+      }
+
       const wasCached = Boolean(youtubeMusicCache.getQuery(normalizeSearchCacheKey(q, ytLimit, page)));
       const result = await youtubeProvider.searchTracks(q, ytLimit, page);
+      const ytItems = result.items ?? [];
       console.log(
         wasCached
-          ? `[YT CACHE HIT] q="${sanitizeLogValue(q)}" count=${result.items.length} reason=${reason}`
-          : `[YT API FETCH] q="${sanitizeLogValue(q)}" count=${result.items.length} reason=${reason}`
+          ? `[YT CACHE HIT] q="${safeLogQ}" count=${ytItems.length}`
+          : `[YT API FETCH] q="${safeLogQ}" count=${ytItems.length}`
       );
-      return result as SearchMusicResult<T>;
+      if (page === 1 && ytItems.length > 0) {
+        await saveYouTubeTracksToSupabase(q, ytItems, supabaseConfig);
+      }
+      return {
+        ...result,
+        sourceCounts: { youtube: ytItems.length },
+      } as unknown as SearchMusicResult<T>;
     }
     return (await adapter.searchTracks(q, limit, page)) as SearchMusicResult<T>;
   }
@@ -347,11 +397,8 @@ export async function searchMusic<T = Track | Artist | Album>(
 
   // Unified track search: Supabase first -> non-quota providers in parallel -> YouTube fallback only on DB miss
   const perSource = Math.max(6, Math.ceil(limit * 0.4));
-  const safeLogQ = sanitizeLogValue(q);
   const supabaseConfig = getSupabaseConfig();
   const dbLimit = Math.min(Math.max(limit, 1), 25);
-
-  console.log(`[SEARCH] reason=${reason} q="${safeLogQ}" page=${page} ytFallback=${allowYoutubeFallback}`);
 
   const nonQuotaEntries: Array<{ id: string; promise: Promise<{ items: Track[]; hasMore: boolean }> }> = [
     { id: 'audius', promise: audiusProvider.searchTracks(q, perSource, page) },

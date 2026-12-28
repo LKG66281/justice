@@ -458,10 +458,12 @@ function mapToolCallToClientActions(
   switch (name) {
     case 'play_song':
       if (typeof args.query === 'string' && args.query.trim()) {
+        const requestedProvider =
+          typeof args.provider === 'string' && args.provider.trim() ? args.provider.trim() : 'all';
         collectedActions.push({
           type: 'search_and_play',
           query: args.query.trim(),
-          ...(typeof args.provider === 'string' ? { provider: args.provider } : {}),
+          provider: requestedProvider,
         });
       }
       break;
