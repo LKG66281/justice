@@ -22,6 +22,7 @@ export interface YouTubeMusicMetadata {
   durationSec: number;
   categoryId: string;
   releaseYear?: number;
+  description?: string;
   cachedAt: number;
 }
 

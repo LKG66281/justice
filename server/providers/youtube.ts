@@ -21,6 +21,7 @@ interface YouTubeSearchItem {
   snippet?: {
     title?: string;
     channelTitle?: string;
+    description?: string;
     publishedAt?: string;
     thumbnails?: YouTubeThumbnailsMap;
   };
@@ -39,6 +40,7 @@ interface YouTubeVideoDetail {
     categoryId?: string;
     title?: string;
     channelTitle?: string;
+    description?: string;
     publishedAt?: string;
     thumbnails?: YouTubeThumbnailsMap;
   };
@@ -122,6 +124,10 @@ export class YouTubeProviderAdapter implements MusicProviderAdapter {
     if (!rawTitle) return null;
 
     const rawChannelTitle = decodeHtmlEntities(snippet?.channelTitle?.trim() || 'YouTube Music');
+    const rawDescription =
+      typeof snippet?.description === 'string'
+        ? decodeHtmlEntities(snippet.description).replace(/\s+/g, ' ').trim().slice(0, 400)
+        : undefined;
     return {
       videoId,
       title: cleanTrackTitle(rawTitle),
@@ -131,6 +137,7 @@ export class YouTubeProviderAdapter implements MusicProviderAdapter {
       durationSec: parseIsoDuration(durationIso),
       categoryId: MUSIC_CATEGORY_ID,
       releaseYear: extractReleaseYear(snippet?.publishedAt),
+      ...(rawDescription ? { description: rawDescription } : {}),
       cachedAt: Date.now(),
     };
   }
@@ -147,6 +154,7 @@ export class YouTubeProviderAdapter implements MusicProviderAdapter {
       durationSec: meta.durationSec,
       genre: 'Music',
       releaseYear: meta.releaseYear,
+      ...(meta.description ? { description: meta.description } : {}),
       availability: 'embed_only',
       // Official embed URL only — no direct audio scraping or MP3 extraction
       streamUrl: `https://www.youtube.com/embed/${meta.videoId}`,

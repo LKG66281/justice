@@ -432,6 +432,9 @@ async function runServerCatalogueSearch(
     genre?: string;
     durationSec: number;
     isLive: boolean;
+    isRemix?: boolean;
+    version?: string;
+    tags?: string[];
   }>;
   debugLogs: string[];
 }> {
@@ -456,6 +459,9 @@ async function runServerCatalogueSearch(
         genre: t.genre || undefined,
         durationSec: t.durationSec,
         isLive: Boolean(t.isLive),
+        ...(typeof t.isRemix === 'boolean' ? { isRemix: t.isRemix } : {}),
+        ...(t.version ? { version: t.version } : {}),
+        ...(Array.isArray(t.tags) && t.tags.length > 0 ? { tags: t.tags } : {}),
       })),
       debugLogs: result.debugLogs ?? [],
     };
@@ -934,8 +940,22 @@ const PICK_TRACK_SCHEMA = {
       type: 'string',
       description: 'Very short reason (max 10 words) why this track best matches the request and mood.',
     },
+    needsClarification: {
+      type: 'boolean',
+      description:
+        'True ONLY when 2+ genuinely distinct candidates match equally well (e.g., original vs. remix/slowed or different creators) and the user gave no artist/version clue.',
+    },
+    clarificationQuestion: {
+      type: 'string',
+      description: 'Brief question (max 20 words) asking which match to play when needsClarification is true.',
+    },
+    optionIndices: {
+      type: 'array',
+      items: { type: 'integer' },
+      description: 'Top 2 or 3 distinct candidate indices to offer when needsClarification is true.',
+    },
   },
-  required: ['chosenIndex', 'reason'],
+  required: ['chosenIndex', 'reason', 'needsClarification'],
 };
 
 interface PickTrackCandidate {
@@ -947,6 +967,10 @@ interface PickTrackCandidate {
   providerId: string;
   durationSec?: number;
   isLive?: boolean;
+  isRemix?: boolean;
+  version?: string;
+  tags?: string[];
+  description?: string;
 }
 
 interface PickTrackRequestBody {
@@ -954,6 +978,7 @@ interface PickTrackRequestBody {
   query?: string;
   tasteSummary?: string;
   tasteWeights?: Record<string, number>;
+  allowClarification?: boolean;
   candidates?: PickTrackCandidate[];
 }
 
@@ -961,6 +986,7 @@ aiRouter.post('/ai/pick-track', async (req, res) => {
   const body = (req.body ?? {}) as PickTrackRequestBody;
   const query = typeof body.query === 'string' ? body.query.trim() : '';
   const userRequest = typeof body.userRequest === 'string' ? body.userRequest.trim() : query;
+  const allowClarification = Boolean(body.allowClarification);
   const candidates = Array.isArray(body.candidates) ? body.candidates.slice(0, 8) : [];
 
   if (candidates.length === 0) {
@@ -969,14 +995,22 @@ aiRouter.post('/ai/pick-track', async (req, res) => {
   }
 
   if (candidates.length === 1 || !isGeminiConfigured()) {
-    res.json({ chosenIndex: 0, reason: 'Best available match.' });
+    res.json({ chosenIndex: 0, reason: 'Best available match.', needsClarification: false });
     return;
   }
 
   const formattedCandidates = candidates
     .map((c, idx) => {
-      const dur = typeof c.durationSec === 'number' && c.durationSec > 0 ? `${Math.round(c.durationSec)}s` : c.isLive ? 'LIVE' : 'unknown';
-      const meta = [c.genre, c.album, c.providerId, dur].filter(Boolean).join(', ');
+      const dur =
+        typeof c.durationSec === 'number' && c.durationSec > 0
+          ? `${Math.round(c.durationSec)}s`
+          : c.isLive
+          ? 'LIVE'
+          : 'unknown';
+      const versionLabel = c.version ? `ver:${c.version}` : '';
+      const remixLabel = c.isRemix ? 'REMIX' : '';
+      const tagsLabel = Array.isArray(c.tags) && c.tags.length > 0 ? `tags:[${c.tags.slice(0, 5).join(', ')}]` : '';
+      const meta = [c.genre, c.providerId, dur, versionLabel, remixLabel, tagsLabel].filter(Boolean).join(', ');
       return `${idx}. "${String(c.title).slice(0, 120)}" by ${String(c.artist).slice(0, 80)} (${meta})`;
     })
     .join('\n');
@@ -985,12 +1019,15 @@ aiRouter.post('/ai/pick-track', async (req, res) => {
 
   const systemInstruction = [
     'You are the music track selector for Justice.',
-    'Given a user request, a search query, optional listener mood weights, and up to 5–8 candidate tracks, pick the SINGLE best track to play.',
+    'Given a user request, a search query, optional listener mood weights, and candidate tracks (including tags, remix flag, and version), pick the SINGLE best track to play.',
     'Selection rules:',
-    '- Prioritize the EXACT song title and original artist the user asked for.',
-    '- Avoid unrelated reply songs, parodies, covers, slowed/reverb, mashups, lyric edits, or random songs sharing only one word unless the user explicitly asked for them.',
+    '- Prioritize the EXACT song title, artist, and version (normal, remix, slowed, super_slowed, fast, lofi, live, acoustic) the user asked for.',
+    '- Use `tags`, `isRemix`, and `version` clues strictly: if the user asked for a remix/slowed/fast version, pick that variant; if they did not specify, prefer the official/original normal version over remixes, slowed edits, covers, mashups, or karaoke.',
     '- Avoid LIVE radio stations unless the user asked for radio/live.',
-    '- When multiple candidates match equally well, or when the user asked by mood/vibe (e.g. "something romantic", "phonk", "sad song", "chill music"), weigh the candidate moods (romantic, phonk, sad, english, movie, etc.) proportionally against the listener mood weights.',
+    '- When multiple candidates match equally well on a mood request, weigh listener mood weights.',
+    allowClarification
+      ? '- Clarification rule: Set `needsClarification: true` ONLY if 2+ genuinely distinct songs/versions (e.g., original vs. remix by a different DJ, or multiple distinct songs sharing a generic title like "Mind Relaxing") match equally well AND the user gave no artist or version clue. Do NOT ask for clarification when all top candidates are simply duplicate uploads/lyrics/video versions of the exact same original song.'
+      : '- Clarification rule: ALWAYS set `needsClarification: false` for this request and pick the single best candidate.',
     `- Return a valid chosenIndex between 0 and ${candidates.length - 1}.`,
   ].join('\n');
 
@@ -1026,10 +1063,16 @@ aiRouter.post('/ai/pick-track', async (req, res) => {
 
     const raw = interaction.output_text?.trim();
     if (!raw) {
-      res.json({ chosenIndex: 0, reason: 'Best available match.' });
+      res.json({ chosenIndex: 0, reason: 'Best available match.', needsClarification: false });
       return;
     }
-    const parsed = JSON.parse(raw) as { chosenIndex?: number; reason?: string };
+    const parsed = JSON.parse(raw) as {
+      chosenIndex?: number;
+      reason?: string;
+      needsClarification?: boolean;
+      clarificationQuestion?: string;
+      optionIndices?: number[];
+    };
     const idx =
       typeof parsed.chosenIndex === 'number' &&
       Number.isInteger(parsed.chosenIndex) &&
@@ -1037,11 +1080,45 @@ aiRouter.post('/ai/pick-track', async (req, res) => {
       parsed.chosenIndex < candidates.length
         ? parsed.chosenIndex
         : 0;
+
+    const validOptionIndices = Array.isArray(parsed.optionIndices)
+      ? Array.from(
+          new Set(
+            parsed.optionIndices.filter(
+              (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < candidates.length
+            )
+          )
+        ).slice(0, 3)
+      : [];
+
+    const needsClarification =
+      allowClarification && Boolean(parsed.needsClarification) && validOptionIndices.length >= 2;
+
+    const options = needsClarification
+      ? validOptionIndices.map((optIdx) => {
+          const cand = candidates[optIdx];
+          const suffix = cand.isRemix
+            ? ' [Remix]'
+            : cand.version && cand.version !== 'normal'
+            ? ` [${cand.version.replace('_', ' ')}]`
+            : '';
+          return {
+            index: optIdx,
+            label: `${String(cand.title).slice(0, 60)} — ${String(cand.artist).slice(0, 40)}${suffix}`,
+          };
+        })
+      : undefined;
+
     res.json({
       chosenIndex: idx,
       reason: typeof parsed.reason === 'string' ? parsed.reason.trim().slice(0, 100) : 'Best match for your request.',
+      needsClarification,
+      ...(needsClarification && typeof parsed.clarificationQuestion === 'string'
+        ? { clarificationQuestion: parsed.clarificationQuestion.trim().slice(0, 160) }
+        : {}),
+      ...(options ? { options } : {}),
     });
   } catch {
-    res.json({ chosenIndex: 0, reason: 'Best available match.' });
+    res.json({ chosenIndex: 0, reason: 'Best available match.', needsClarification: false });
   }
 });

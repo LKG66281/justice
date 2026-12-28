@@ -50,6 +50,10 @@ export interface Track {
   isLive?: boolean;
   country?: string;
   bitrateKbps?: number;
+  tags?: string[];
+  isRemix?: boolean;
+  version?: string;
+  description?: string;
 }
 
 export interface Artist {

@@ -1,3 +1,23 @@
+/**
+ * Unified Music Search & Supabase-First Catalog Pipeline
+ *
+ * Open-source setup assumptions:
+ * - Supabase env vars (server-side only):
+ *   - `SUPABASE_URL`: HTTPS project URL (or http://localhost / 127.0.0.1 for local dev)
+ *   - `SUPABASE_SECRET_KEY`: required for server-side upserts (never expose to browser)
+ *   - `SUPABASE_PUBLISHABLE_KEY`: optional read-only SELECT fallback when secret key is absent
+ *   - `SUPABASE_CACHE_TEST_MODE`: set to "true" to auto-tag & upsert YouTube misses (default false)
+ *   - `SUPABASE_CACHE_MAX_SAVE`: max new tracks saved per miss (default 5, clamped 1..25)
+ * - RLS policy expectation: `anon`/`authenticated` clients can only SELECT `public.playlists`
+ *   and active rows in `public.songs`. Writes happen exclusively through this server helper.
+ * - Fallback order for track searches:
+ *   1) Supabase `public.songs` (normalized title, tags[], search_tags, remix/version clues)
+ *   2) Non-quota providers (Audius, Internet Archive, Radio Browser, Jamendo when configured)
+ *   3) YouTube Data API v3 fallback ONLY on DB miss -> batched AI tagging -> upsert by `video_id`
+ * - Backward-compatible schema handling: if newer columns (`tags`, `is_remix`, `version`,
+ *   `duration_sec`, `description`, `search_tags`) have not been migrated yet, queries and
+ *   upserts retry cleanly using the base columns for 60 seconds before re-checking.
+ */
 import {
   archiveProvider,
   audiusProvider,
@@ -6,10 +26,17 @@ import {
   radioProvider,
   youtubeProvider,
 } from './registry.ts';
+import {
+  extractCanonicalYouTubeVideoId,
+  generateSongTagsWithAI,
+  parseSongQueryHints,
+  VIDEO_ID_RE,
+  type GeneratedSongTags,
+  type SongQueryHints,
+} from './songTagging.ts';
 import { normalizeSearchCacheKey, youtubeMusicCache } from './youtubeMusicCache.ts';
 import type { Album, Artist, Track } from '../../src/types/music.ts';
 
-const VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
 const SUPABASE_TIMEOUT_MS = 5000;
 const ACCENT_PALETTE = ['#e85d3f', '#b85c4e', '#c97b4a', '#7e8694', '#687e75'];
 const SEARCH_FILLER_WORDS = new Set([
@@ -26,9 +53,9 @@ const SEARCH_FILLER_WORDS = new Set([
   'full',
   'hd',
   '4k',
+  '8k',
   'feat',
   'ft',
-  'remix',
   'version',
   'the',
   'and',
@@ -39,7 +66,10 @@ const SEARCH_FILLER_WORDS = new Set([
   'me',
   'my',
 ]);
+
+// Temporary backoff flags so the server still works smoothly before running SQL migrations
 let searchTagsMissingUntil = 0;
+let extendedColsMissingUntil = 0;
 
 interface SupabaseSongRow {
   video_id: string;
@@ -47,6 +77,11 @@ interface SupabaseSongRow {
   artist_name: string;
   mood?: string | null;
   search_tags?: string | null;
+  tags?: string[] | null;
+  is_remix?: boolean | null;
+  version?: string | null;
+  duration_sec?: number | null;
+  description?: string | null;
   status?: string | null;
   fetched_at?: string | null;
 }
@@ -120,10 +155,20 @@ function getSupabaseConfig(): SupabaseRuntimeConfig {
 function sanitizePostgrestIlikeTerm(raw: string): string {
   // Strip PostgREST filter metacharacters and SQL wildcards to prevent filter injection
   return raw
-    .replace(/[(),*\\"%_]/g, ' ')
+    .replace(/[(){},*\\"%_]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 100);
+}
+
+function sanitizePostgrestArrayLiteral(raw: string): string {
+  // Strict safe token for PostgREST array containment (`tags.cs.{...}`)
+  return raw
+    .toLowerCase()
+    .replace(/[{}(),*"\\%_]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
 }
 
 function extractSearchTokens(safeTerm: string): string[] {
@@ -137,13 +182,10 @@ function extractSearchTokens(safeTerm: string): string[] {
   return (core.length > 0 ? core : uniqueAll).slice(0, 6);
 }
 
-function isMissingSearchTagsError(status: number, bodyText: string): boolean {
+function isMissingColumnError(status: number, bodyText: string, colHints: string[]): boolean {
   if (status !== 400) return false;
-  return (
-    bodyText.includes('search_tags') ||
-    bodyText.includes('PGRST204') ||
-    bodyText.includes('42703')
-  );
+  if (bodyText.includes('PGRST204') || bodyText.includes('42703')) return true;
+  return colHints.some((col) => bodyText.includes(col));
 }
 
 function buildSupabaseHeaders(apiKey: string, extra: Record<string, string> = {}): Record<string, string> {
@@ -160,11 +202,19 @@ function buildSupabaseHeaders(apiKey: string, extra: Record<string, string> = {}
 }
 
 function supabaseRowToTrack(row: SupabaseSongRow): Track | null {
-  const videoId = typeof row.video_id === 'string' ? row.video_id.trim() : '';
-  if (!VIDEO_ID_RE.test(videoId)) return null;
+  const videoId = extractCanonicalYouTubeVideoId(typeof row.video_id === 'string' ? row.video_id : '');
+  if (!videoId) return null;
   const title = typeof row.title === 'string' ? row.title.trim() : '';
   const artist = typeof row.artist_name === 'string' ? row.artist_name.trim() : '';
   if (!title || !artist) return null;
+
+  const cleanTags = Array.isArray(row.tags)
+    ? row.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0).slice(0, 10)
+    : undefined;
+  const durationSec =
+    typeof row.duration_sec === 'number' && Number.isFinite(row.duration_sec) && row.duration_sec > 0
+      ? Math.round(row.duration_sec)
+      : 0;
 
   return {
     id: `youtube_${videoId}`,
@@ -174,9 +224,15 @@ function supabaseRowToTrack(row: SupabaseSongRow): Track | null {
     artist,
     album: 'YouTube Music',
     artworkUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-    durationSec: 0,
+    durationSec,
     genre: 'Music',
     mood: typeof row.mood === 'string' && row.mood.trim() ? row.mood.trim() : undefined,
+    ...(cleanTags && cleanTags.length > 0 ? { tags: cleanTags } : {}),
+    ...(typeof row.is_remix === 'boolean' ? { isRemix: row.is_remix } : {}),
+    ...(typeof row.version === 'string' && row.version.trim() ? { version: row.version.trim() } : {}),
+    ...(typeof row.description === 'string' && row.description.trim()
+      ? { description: row.description.trim().slice(0, 300) }
+      : {}),
     availability: 'embed_only',
     streamUrl: `https://www.youtube.com/embed/${videoId}`,
     licenseInfo: 'Official embedded YouTube Music player',
@@ -197,17 +253,59 @@ function interleaveArrays<T>(groups: T[][]): T[] {
   return out;
 }
 
+function deduplicateSongRows(rows: SupabaseSongRow[]): SupabaseSongRow[] {
+  const seen = new Set<string>();
+  const unique: SupabaseSongRow[] = [];
+  for (const row of rows) {
+    const vid = extractCanonicalYouTubeVideoId(typeof row.video_id === 'string' ? row.video_id : '');
+    if (!vid || seen.has(vid)) continue;
+    seen.add(vid);
+    unique.push({ ...row, video_id: vid });
+  }
+  return unique;
+}
+
+function deduplicateYouTubeTracks(tracks: Track[]): Track[] {
+  const seen = new Set<string>();
+  const unique: Track[] = [];
+  for (const t of tracks) {
+    if (t.providerId !== 'youtube') continue;
+    const vid = extractCanonicalYouTubeVideoId(t.providerTrackId || t.streamUrl || '');
+    if (!vid || seen.has(vid)) continue;
+    seen.add(vid);
+    unique.push({
+      ...t,
+      id: `youtube_${vid}`,
+      providerTrackId: vid,
+      streamUrl: `https://www.youtube.com/embed/${vid}`,
+    });
+  }
+  return unique;
+}
+
+interface FetchSongsFlags {
+  includeSearchTags: boolean;
+  includeExtended: boolean;
+}
+
 async function fetchSupabaseSongs(
   orFilter: string,
   limit: number,
   config: SupabaseRuntimeConfig,
-  includeSearchTags: boolean
-): Promise<{ rows: SupabaseSongRow[]; missingSearchTags?: boolean; errorStatus?: number; errorText?: string }> {
-  const selectCols = includeSearchTags
-    ? 'video_id,title,artist_name,mood,search_tags,status,fetched_at'
-    : 'video_id,title,artist_name,mood,status,fetched_at';
+  flags: FetchSongsFlags
+): Promise<{
+  rows: SupabaseSongRow[];
+  missingExtended?: boolean;
+  missingSearchTags?: boolean;
+  errorStatus?: number;
+  errorText?: string;
+}> {
+  const cols = ['video_id', 'title', 'artist_name', 'mood', 'status', 'fetched_at'];
+  if (flags.includeSearchTags) cols.push('search_tags');
+  if (flags.includeExtended) cols.push('tags', 'is_remix', 'version', 'duration_sec', 'description');
+
   const params = new URLSearchParams({
-    select: selectCols,
+    select: cols.join(','),
     status: 'eq.active',
     or: orFilter,
     limit: String(Math.min(Math.max(Math.trunc(limit), 1), 50)),
@@ -223,7 +321,14 @@ async function fetchSupabaseSongs(
     });
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      if (includeSearchTags && isMissingSearchTagsError(res.status, errText)) {
+      if (
+        flags.includeExtended &&
+        isMissingColumnError(res.status, errText, ['tags', 'is_remix', 'version', 'duration_sec', 'description'])
+      ) {
+        extendedColsMissingUntil = Date.now() + 60_000;
+        return { rows: [], missingExtended: true };
+      }
+      if (flags.includeSearchTags && isMissingColumnError(res.status, errText, ['search_tags'])) {
         searchTagsMissingUntil = Date.now() + 60_000;
         return { rows: [], missingSearchTags: true };
       }
@@ -236,47 +341,92 @@ async function fetchSupabaseSongs(
   }
 }
 
-function buildExactOrFilter(safeTerm: string, includeSearchTags: boolean): string {
+function buildExactOrFilter(safeTerm: string, flags: FetchSongsFlags): string {
   const clauses = [
     `title.ilike.*${safeTerm}*`,
     `artist_name.ilike.*${safeTerm}*`,
     `mood.ilike.*${safeTerm}*`,
   ];
-  if (includeSearchTags) {
+  if (flags.includeSearchTags) {
     clauses.push(`search_tags.ilike.*${safeTerm}*`);
   }
-  return `(${clauses.join(',')})`;
-}
-
-function buildTokenOrFilter(tokens: string[], includeSearchTags: boolean): string {
-  const clauses: string[] = [];
-  for (const token of tokens) {
-    clauses.push(`title.ilike.*${token}*`, `artist_name.ilike.*${token}*`, `mood.ilike.*${token}*`);
-    if (includeSearchTags) {
-      clauses.push(`search_tags.ilike.*${token}*`);
+  if (flags.includeExtended) {
+    const tagValue = sanitizePostgrestArrayLiteral(safeTerm);
+    if (tagValue) {
+      clauses.push(`tags.cs.{${tagValue}}`);
     }
   }
   return `(${clauses.join(',')})`;
 }
 
-function rankTokenMatches(rows: SupabaseSongRow[], tokens: string[], limit: number): SupabaseSongRow[] {
-  const minHits = tokens.length <= 2 ? tokens.length : Math.ceil(tokens.length * 0.6);
-  const scored: Array<{ row: SupabaseSongRow; hits: number }> = [];
+function buildTokenOrFilter(tokens: string[], flags: FetchSongsFlags): string {
+  const clauses: string[] = [];
+  for (const token of tokens) {
+    clauses.push(`title.ilike.*${token}*`, `artist_name.ilike.*${token}*`, `mood.ilike.*${token}*`);
+    if (flags.includeSearchTags) {
+      clauses.push(`search_tags.ilike.*${token}*`);
+    }
+    if (flags.includeExtended) {
+      clauses.push(`tags.cs.{${token}}`);
+    }
+  }
+  return `(${clauses.join(',')})`;
+}
 
-  for (const row of rows) {
-    const haystack = [row.title, row.artist_name, row.mood ?? '', row.search_tags ?? '']
+function rankSupabaseCandidates(
+  rows: SupabaseSongRow[],
+  safeTerm: string,
+  tokens: string[],
+  hints: SongQueryHints,
+  limit: number,
+  requireTokenThreshold: boolean
+): SupabaseSongRow[] {
+  const normQuery = safeTerm.toLowerCase();
+  const minHits = tokens.length <= 2 ? tokens.length : Math.ceil(tokens.length * 0.6);
+  const scored: Array<{ row: SupabaseSongRow; score: number }> = [];
+
+  for (const row of deduplicateSongRows(rows)) {
+    const tagList = Array.isArray(row.tags) ? row.tags.map((t) => String(t).toLowerCase()) : [];
+    const haystack = [row.title, row.artist_name, row.mood ?? '', row.search_tags ?? '', tagList.join(' ')]
       .join(' ')
       .toLowerCase();
+    const titleLower = row.title.toLowerCase();
+    const rowVersion = (row.version ?? 'normal').toLowerCase();
+    const rowIsRemix = Boolean(row.is_remix) || tagList.includes('remix') || rowVersion === 'remix';
+
     let hits = 0;
     for (const token of tokens) {
       if (haystack.includes(token)) hits += 1;
     }
-    if (hits >= minHits) {
-      scored.push({ row, hits });
+    if (requireTokenThreshold && tokens.length >= 2 && hits < minHits) {
+      continue;
     }
+
+    let score = hits * 20;
+    if (tagList.includes(normQuery)) score += 90;
+    if (titleLower === normQuery) score += 85;
+    else if (titleLower.includes(normQuery)) score += 45;
+
+    // Align ranking with remix / version clues from the user request
+    if (hints.wantsRemix) {
+      score += rowIsRemix ? 35 : -18;
+    } else if (!hints.hasVariantCue) {
+      score += !rowIsRemix && rowVersion === 'normal' ? 18 : -10;
+    }
+
+    if (hints.requestedVersion) {
+      const targetVer = hints.requestedVersion;
+      if (rowVersion === targetVer || tagList.includes(targetVer.replace('_', ' '))) {
+        score += 38;
+      } else if (targetVer === 'normal' && rowVersion !== 'normal') {
+        score -= 18;
+      }
+    }
+
+    scored.push({ row, score });
   }
 
-  scored.sort((a, b) => b.hits - a.hits);
+  scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit).map((s) => s.row);
 }
 
@@ -293,56 +443,55 @@ async function querySupabaseSongs(
     return { rows: [], configured: true };
   }
 
-  let includeSearchTags = Date.now() >= searchTagsMissingUntil;
+  const hints = parseSongQueryHints(query);
+  const tokens = extractSearchTokens(safeTerm);
+  const flags: FetchSongsFlags = {
+    includeSearchTags: Date.now() >= searchTagsMissingUntil,
+    includeExtended: Date.now() >= extendedColsMissingUntil,
+  };
   const clampedLimit = Math.min(Math.max(Math.trunc(limit), 1), 25);
 
-  try {
-    // Pass 1: exact phrase match across title, artist_name, mood (and search_tags when available)
-    let exactRes = await fetchSupabaseSongs(
-      buildExactOrFilter(safeTerm, includeSearchTags),
-      clampedLimit,
-      config,
-      includeSearchTags
-    );
-    if (exactRes.missingSearchTags) {
-      includeSearchTags = false;
-      exactRes = await fetchSupabaseSongs(
-        buildExactOrFilter(safeTerm, false),
-        clampedLimit,
-        config,
-        false
-      );
+  const runWithSchemaFallback = async (buildFilter: (f: FetchSongsFlags) => string, fetchLimit: number) => {
+    let res = await fetchSupabaseSongs(buildFilter(flags), fetchLimit, config, flags);
+    if (res.missingExtended) {
+      flags.includeExtended = false;
+      res = await fetchSupabaseSongs(buildFilter(flags), fetchLimit, config, flags);
     }
+    if (res.missingSearchTags) {
+      flags.includeSearchTags = false;
+      res = await fetchSupabaseSongs(buildFilter(flags), fetchLimit, config, flags);
+    }
+    return res;
+  };
+
+  try {
+    // Pass 1: exact phrase match across title, artist_name, mood, search_tags, and tags[]
+    const exactRes = await runWithSchemaFallback((f) => buildExactOrFilter(safeTerm, f), clampedLimit);
     if (exactRes.errorStatus) {
       const log = `[DB READ ERR] q="${sanitizeLogValue(query)}" status=${exactRes.errorStatus} error="${sanitizeLogValue(exactRes.errorText ?? '', 200)}"`;
       console.warn(log);
       return { rows: [], configured: true, log };
     }
     if (exactRes.rows.length > 0) {
-      return { rows: exactRes.rows, configured: true, matchMode: 'exact' };
+      const rankedExact = rankSupabaseCandidates(exactRes.rows, safeTerm, tokens, hints, clampedLimit, false);
+      return { rows: rankedExact, configured: true, matchMode: 'exact' };
     }
 
     // Pass 2: multi-token fallback for queries split across title/artist/mood/tags
-    const tokens = extractSearchTokens(safeTerm);
     if (tokens.length < 2) {
       return { rows: [], configured: true };
     }
 
-    const tokenRes = await fetchSupabaseSongs(
-      buildTokenOrFilter(tokens, includeSearchTags),
-      50,
-      config,
-      includeSearchTags
-    );
+    const tokenRes = await runWithSchemaFallback((f) => buildTokenOrFilter(tokens, f), 50);
     if (tokenRes.errorStatus) {
       const log = `[DB READ ERR] q="${sanitizeLogValue(query)}" status=${tokenRes.errorStatus} error="${sanitizeLogValue(tokenRes.errorText ?? '', 200)}"`;
       console.warn(log);
       return { rows: [], configured: true, log };
     }
 
-    const ranked = rankTokenMatches(tokenRes.rows, tokens, clampedLimit);
-    if (ranked.length > 0) {
-      return { rows: ranked, configured: true, matchMode: 'tokens' };
+    const rankedTokens = rankSupabaseCandidates(tokenRes.rows, safeTerm, tokens, hints, clampedLimit, true);
+    if (rankedTokens.length > 0) {
+      return { rows: rankedTokens, configured: true, matchMode: 'tokens' };
     }
     return { rows: [], configured: true };
   } catch (err) {
@@ -374,87 +523,147 @@ async function postSupabaseUpsert(
   }
 }
 
-async function saveYouTubeTracksToSupabase(
+function applyTagsToTracks(tracks: Track[], tagMap: Map<string, GeneratedSongTags>): Track[] {
+  return tracks.map((track) => {
+    const tagged = tagMap.get(track.providerTrackId);
+    if (!tagged) return track;
+    return {
+      ...track,
+      tags: tagged.tags,
+      isRemix: tagged.isRemix,
+      version: tagged.version,
+    };
+  });
+}
+
+async function tagAndSaveYouTubeTracksToSupabase(
   query: string,
   ytTracks: Track[],
   config: SupabaseRuntimeConfig
-): Promise<string | null> {
+): Promise<{ tracks: Track[]; logs: string[] }> {
+  const logs: string[] = [];
+  const uniqueTracks = deduplicateYouTubeTracks(ytTracks);
+  if (uniqueTracks.length === 0) {
+    const log = '[DB SAVE SKIPPED] reason=no_valid_youtube_video_ids';
+    console.log(log);
+    logs.push(log);
+    return { tracks: ytTracks, logs };
+  }
+
   if (!config.url) {
     const log = '[DB SAVE SKIPPED] reason=missing_supabase_url';
     console.log(log);
-    return log;
+    logs.push(log);
+    return { tracks: uniqueTracks, logs };
   }
   if (!config.secretKey) {
     const log = '[DB SAVE SKIPPED] reason=missing_secret_key';
     console.log(log);
-    return log;
+    logs.push(log);
+    return { tracks: uniqueTracks, logs };
   }
   if (!config.testMode) {
     const log = '[DB SAVE SKIPPED] reason=test_mode_off';
     console.log(log);
-    return log;
+    logs.push(log);
+    return { tracks: uniqueTracks, logs };
   }
+
+  const tracksToSave = uniqueTracks.slice(0, config.maxSave);
+  // Step: run batched AI metadata tagging before saving canonical rows keyed by video_id
+  const { tagMap, log: tagLog } = await generateSongTagsWithAI(tracksToSave, query);
+  console.log(tagLog);
+  logs.push(tagLog);
 
   const nowIso = new Date().toISOString();
   const normalizedTag = sanitizePostgrestIlikeTerm(query).toLowerCase().slice(0, 120);
   const includeSearchTags = Date.now() >= searchTagsMissingUntil;
+  const includeExtended = Date.now() >= extendedColsMissingUntil;
 
-  const baseRows = ytTracks
-    .filter((t) => t.providerId === 'youtube' && VIDEO_ID_RE.test(t.providerTrackId))
-    .slice(0, config.maxSave)
-    .map((t) => {
-      const row: Record<string, unknown> = {
-        video_id: t.providerTrackId,
-        title: t.title.slice(0, 300),
-        artist_name: t.artist.slice(0, 200),
-        mood: t.mood?.trim().slice(0, 80) || null,
-        status: 'active',
-        fetched_at: nowIso,
-      };
-      if (includeSearchTags && normalizedTag) {
-        row.search_tags = normalizedTag;
-      }
-      return row;
-    });
-
-  if (baseRows.length === 0) {
-    const log = '[DB SAVE SKIPPED] reason=no_valid_youtube_video_ids';
-    console.log(log);
-    return log;
-  }
+  const baseRows = tracksToSave.map((t) => {
+    const tagged = tagMap.get(t.providerTrackId);
+    const row: Record<string, unknown> = {
+      video_id: t.providerTrackId,
+      title: t.title.slice(0, 300),
+      artist_name: t.artist.slice(0, 200),
+      mood: t.mood?.trim().slice(0, 80) || null,
+      status: 'active',
+      fetched_at: nowIso,
+    };
+    if (includeSearchTags && normalizedTag) {
+      row.search_tags = normalizedTag;
+    }
+    if (includeExtended && tagged) {
+      row.tags = tagged.tags;
+      row.is_remix = tagged.isRemix;
+      row.version = tagged.version;
+      row.duration_sec = t.durationSec > 0 ? Math.round(t.durationSec) : null;
+      row.description = t.description ? t.description.slice(0, 400) : null;
+    }
+    return row;
+  });
 
   try {
     let res = await postSupabaseUpsert(baseRows, config);
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      if (includeSearchTags && isMissingSearchTagsError(res.status, errText)) {
-        searchTagsMissingUntil = Date.now() + 60_000;
-        const fallbackRows = baseRows.map(({ search_tags: _ignored, ...rest }) => rest);
+      const missingExtended =
+        includeExtended &&
+        isMissingColumnError(res.status, errText, ['tags', 'is_remix', 'version', 'duration_sec', 'description']);
+      const missingSearchTags =
+        includeSearchTags && isMissingColumnError(res.status, errText, ['search_tags']);
+
+      if (missingExtended || missingSearchTags) {
+        if (missingExtended) extendedColsMissingUntil = Date.now() + 60_000;
+        if (missingSearchTags) searchTagsMissingUntil = Date.now() + 60_000;
+        const fallbackRows = baseRows.map((row) => {
+          const copy = { ...row };
+          if (missingExtended) {
+            delete copy.tags;
+            delete copy.is_remix;
+            delete copy.version;
+            delete copy.duration_sec;
+            delete copy.description;
+          }
+          if (missingSearchTags) {
+            delete copy.search_tags;
+          }
+          return copy;
+        });
         res = await postSupabaseUpsert(fallbackRows, config);
         if (!res.ok) {
           const retryErr = await res.text().catch(() => '');
           const log = `[DB SAVE ERR] q="${sanitizeLogValue(query)}" status=${res.status} error="${sanitizeLogValue(retryErr, 240)}"`;
           console.error(log);
-          return log;
+          logs.push(log);
+          return { tracks: applyTagsToTracks(uniqueTracks, tagMap), logs };
         }
       } else {
         const log = `[DB SAVE ERR] q="${sanitizeLogValue(query)}" status=${res.status} error="${sanitizeLogValue(errText, 240)}"`;
         console.error(log);
-        return log;
+        logs.push(log);
+        return { tracks: applyTagsToTracks(uniqueTracks, tagMap), logs };
       }
     }
-    const savedTitles = baseRows
-      .map((r) => `"${sanitizeLogValue(String(r.title ?? ''), 45)}"`)
+
+    const summary = tracksToSave
+      .map((t) => {
+        const tagged = tagMap.get(t.providerTrackId);
+        const flag = tagged?.isRemix ? 'remix' : tagged?.version ?? 'normal';
+        return `"${sanitizeLogValue(t.title, 36)}"[${flag}]`;
+      })
       .join(', ');
-    const log = `[DB SAVE] q="${sanitizeLogValue(query)}" saved=${baseRows.length} titles=[${savedTitles}] (test mode)`;
+    const log = `[DB SAVE] q="${sanitizeLogValue(query)}" saved=${baseRows.length} items=[${summary}]`;
     console.log(log);
-    return log;
+    logs.push(log);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const log = `[DB SAVE ERR] q="${sanitizeLogValue(query)}" error="${sanitizeLogValue(message, 240)}"`;
     console.error(log);
-    return log;
+    logs.push(log);
   }
+
+  return { tracks: applyTagsToTracks(uniqueTracks, tagMap), logs };
 }
 
 export async function searchMusic<T = Track | Artist | Album>(
@@ -549,18 +758,21 @@ export async function searchMusic<T = Track | Artist | Album>(
 
       const wasCached = Boolean(youtubeMusicCache.getQuery(normalizeSearchCacheKey(q, ytLimit, page)));
       const result = await youtubeProvider.searchTracks(q, ytLimit, page);
-      const ytItems = result.items ?? [];
+      let ytItems = result.items ?? [];
       pushLog(
         wasCached
           ? `[YT CACHE HIT] q="${safeLogQ}" count=${ytItems.length}`
           : `[YT API FETCH] q="${safeLogQ}" count=${ytItems.length}`
       );
       if (page === 1 && ytItems.length > 0) {
-        const saveLog = await saveYouTubeTracksToSupabase(q, ytItems, supabaseConfig);
-        if (saveLog) debugLogs.push(saveLog);
+        const saved = await tagAndSaveYouTubeTracksToSupabase(q, ytItems, supabaseConfig);
+        ytItems = saved.tracks;
+        debugLogs.push(...saved.logs);
       }
       return {
         ...result,
+        items: ytItems,
+        total: ytItems.length,
         sourceCounts: { youtube: ytItems.length },
         debugLogs,
       } as unknown as SearchMusicResult<T>;
@@ -637,7 +849,7 @@ export async function searchMusic<T = Track | Artist | Album>(
   const primaryYouTubeGroups: Track[][] = [];
   let hasMore = false;
 
-  // Step 1: Query Supabase public.songs first (only on page 1, or paginate cleanly by skipping on page > 1)
+  // Step 1: Query Supabase public.songs first (only on page 1)
   const dbQuery =
     page === 1
       ? await querySupabaseSongs(q, dbLimit, supabaseConfig)
@@ -662,7 +874,7 @@ export async function searchMusic<T = Track | Artist | Album>(
     sourceCounts.supabase = dbTracks.length;
     primaryYouTubeGroups.push(dbTracks);
   } else if (page === 1) {
-    // Step 3: DB MISS -> check YouTube fallback only if allowed, page === 1, and configured
+    // Step 3: DB MISS -> check YouTube fallback -> AI tag -> upsert into Supabase by video_id
     if (!dbQuery.configured) {
       pushLog(`[DB MISS] q="${safeLogQ}" (supabase_not_configured) -> checking YouTube fallback`);
     } else {
@@ -680,7 +892,7 @@ export async function searchMusic<T = Track | Artist | Album>(
 
       try {
         const ytResult = await youtubeProvider.searchTracks(q, ytLimit, 1);
-        const ytItems = ytResult.items ?? [];
+        let ytItems = ytResult.items ?? [];
         sourceCounts.youtube = ytItems.length;
         pushLog(
           wasYtCached
@@ -688,9 +900,10 @@ export async function searchMusic<T = Track | Artist | Album>(
             : `[YT API FETCH] q="${safeLogQ}" count=${ytItems.length}`
         );
         if (ytItems.length > 0) {
+          const saved = await tagAndSaveYouTubeTracksToSupabase(q, ytItems, supabaseConfig);
+          ytItems = saved.tracks;
+          debugLogs.push(...saved.logs);
           primaryYouTubeGroups.push(ytItems);
-          const saveLog = await saveYouTubeTracksToSupabase(q, ytItems, supabaseConfig);
-          if (saveLog) debugLogs.push(saveLog);
         }
       } catch (err) {
         sourceCounts.youtube = 0;

@@ -240,17 +240,23 @@ function rankTopCandidates(
   const req = normalizeText(rawRequest);
   const qTokens = q.split(' ').filter((w) => w.length >= 2);
   const wantsRadio = /\b(radio|live station|fm)\b/.test(req);
-  const wantsRemix = /\b(remix|slowed|reverb|lofi|lo fi|cover|mashup|sped up|karaoke|instrumental|8d)\b/.test(req);
+  const wantsRemix = /\b(remix|slowed|super slowed|reverb|lofi|lo fi|cover|mashup|sped up|fast|nightcore|karaoke|instrumental|8d)\b/.test(req);
+  const wantsSuperSlowed = /\b(super slowed|ultra slowed)\b/.test(req);
+  const wantsFast = /\b(sped up|fast version|nightcore|fast)\b/.test(req);
 
   const scored = tracks.map((track, originalIdx) => {
     const titleNorm = normalizeText(track.title);
     const artistNorm = normalizeText(track.artist);
-    const combined = `${titleNorm} ${artistNorm}`;
+    const tagsNorm = Array.isArray(track.tags) ? track.tags.map(normalizeText).join(' ') : '';
+    const versionNorm = normalizeText(track.version ?? '');
+    const combined = `${titleNorm} ${artistNorm} ${tagsNorm} ${versionNorm}`.trim();
+    const isTrackRemix = Boolean(track.isRemix) || /\bremix\b/.test(combined);
     let score = 0;
 
     if (q && titleNorm === q) score += 120;
     else if (q && titleNorm.startsWith(q)) score += 78;
     else if (q && titleNorm.includes(q)) score += 62;
+    else if (q && tagsNorm && tagsNorm.includes(q)) score += 55;
     else if (q && combined.includes(q)) score += 36;
 
     if (qTokens.length > 0) {
@@ -266,10 +272,18 @@ function rankTopCandidates(
     }
 
     if (track.isLive && !wantsRadio) score -= 45;
-    if (!wantsRemix && /\b(slowed|reverb|mashup|karaoke|parody|8d|sped up)\b/.test(titleNorm)) {
+    if (wantsSuperSlowed && (versionNorm === 'super slowed' || /\bsuper slowed\b/.test(combined))) {
+      score += 36;
+    } else if (wantsFast && (versionNorm === 'fast' || /\b(sped up|fast|nightcore)\b/.test(combined))) {
+      score += 34;
+    } else if (/\bremix\b/.test(req) && isTrackRemix) {
+      score += 32;
+    }
+
+    if (!wantsRemix && (isTrackRemix || /\b(slowed|reverb|mashup|karaoke|parody|8d|sped up)\b/.test(combined))) {
       score -= 18;
     }
-    if (!wantsRemix && /\b(cover|remix|reply|female version|lofi)\b/.test(titleNorm)) {
+    if (!wantsRemix && /\b(cover|reply|female version|lofi)\b/.test(titleNorm)) {
       score -= 8;
     }
     // Slight preference for full-length playable tracks over unknown duration
@@ -307,11 +321,18 @@ async function selectSmartTrack(
   userRequest: string,
   tasteSummary?: string,
   tasteWeights?: Record<string, number>,
-  tasteProfile?: TasteProfileData
-): Promise<{ track: Track; reason: string }> {
+  tasteProfile?: TasteProfileData,
+  allowClarification = false
+): Promise<{
+  track: Track;
+  reason: string;
+  needsClarification?: boolean;
+  clarificationQuestion?: string;
+  options?: Array<{ index: number; label: string }>;
+}> {
   const topFive = rankTopCandidates(tracks, query, userRequest, 5, tasteProfile);
   if (topFive.length <= 1) {
-    return { track: topFive[0], reason: '' };
+    return { track: topFive[0], reason: '', needsClarification: false };
   }
 
   try {
@@ -320,6 +341,7 @@ async function selectSmartTrack(
       query,
       tasteSummary,
       tasteWeights,
+      allowClarification,
       candidates: topFive.map((t, index) => ({
         index,
         title: t.title,
@@ -329,15 +351,25 @@ async function selectSmartTrack(
         providerId: t.providerId,
         durationSec: t.durationSec,
         isLive: t.isLive,
+        ...(typeof t.isRemix === 'boolean' ? { isRemix: t.isRemix } : {}),
+        ...(t.version ? { version: t.version } : {}),
+        ...(Array.isArray(t.tags) && t.tags.length > 0 ? { tags: t.tags } : {}),
+        ...(t.description ? { description: t.description.slice(0, 180) } : {}),
       })),
     });
     const safeIdx =
       typeof result.chosenIndex === 'number' && result.chosenIndex >= 0 && result.chosenIndex < topFive.length
         ? result.chosenIndex
         : 0;
-    return { track: topFive[safeIdx], reason: result.reason || '' };
+    return {
+      track: topFive[safeIdx],
+      reason: result.reason || '',
+      needsClarification: Boolean(allowClarification && result.needsClarification),
+      clarificationQuestion: result.clarificationQuestion,
+      options: result.options,
+    };
   } catch {
-    return { track: topFive[0], reason: '' };
+    return { track: topFive[0], reason: '', needsClarification: false };
   }
 }
 
@@ -875,14 +907,31 @@ export async function executeAssistantActions(
             });
             break;
           }
-          const { track: chosen, reason } = await selectSmartTrack(
+          const selection = await selectSmartTrack(
             tracks,
             query,
             originalUserRequest || query,
             deps.tasteSummary,
             deps.tasteWeights,
-            deps.tasteProfile
+            deps.tasteProfile,
+            true
           );
+          if (selection.needsClarification && selection.options && selection.options.length >= 2) {
+            deps.setSearchSeedQuery(query);
+            deps.setActiveScreen('search');
+            const optionsText = selection.options.map((o, idx) => `${idx + 1}) ${o.label}`).join(' · ');
+            const promptLine =
+              selection.clarificationQuestion?.trim() ||
+              `Found multiple distinct matches for "${query}". Which one should I play?`;
+            results.push({
+              id,
+              type: action.type,
+              status: 'info',
+              summary: `${promptLine} ${optionsText}`,
+            });
+            break;
+          }
+          const { track: chosen, reason } = selection;
           await deps.onBeforeStartPlayback?.();
           deps.playTrack(chosen, [chosen]);
           results.push({

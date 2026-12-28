@@ -280,6 +280,7 @@ export async function pickBestTrackWithAI(payload: {
   query: string;
   tasteSummary?: string;
   tasteWeights?: Record<string, number>;
+  allowClarification?: boolean;
   candidates: Array<{
     index: number;
     title: string;
@@ -289,15 +290,25 @@ export async function pickBestTrackWithAI(payload: {
     providerId: string;
     durationSec?: number;
     isLive?: boolean;
+    isRemix?: boolean;
+    version?: string;
+    tags?: string[];
+    description?: string;
   }>;
-}): Promise<{ chosenIndex: number; reason: string }> {
+}): Promise<{
+  chosenIndex: number;
+  reason: string;
+  needsClarification?: boolean;
+  clarificationQuestion?: string;
+  options?: Array<{ index: number; label: string }>;
+}> {
   const res = await fetch('/api/ai/pick-track', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    return { chosenIndex: 0, reason: 'Closest match.' };
+    return { chosenIndex: 0, reason: 'Closest match.', needsClarification: false };
   }
   return res.json();
 }
