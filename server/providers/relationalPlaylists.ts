@@ -666,29 +666,55 @@ export async function importOrSyncYouTubePlaylist(input: {
     );
     savedPlaylist = updated?.[0] ?? { ...existing, source_title: payload.source_title, tags: mergedTags, sync_mode: effectiveSyncMode, last_synced_at: nowIso };
   } else {
-    const inserted = await supabaseFetchJson<CatalogPlaylistRow[]>(
-      '/rest/v1/playlists?on_conflict=youtube_playlist_id',
-      {
-        method: 'POST',
-        requireSecret: true,
-        prefer: 'resolution=merge-duplicates,return=representation',
-        body: [
-          {
-            name: effectiveName,
+    try {
+      const inserted = await supabaseFetchJson<CatalogPlaylistRow[]>(
+        '/rest/v1/playlists',
+        {
+          method: 'POST',
+          requireSecret: true,
+          prefer: 'return=representation',
+          body: [
+            {
+              name: effectiveName,
+              source_title: payload.source_title,
+              youtube_playlist_id: ytId,
+              source_type: 'youtube',
+              sync_mode: effectiveSyncMode,
+              tags: mergedTags,
+              last_synced_at: nowIso,
+            },
+          ],
+        }
+      );
+      if (!inserted?.[0]) {
+        throw new Error('Failed to save YouTube playlist record in Supabase.');
+      }
+      savedPlaylist = inserted[0];
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      // If a concurrent request inserted the same youtube_playlist_id, fetch and update it safely.
+      if (!msg.includes('23505')) throw err;
+      const raceRows = await supabaseFetchJson<CatalogPlaylistRow[]>(
+        `/rest/v1/playlists?select=id,name,source_title,youtube_playlist_id,source_type,sync_mode,tags,last_synced_at,created_at&youtube_playlist_id=eq.${encodeURIComponent(ytId)}&limit=1`
+      );
+      const raceExisting = raceRows?.[0];
+      if (!raceExisting) throw err;
+      const updated = await supabaseFetchJson<CatalogPlaylistRow[]>(
+        `/rest/v1/playlists?id=eq.${encodeURIComponent(raceExisting.id)}`,
+        {
+          method: 'PATCH',
+          requireSecret: true,
+          prefer: 'return=representation',
+          body: {
             source_title: payload.source_title,
-            youtube_playlist_id: ytId,
-            source_type: 'youtube',
+            tags: normalizePlaylistTags([...(raceExisting.tags ?? []), ...mergedTags]),
             sync_mode: effectiveSyncMode,
-            tags: mergedTags,
             last_synced_at: nowIso,
           },
-        ],
-      }
-    );
-    if (!inserted?.[0]) {
-      throw new Error('Failed to save YouTube playlist record in Supabase.');
+        }
+      );
+      savedPlaylist = updated?.[0] ?? raceExisting;
     }
-    savedPlaylist = inserted[0];
   }
 
   // Upsert ONLY newly discovered video_id rows (and AI-tag ONLY those new rows!)

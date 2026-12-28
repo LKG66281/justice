@@ -118,10 +118,23 @@ create table if not exists public.playlists (
   created_at timestamptz not null default now()
 );
 
--- Partial unique index ensures each YouTube playlist maps to at most one row
-create unique index if not exists idx_playlists_youtube_id_unique
-  on public.playlists (youtube_playlist_id)
-  where youtube_playlist_id is not null;
+-- Unique constraint allows unlimited NULLs (manual/AI playlists) and matches PostgREST on_conflict
+drop index if exists public.idx_playlists_youtube_id_unique;
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint c
+    join pg_attribute att on att.attrelid = c.conrelid and att.attnum = any(c.conkey)
+    where c.conrelid = 'public.playlists'::regclass
+      and c.contype in ('p', 'u')
+      and att.attname = 'youtube_playlist_id'
+      and array_length(c.conkey, 1) = 1
+  ) then
+    alter table public.playlists
+      add constraint playlists_youtube_playlist_id_unique unique (youtube_playlist_id);
+  end if;
+end $$;
 
 create index if not exists idx_playlists_name_lower on public.playlists (lower(name));
 create index if not exists idx_playlists_tags_gin on public.playlists using gin (tags);
