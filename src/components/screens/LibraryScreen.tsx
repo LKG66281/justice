@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { usePlayer } from '../../context/PlayerContext';
 import { formatDuration, formatRelativeTime } from '../../lib/format';
 import type { Track } from '../../types/music';
+import { CatalogPlaylistsPanel } from '../CatalogPlaylistsPanel';
 import { SafeImage } from '../SafeImage';
 
-type LibraryTab = 'playlists' | 'favourites' | 'local' | 'history';
+type LibraryTab = 'playlists' | 'catalog' | 'favourites' | 'local' | 'history';
 
 export function LibraryScreen() {
   const {
@@ -141,6 +142,7 @@ export function LibraryScreen() {
         {(
           [
             { id: 'playlists', label: `Playlists (${playlists.length})` },
+            { id: 'catalog', label: 'Shared Catalog' },
             { id: 'favourites', label: `Favourites (${likedTracks.length})` },
             { id: 'local', label: `Local Files (${localFiles.length})` },
             { id: 'history', label: `History (${historyEvents.length})` },
@@ -360,6 +362,8 @@ export function LibraryScreen() {
           )}
         </div>
       )}
+
+      {tab === 'catalog' && <CatalogPlaylistsPanel />}
 
       {tab === 'favourites' && (
         <div className="space-y-4">

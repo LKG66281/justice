@@ -1,5 +1,5 @@
 import type { ChatGroupSummary } from '../context/ChatContext';
-import type { AppScreen } from '../context/PlayerContext';
+import type { AppScreen, CatalogPlaylistSourceBadge } from '../context/PlayerContext';
 import type { RoomTarget, SocialViewTab } from '../context/RoomsContext';
 import type {
   AssistantAction,
@@ -10,6 +10,7 @@ import type { Track } from '../types/music';
 import type { ListeningEvent } from '../types/recommendations';
 import type { ActiveRoomSession, GroupListeningRoom, LiveRoom } from '../types/social';
 import { fetchTrackById, pickBestTrackWithAI, searchCatalogue } from './api';
+import { importYouTubeCatalogPlaylist, resolveCatalogPlaylist } from './catalogPlaylistsApi';
 import { findSongInUserPlaylists } from './defaultPlaylists';
 import { scoreTrackByMoodWeights, type TasteProfileData } from './tasteProfile';
 
@@ -33,6 +34,7 @@ export interface AssistantExecutorDeps {
   setActiveScreen: (screen: AppScreen) => void;
   setSearchSeedQuery: (q: string) => void;
   setFocusedPlaylistId?: (id: string | null) => void;
+  setActiveCatalogPlaylistSource?: (source: CatalogPlaylistSourceBadge | null) => void;
   playTrack: (
     track: Track,
     newQueue?: Track[],
@@ -932,15 +934,46 @@ export async function executeAssistantActions(
             break;
           }
           const { track: chosen, reason } = selection;
+          let autoQueuedTracks: Track[] = [chosen];
+          let autoQueueSummary = '';
+          let autoQueuePlaylistId: string | undefined;
+          let autoQueuePlaylistTitle: string | undefined;
+          let autoQueueSource: CatalogPlaylistSourceBadge | null = null;
+
+          if (chosen.providerId === 'youtube' && chosen.providerTrackId) {
+            const resolved = await resolveCatalogPlaylist({
+              query: originalUserRequest || query,
+              seedVideoId: chosen.providerTrackId,
+            });
+            if (resolved?.winner && resolved.orderedTracks.length >= 2) {
+              autoQueuedTracks = resolved.orderedTracks;
+              autoQueuePlaylistId = resolved.winner.id;
+              autoQueuePlaylistTitle = resolved.winner.name;
+              autoQueueSource = {
+                id: resolved.winner.id,
+                name: resolved.winner.name,
+                reason: resolved.matchReason,
+                origin: 'seed_auto_queue',
+              };
+              autoQueueSummary = ` · Auto-queued "${resolved.winner.name}" (${resolved.orderedTracks.length} tracks)`;
+            }
+          }
+
           await deps.onBeforeStartPlayback?.();
-          deps.playTrack(chosen, [chosen]);
+          deps.setActiveCatalogPlaylistSource?.(autoQueueSource);
+          deps.playTrack(autoQueuedTracks[0], autoQueuedTracks, {
+            ...(autoQueuePlaylistId
+              ? { playlistId: autoQueuePlaylistId, playlistTitle: autoQueuePlaylistTitle }
+              : {}),
+            preserveQueue: Boolean(autoQueuePlaylistId),
+          });
           results.push({
             id,
             type: action.type,
             status: 'success',
             summary: reason
-              ? `Now playing "${chosen.title}" by ${chosen.artist} (${reason})`
-              : `Now playing "${chosen.title}" by ${chosen.artist}`,
+              ? `Now playing "${chosen.title}" by ${chosen.artist} (${reason})${autoQueueSummary}`
+              : `Now playing "${chosen.title}" by ${chosen.artist}${autoQueueSummary}`,
           });
           break;
         }
@@ -2388,6 +2421,124 @@ export async function executeAssistantActions(
             type: action.type,
             status: 'success',
             summary,
+          });
+          break;
+        }
+
+        case 'play_catalog_playlist': {
+          const query = (action.query ?? '').trim();
+          if (!query && !action.seedVideoId) {
+            results.push({
+              id,
+              type: action.type,
+              status: 'error',
+              summary: 'No playlist vibe or seed track provided.',
+            });
+            break;
+          }
+
+          const resolved = await resolveCatalogPlaylist({
+            query: query || action.seedVideoId || '',
+            seedVideoId: action.seedVideoId,
+            tags: action.tags,
+          });
+
+          if (resolved?.winner && resolved.orderedTracks.length > 0 && !resolved.lowCoverage) {
+            await deps.onBeforeStartPlayback?.();
+            deps.setActiveCatalogPlaylistSource?.({
+              id: resolved.winner.id,
+              name: resolved.winner.name,
+              reason: resolved.matchReason,
+              origin: resolved.mode === 'seed_auto_queue' ? 'seed_auto_queue' : 'catalog',
+            });
+            deps.playTrack(resolved.orderedTracks[0], resolved.orderedTracks, {
+              playlistId: resolved.winner.id,
+              playlistTitle: resolved.winner.name,
+              preserveQueue: true,
+            });
+            results.push({
+              id,
+              type: action.type,
+              status: 'success',
+              summary: `Playing "${resolved.winner.name}" (${resolved.orderedTracks.length} tracks · ${resolved.matchReason})`,
+            });
+            break;
+          }
+
+          // Low DB coverage or no matching playlist -> quota-guarded search fallback
+          const fallbackQuery = query || (action.tags ?? []).join(' ');
+          const { status, data } = await searchCatalogue<Track>(fallbackQuery, 'tracks', 18, {
+            provider: 'all',
+            reason: 'ai_playlist_vibe_fallback',
+          });
+          if (status >= 400) {
+            throw new Error(data.error || `Search failed (${status}).`);
+          }
+          const tracks = data.items ?? [];
+          if (tracks.length === 0) {
+            deps.setSearchSeedQuery(fallbackQuery);
+            deps.setActiveScreen('search');
+            results.push({
+              id,
+              type: action.type,
+              status: 'info',
+              summary: `No matching catalog playlist or songs found for "${fallbackQuery}". Opened Search.`,
+            });
+            break;
+          }
+          await deps.onBeforeStartPlayback?.();
+          deps.setActiveCatalogPlaylistSource?.(null);
+          deps.playTrack(tracks[0], tracks.slice(0, 15));
+          results.push({
+            id,
+            type: action.type,
+            status: 'success',
+            summary: `No saved playlist matched "${fallbackQuery}" yet — playing ${Math.min(tracks.length, 15)} matching songs.`,
+          });
+          break;
+        }
+
+        case 'import_youtube_playlist': {
+          const ytPlaylistId = (action.youtubePlaylistId ?? '').trim();
+          if (!ytPlaylistId) {
+            results.push({
+              id,
+              type: action.type,
+              status: 'error',
+              summary: 'No YouTube playlist ID or URL provided.',
+            });
+            break;
+          }
+          deps.onProgress?.('Importing YouTube playlist into shared catalog…');
+          const imported = await importYouTubeCatalogPlaylist({
+            youtubePlaylistId: ytPlaylistId,
+            name: action.title,
+            tags: action.tags,
+          });
+          const tracks = imported.playlist.tracks ?? [];
+          if (tracks.length > 0) {
+            await deps.onBeforeStartPlayback?.();
+            deps.setActiveCatalogPlaylistSource?.({
+              id: imported.playlist.id,
+              name: imported.playlist.name,
+              reason: imported.syncedFromYouTube
+                ? `Synced from YouTube (${imported.importedNewSongs} new songs, ${imported.quotaUnitsUsed} quota units)`
+                : 'Loaded fresh from shared catalog (0 YouTube quota)',
+              origin: 'catalog',
+            });
+            deps.playTrack(tracks[0], tracks, {
+              playlistId: imported.playlist.id,
+              playlistTitle: imported.playlist.name,
+              preserveQueue: true,
+            });
+          }
+          results.push({
+            id,
+            type: action.type,
+            status: 'success',
+            summary: imported.syncedFromYouTube
+              ? `Imported "${imported.playlist.name}" (${tracks.length} tracks, ${imported.importedNewSongs} new, ${imported.quotaUnitsUsed} quota units).`
+              : `Loaded "${imported.playlist.name}" from shared catalog (${tracks.length} tracks, 0 quota used).`,
           });
           break;
         }

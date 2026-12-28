@@ -50,6 +50,8 @@ const PLAYBACK_OR_QUEUE_ACTION_TYPES = new Set<AssistantAction['type']>([
   'clear_queue',
   'control_playback',
   'play_playlist',
+  'play_catalog_playlist',
+  'import_youtube_playlist',
   'join_group_room',
   'join_live_room',
   'add_to_room_queue',
@@ -93,7 +95,7 @@ function didStartFreshPlayback(actionResults: AssistantActionResult[]): boolean 
   return actionResults.some(
     (r) =>
       r.status === 'success' &&
-      (['search_and_play', 'play_playlist', 'join_group_room', 'join_live_room'].includes(r.type) ||
+      (['search_and_play', 'play_playlist', 'play_catalog_playlist', 'import_youtube_playlist', 'join_group_room', 'join_live_room'].includes(r.type) ||
         (r.type === 'create_live_room' && /playing "/i.test(r.summary)))
   );
 }
@@ -204,6 +206,7 @@ export function FloatingAIChat({
       setActiveScreen: player.setActiveScreen,
       setSearchSeedQuery: player.setSearchSeedQuery,
       setFocusedPlaylistId: player.setFocusedPlaylistId,
+      setActiveCatalogPlaylistSource: player.setActiveCatalogPlaylistSource,
       playTrack: player.playTrack,
       addToQueue: player.addToQueue,
       clearQueue: player.clearQueue,

@@ -8,6 +8,7 @@ import { aiRouter } from './server/routes/ai.ts';
 import { analyticsRouter } from './server/routes/analytics.ts';
 import { catalogueRouter } from './server/routes/catalogue.ts';
 import { healthRouter } from './server/routes/health.ts';
+import { playlistsRouter } from './server/routes/playlists.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,6 +32,7 @@ async function startServer() {
   // Server-side API routes
   app.use('/api', healthRouter);
   app.use('/api', catalogueRouter);
+  app.use('/api', playlistsRouter);
   app.use('/api', aiRouter);
   app.use('/api', analyticsRouter);
 

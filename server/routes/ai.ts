@@ -410,6 +410,44 @@ const ASSISTANT_TOOLS = [
   },
   {
     type: 'function' as const,
+    name: 'play_catalog_playlist',
+    description:
+      'Resolve and play a shared relational catalog playlist from Supabase (0 YouTube quota). Use for explicit playlist requests (e.g. "workout phonk playlist"), vibe/genre/era requests (e.g. "romantic lo-fi modern songs"), or song-anchored auto-queueing.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Playlist name, youtube_playlist_id, vibe, genre, or context.' },
+        tags: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional normalized lowercase tags such as workout, phonk, romantic, lofi, remix.',
+        },
+        seedVideoId: { type: 'string', description: 'Optional canonical 11-char YouTube video_id anchor.' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'import_youtube_playlist',
+    description:
+      'Unwrap and import a YouTube playlist (by ID or URL) into the shared Supabase catalog and start playing it.',
+    parameters: {
+      type: 'object',
+      properties: {
+        youtubePlaylistId: { type: 'string', description: 'YouTube playlist ID or playlist URL.' },
+        name: { type: 'string', description: 'Optional custom display name.' },
+        tags: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional normalized tags.',
+        },
+      },
+      required: ['youtubePlaylistId'],
+    },
+  },
+  {
+    type: 'function' as const,
     name: 'dance_robot',
     description:
       'Make the Justice robot mascot land on screen and perform a 15-second disco dance when the user says "dance", "bro, dance", "do a dance", or asks the robot to groove.',
@@ -712,6 +750,30 @@ function mapToolCallToClientActions(
       };
       break;
 
+    case 'play_catalog_playlist':
+      if (typeof args.query === 'string' && args.query.trim()) {
+        collectedActions.push({
+          type: 'play_catalog_playlist',
+          query: args.query.trim(),
+          ...(Array.isArray(args.tags) ? { tags: args.tags.map(String).slice(0, 8) } : {}),
+          ...(typeof args.seedVideoId === 'string' && args.seedVideoId.trim()
+            ? { seedVideoId: args.seedVideoId.trim() }
+            : {}),
+        });
+      }
+      break;
+
+    case 'import_youtube_playlist':
+      if (typeof args.youtubePlaylistId === 'string' && args.youtubePlaylistId.trim()) {
+        collectedActions.push({
+          type: 'import_youtube_playlist',
+          youtubePlaylistId: args.youtubePlaylistId.trim(),
+          ...(typeof args.name === 'string' && args.name.trim() ? { title: args.name.trim() } : {}),
+          ...(Array.isArray(args.tags) ? { tags: args.tags.map(String).slice(0, 8) } : {}),
+        });
+      }
+      break;
+
     case 'dance_robot':
       collectedActions.push({ type: 'dance_robot' });
       break;
@@ -727,6 +789,10 @@ function summarizeQueuedActionsFallback(actions: Array<Record<string, unknown>>)
   switch (first.type) {
     case 'search_and_play':
       return `Playing "${String(first.query ?? 'song')}".`;
+    case 'play_catalog_playlist':
+      return `Loading matching playlist for "${String(first.query ?? 'your vibe')}".`;
+    case 'import_youtube_playlist':
+      return `Importing YouTube playlist.`;
     case 'play_playlist':
       return first.playlistName ? `Playing playlist "${String(first.playlistName)}".` : 'Playing your playlist.';
     case 'create_group':
@@ -802,7 +868,8 @@ aiRouter.post('/ai/assistant', async (req, res) => {
     '- Public Live Rooms (`liveRoomNames`): Open worldwide music rooms with synced playback, collaborative queue, and chat. Use `create_live_room`, `join_live_room`, `queue_songs_in_room`, `control_room`, and `send_live_room_message`.',
     '- Room sync rules: Music rooms and Live Rooms run continuously from the server clock and cannot be paused locally. If a user asks to stop listening while in a room (`activeRoomSummary` is non-null), call `control_room` with `command: "leave"` (or inform them it cannot be paused without leaving).',
     '- Queue routing: If the user specifies a room ("in room 1", "in live room") OR `activeRoomSummary` is non-null and they say "add X to queue" / "queue X" / "skip song in the room", use `queue_songs_in_room` / `control_room`. Otherwise use `queue_songs` / `control_playback` for personal playback.',
-    '- Mood detection & proportional suggestions: Detect mood or vibe cues in the message (such as romantic, phonk, funk, sad, hip hop, rap, pop, rock, lofi, english, hindi, movie/OST, bhakti, ambient, workout, or live radio) and pair them with the listener mood weights. For open-ended requests ("play something good", "suggest songs", "surprise me", mood queues), vary picks proportionally across the listener mood shares instead of repeating a single category every time.',
+    '- Shared catalog playlists (quota-first): For explicit playlist requests (e.g. "workout phonk playlist") or vague vibe/genre/era requests (e.g. "play romantic songs", "romantic lo-fi modern songs", "workout phonk music") that do NOT name a personal saved playlist, call `play_catalog_playlist` first (costs 0 YouTube quota!). If the user pastes a YouTube playlist URL or ID to import/play, call `import_youtube_playlist`.',
+    '- Mood detection & proportional suggestions: Detect mood or vibe cues in the message (such as romantic, phonk, funk, sad, hip hop, rap, pop, rock, lofi, english, hindi, movie/OST, bhakti, ambient, workout, or live radio) and pair them with the listener mood weights.',
     '- Dance trigger: If the user says "dance", "bro, dance", or asks you to dance, call `dance_robot`.',
     '- Discovery vs Action: Use `search_catalogue` ONLY when you need to inspect real available songs before recommending/replying; otherwise call action tools directly in parallel or sequence.',
     '- Keep spoken/written replies concise, plain prose, zero markdown tables or emojis.',

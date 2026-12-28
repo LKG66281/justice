@@ -30,10 +30,15 @@ import {
   extractCanonicalYouTubeVideoId,
   generateSongTagsWithAI,
   parseSongQueryHints,
-  VIDEO_ID_RE,
   type GeneratedSongTags,
   type SongQueryHints,
 } from './songTagging.ts';
+import {
+  canConsumeYouTubeQuota,
+  checkSearchCooldown,
+  markSearchCooldown,
+  recordYouTubeQuotaUsage,
+} from './youtubeQuota.ts';
 import { normalizeSearchCacheKey, youtubeMusicCache } from './youtubeMusicCache.ts';
 import type { Album, Artist, Track } from '../../src/types/music.ts';
 
@@ -757,8 +762,41 @@ export async function searchMusic<T = Track | Artist | Album>(
       }
 
       const wasCached = Boolean(youtubeMusicCache.getQuery(normalizeSearchCacheKey(q, ytLimit, page)));
+      if (!wasCached) {
+        const cooldown = checkSearchCooldown(q);
+        if (cooldown.coolingDown) {
+          pushLog(`[YT COOLDOWN] q="${safeLogQ}" retryAfterMs=${cooldown.retryAfterMs}`);
+          return {
+            items: [],
+            total: 0,
+            providerId: 'youtube',
+            page,
+            hasMore: false,
+            sourceCounts: {},
+            debugLogs,
+          };
+        }
+        const quota = await canConsumeYouTubeQuota('search.list', 100);
+        if (!quota.allowed) {
+          pushLog(`[YT QUOTA BLOCKED] q="${safeLogQ}" reason=${quota.reason}`, 'warn');
+          return {
+            items: [],
+            total: 0,
+            providerId: 'youtube',
+            page,
+            hasMore: false,
+            sourceCounts: {},
+            debugLogs,
+          };
+        }
+        markSearchCooldown(q);
+      }
+
       const result = await youtubeProvider.searchTracks(q, ytLimit, page);
       let ytItems = result.items ?? [];
+      if (!wasCached) {
+        await recordYouTubeQuotaUsage('search.list', 100);
+      }
       pushLog(
         wasCached
           ? `[YT CACHE HIT] q="${safeLogQ}" count=${ytItems.length}`
@@ -889,26 +927,48 @@ export async function searchMusic<T = Track | Artist | Album>(
       const ytLimit = Math.min(perSource, 8);
       const ytCacheKey = normalizeSearchCacheKey(q, ytLimit, 1);
       const wasYtCached = Boolean(youtubeMusicCache.getQuery(ytCacheKey));
+      let blockedByQuota = false;
 
-      try {
-        const ytResult = await youtubeProvider.searchTracks(q, ytLimit, 1);
-        let ytItems = ytResult.items ?? [];
-        sourceCounts.youtube = ytItems.length;
-        pushLog(
-          wasYtCached
-            ? `[YT CACHE HIT] q="${safeLogQ}" count=${ytItems.length}`
-            : `[YT API FETCH] q="${safeLogQ}" count=${ytItems.length}`
-        );
-        if (ytItems.length > 0) {
-          const saved = await tagAndSaveYouTubeTracksToSupabase(q, ytItems, supabaseConfig);
-          ytItems = saved.tracks;
-          debugLogs.push(...saved.logs);
-          primaryYouTubeGroups.push(ytItems);
+      if (!wasYtCached) {
+        const cooldown = checkSearchCooldown(q);
+        if (cooldown.coolingDown) {
+          pushLog(`[YT COOLDOWN] q="${safeLogQ}" retryAfterMs=${cooldown.retryAfterMs}`);
+          blockedByQuota = true;
+        } else {
+          const quota = await canConsumeYouTubeQuota('search.list', 100);
+          if (!quota.allowed) {
+            pushLog(`[YT QUOTA BLOCKED] q="${safeLogQ}" reason=${quota.reason}`, 'warn');
+            blockedByQuota = true;
+          } else {
+            markSearchCooldown(q);
+          }
         }
-      } catch (err) {
-        sourceCounts.youtube = 0;
-        const message = err instanceof Error ? err.message : String(err);
-        pushLog(`[YT API ERR] q="${safeLogQ}" error="${sanitizeLogValue(message, 200)}"`, 'warn');
+      }
+
+      if (!blockedByQuota) {
+        try {
+          const ytResult = await youtubeProvider.searchTracks(q, ytLimit, 1);
+          let ytItems = ytResult.items ?? [];
+          if (!wasYtCached) {
+            await recordYouTubeQuotaUsage('search.list', 100);
+          }
+          sourceCounts.youtube = ytItems.length;
+          pushLog(
+            wasYtCached
+              ? `[YT CACHE HIT] q="${safeLogQ}" count=${ytItems.length}`
+              : `[YT API FETCH] q="${safeLogQ}" count=${ytItems.length}`
+          );
+          if (ytItems.length > 0) {
+            const saved = await tagAndSaveYouTubeTracksToSupabase(q, ytItems, supabaseConfig);
+            ytItems = saved.tracks;
+            debugLogs.push(...saved.logs);
+            primaryYouTubeGroups.push(ytItems);
+          }
+        } catch (err) {
+          sourceCounts.youtube = 0;
+          const message = err instanceof Error ? err.message : String(err);
+          pushLog(`[YT API ERR] q="${safeLogQ}" error="${sanitizeLogValue(message, 200)}"`, 'warn');
+        }
       }
     }
   }

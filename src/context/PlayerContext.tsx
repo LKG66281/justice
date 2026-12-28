@@ -47,6 +47,13 @@ function isHistoryEventType(eventType: ListeningEventType): boolean {
   return eventType === 'search_performed' || eventType === 'playlist_added';
 }
 
+export interface CatalogPlaylistSourceBadge {
+  id: string;
+  name: string;
+  reason: string;
+  origin: 'catalog' | 'seed_auto_queue';
+}
+
 interface PlayerContextValue {
   activeScreen: AppScreen;
   setActiveScreen: (screen: AppScreen) => void;
@@ -54,6 +61,8 @@ interface PlayerContextValue {
   setSearchSeedQuery: (q: string) => void;
   focusedPlaylistId: string | null;
   setFocusedPlaylistId: (id: string | null) => void;
+  activeCatalogPlaylistSource: CatalogPlaylistSourceBadge | null;
+  setActiveCatalogPlaylistSource: (source: CatalogPlaylistSourceBadge | null) => void;
 
   // Player state
   currentTrack: Track | null;
@@ -177,6 +186,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [activeScreen, setActiveScreen] = useState<AppScreen>('home');
   const [searchSeedQuery, setSearchSeedQuery] = useState('');
   const [focusedPlaylistId, setFocusedPlaylistId] = useState<string | null>(null);
+  const [activeCatalogPlaylistSource, setActiveCatalogPlaylistSource] =
+    useState<CatalogPlaylistSourceBadge | null>(null);
 
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [queue, setQueue] = useState<Track[]>([]);
@@ -1060,6 +1071,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setIsBuffering(false);
     setBufferedPercent(0);
     setCurrentTrack(null);
+    setActiveCatalogPlaylistSource(null);
     setFullPlayerOpen(false);
   }, []);
 
@@ -1811,6 +1823,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setSearchSeedQuery,
       focusedPlaylistId,
       setFocusedPlaylistId,
+      activeCatalogPlaylistSource,
+      setActiveCatalogPlaylistSource,
       currentTrack,
       queue,
       isPlaying,
@@ -1889,6 +1903,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       activeScreen,
       searchSeedQuery,
       focusedPlaylistId,
+      activeCatalogPlaylistSource,
       currentTrack,
       queue,
       isPlaying,

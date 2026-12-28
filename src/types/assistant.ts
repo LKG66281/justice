@@ -30,6 +30,8 @@ export type AssistantActionType =
   | 'merge_playlists'
   | 'remove_from_playlist'
   | 'reorder_playlist'
+  | 'play_catalog_playlist'
+  | 'import_youtube_playlist'
   | 'dance_robot';
 
 export type PlaylistReorderMode =
@@ -77,6 +79,9 @@ export interface AssistantAction {
   fromPosition?: number;
   toPosition?: number;
   moveBy?: number;
+  youtubePlaylistId?: string;
+  seedVideoId?: string;
+  tags?: string[];
 }
 
 export interface AssistantActionResult {
