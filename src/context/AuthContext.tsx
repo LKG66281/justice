@@ -393,6 +393,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           allowGroupInvites: preferences.allowGroupInvites,
           updatedAt: serverTimestamp(),
         }).catch(() => undefined);
+
+        const groupsSnap = await getDocs(
+          query(collection(db, 'chatGroups'), where('memberIds', 'array-contains', uid), limit(50))
+        ).catch(() => null);
+        if (groupsSnap && !groupsSnap.empty) {
+          const batch = writeBatch(db);
+          groupsSnap.docs.forEach((gDoc) => {
+            batch.update(gDoc.ref, {
+              [`memberUsernames.${uid}`]: username,
+              updatedAt: serverTimestamp(),
+            });
+          });
+          await batch.commit().catch(() => undefined);
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unable to save profile.';
         setAuthError(message);

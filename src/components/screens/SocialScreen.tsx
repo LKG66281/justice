@@ -1057,7 +1057,7 @@ export function SocialScreen() {
         queue={roomDoc?.queue ?? []}
         isJoined={isJoined}
         canControl={canManageRooms}
-        canAddTracks={canManageRooms}
+        canAddTracks={Boolean(user && activeGroup.memberIds.includes(user.uid))}
         canSkipOrControlQueue={false}
         currentUserId={user?.uid ?? null}
         activeListenerCount={listenerCount}
@@ -1360,7 +1360,9 @@ export function SocialScreen() {
                               className={`flex min-w-0 max-w-full flex-col ${mine ? 'items-end' : 'items-start'}`}
                             >
                               <p className="mb-1 max-w-full truncate px-1 text-[10px] text-[#A1A1AA]">
-                                {mine ? 'You' : `${msg.senderName} (@${msg.senderUsername})`}
+                                {mine
+                                  ? 'You'
+                                  : `${msg.senderName} (@${activeGroup?.memberUsernames?.[msg.senderId] || msg.senderUsername})`}
                               </p>
                               <div
                                 className={`min-w-0 max-w-[88%] space-y-2 overflow-hidden rounded-2xl px-3.5 py-2.5 text-sm sm:max-w-[82%] ${
