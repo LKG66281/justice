@@ -25,9 +25,10 @@ const ABORT_COOLDOWN_MS = 160;
 interface UseWakeWordVoiceOptions {
   onWakeDetected: () => void;
   onCommandReady: (command: string) => void;
+  onWakeCancelled?: () => void;
 }
 
-export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWordVoiceOptions) {
+export function useWakeWordVoice({ onWakeDetected, onCommandReady, onWakeCancelled }: UseWakeWordVoiceOptions) {
   const supported = isSpeechRecognitionSupported();
   const [wakeConfig, setWakeConfig] = useState<WakeWordConfig>(() => loadWakeWordConfig());
   const [mode, setMode] = useState<VoiceMode>('armed');
@@ -68,8 +69,10 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
 
   const onWakeRef = useRef(onWakeDetected);
   const onCommandRef = useRef(onCommandReady);
+  const onWakeCancelledRef = useRef(onWakeCancelled);
   onWakeRef.current = onWakeDetected;
   onCommandRef.current = onCommandReady;
+  onWakeCancelledRef.current = onWakeCancelled;
   wakeConfigRef.current = wakeConfig;
 
   const setSyncedMode = useCallback((next: VoiceMode) => {
@@ -168,6 +171,7 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
 
       if (!text) {
         playVoiceChime('cancel');
+        onWakeCancelledRef.current?.();
         returnToArmed();
         return;
       }
@@ -218,6 +222,7 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
               timeoutCb();
             } else {
               playVoiceChime('cancel');
+              onWakeCancelledRef.current?.();
               returnToArmed();
             }
           }
@@ -666,7 +671,8 @@ export function useWakeWordVoice({ onWakeDetected, onCommandReady }: UseWakeWord
         isUnmountedRef.current ||
         document.hidden ||
         permissionDeniedRef.current ||
-        modeRef.current !== 'armed'
+        modeRef.current !== 'armed' ||
+        (recognitionRef.current && recStartedRef.current)
       ) {
         return;
       }

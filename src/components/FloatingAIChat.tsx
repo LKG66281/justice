@@ -41,8 +41,62 @@ import {
   speakSequence,
   stopSpeaking,
 } from '../lib/voiceAssistant';
-import type { AssistantActionResult } from '../types/assistant';
+import type { AssistantAction, AssistantActionResult } from '../types/assistant';
 import { RobotMascot } from './RobotMascot';
+
+const PLAYBACK_OR_QUEUE_ACTION_TYPES = new Set<AssistantAction['type']>([
+  'search_and_play',
+  'add_to_queue',
+  'clear_queue',
+  'control_playback',
+  'play_playlist',
+  'join_group_room',
+  'join_live_room',
+  'add_to_room_queue',
+  'control_room_playback',
+]);
+
+function isPlaybackOrQueueCommand(
+  actions: AssistantAction[] | undefined,
+  actionResults: AssistantActionResult[]
+): boolean {
+  if (actionResults.some((r) => PLAYBACK_OR_QUEUE_ACTION_TYPES.has(r.type))) return true;
+  if (actions?.some((a) => PLAYBACK_OR_QUEUE_ACTION_TYPES.has(a.type))) return true;
+  if (actions?.some((a) => a.type === 'create_live_room' && Boolean(a.query?.trim()))) return true;
+  if (actionResults.some((r) => r.type === 'create_live_room' && /playing "/i.test(r.summary))) return true;
+  return false;
+}
+
+function isExplicitPauseOrStopCommand(
+  actions: AssistantAction[] | undefined,
+  actionResults: AssistantActionResult[]
+): boolean {
+  if (
+    actions?.some(
+      (a) =>
+        (a.type === 'control_playback' && a.command === 'pause') ||
+        (a.type === 'control_room_playback' && (a.command === 'pause' || a.command === 'leave'))
+    )
+  ) {
+    return true;
+  }
+  if (actionResults.some((r) => r.type === 'control_playback' && /^paused playback/i.test(r.summary))) {
+    return true;
+  }
+  if (actionResults.some((r) => r.type === 'control_room_playback' && /^left listening room/i.test(r.summary))) {
+    return true;
+  }
+  return false;
+}
+
+function didStartFreshPlayback(actionResults: AssistantActionResult[]): boolean {
+  return actionResults.some(
+    (r) =>
+      r.status === 'success' &&
+      (['search_and_play', 'play_playlist', 'join_group_room', 'join_live_room'].includes(r.type) ||
+        (r.type === 'create_live_room' && /playing "/i.test(r.summary)))
+  );
+}
 
 interface FloatingChatMsg {
   id: string;
@@ -217,8 +271,8 @@ export function FloatingAIChat({
   const messagesRef = useRef(messages);
   const userRef = useRef(user);
   const isPlayingRef = useRef(player.isPlaying);
-  const broadcastLockRef = useRef(player.broadcastLock);
-  const togglePlayPauseRef = useRef(player.togglePlayPause);
+  const resumePlaybackRef = useRef(player.resumePlayback);
+  const wasMediaPlayingBeforeCommandRef = useRef<boolean | null>(null);
   const tasteRef = useRef(player.tasteProfile);
   const busyRef = useRef(loading || runningActions);
   const onToggleRef = useRef(onToggle);
@@ -228,12 +282,15 @@ export function FloatingAIChat({
   messagesRef.current = messages;
   userRef.current = user;
   isPlayingRef.current = player.isPlaying;
-  broadcastLockRef.current = player.broadcastLock;
-  togglePlayPauseRef.current = player.togglePlayPause;
+  resumePlaybackRef.current = player.resumePlayback;
   tasteRef.current = player.tasteProfile;
   busyRef.current = loading || runningActions;
   onToggleRef.current = onToggle;
   isOpenRef.current = isOpen;
+
+  const resetPlaybackSnapshot = useCallback(() => {
+    wasMediaPlayingBeforeCommandRef.current = null;
+  }, []);
 
   const notifyVoiceDoneRef = useRef<() => void>(() => undefined);
   const setSpeakingStateRef = useRef<(s: boolean) => void>(() => undefined);
@@ -271,7 +328,10 @@ export function FloatingAIChat({
       setPendingPlaylistChoice(null);
       stopSpeaking();
 
-      const wasPlaying = isPlayingRef.current;
+      const wasPlaying =
+        wasMediaPlayingBeforeCommandRef.current !== null
+          ? wasMediaPlayingBeforeCommandRef.current
+          : isPlayingRef.current;
       const outcome = await playSavedPlaylist(chosen, executorDepsRef.current);
       const text =
         reason === 'random'
@@ -295,18 +355,15 @@ export function FloatingAIChat({
       ]);
       flashRobotStatus(outcome.message, 4500);
 
-      if (!outcome.played && !wasPlaying && !isPlayingRef.current && isSpeechSynthesisSupported()) {
-        setSpeakingStateRef.current(true);
-        speakReply(
-          outcome.message,
-          () => setSpeakingStateRef.current(true),
-          () => setSpeakingStateRef.current(false)
-        );
-      } else {
-        notifyVoiceDoneRef.current();
+      // Rule 2: Auto-resume if media was playing and got paused without starting the playlist
+      if (wasPlaying && !outcome.played && !isPlayingRef.current) {
+        resumePlaybackRef.current();
       }
+      resetPlaybackSnapshot();
+      // Rule 1: Playback action — always silent (no TTS)
+      notifyVoiceDoneRef.current();
     },
-    [clearChoiceTimers, flashRobotStatus]
+    [clearChoiceTimers, flashRobotStatus, resetPlaybackSnapshot]
   );
 
   const handleRequestPlaylistChoice = useCallback(
@@ -333,7 +390,13 @@ export function FloatingAIChat({
         });
       };
 
-      if (!isPlayingRef.current && isSpeechSynthesisSupported()) {
+      const wasPlaying =
+        wasMediaPlayingBeforeCommandRef.current !== null
+          ? wasMediaPlayingBeforeCommandRef.current
+          : isPlayingRef.current;
+      wasMediaPlayingBeforeCommandRef.current = wasPlaying;
+
+      if (!wasPlaying && isSpeechSynthesisSupported()) {
         setSpeakingStateRef.current(true);
         const parts = [
           ...candidates.map((c, idx) => `Option ${idx + 1}: ${c.title}.`),
@@ -408,7 +471,15 @@ export function FloatingAIChat({
       ]);
 
       flashRobotStatus(confirmText, 5000);
-      if (!isPlayingRef.current && isSpeechSynthesisSupported()) {
+      const wasPlaying =
+        wasMediaPlayingBeforeCommandRef.current !== null
+          ? wasMediaPlayingBeforeCommandRef.current
+          : isPlayingRef.current;
+      if (wasPlaying && !isPlayingRef.current) {
+        resumePlaybackRef.current();
+      }
+      resetPlaybackSnapshot();
+      if (!wasPlaying && isSpeechSynthesisSupported()) {
         setSpeakingStateRef.current(true);
         speakReply(
           confirmText,
@@ -419,7 +490,7 @@ export function FloatingAIChat({
         notifyVoiceDoneRef.current();
       }
     },
-    [clearMergeDeleteTimers, flashRobotStatus]
+    [clearMergeDeleteTimers, flashRobotStatus, resetPlaybackSnapshot]
   );
 
   const handleRequestMergeDelete = useCallback(
@@ -443,7 +514,13 @@ export function FloatingAIChat({
         });
       };
 
-      if (!isPlayingRef.current && isSpeechSynthesisSupported()) {
+      const wasPlaying =
+        wasMediaPlayingBeforeCommandRef.current !== null
+          ? wasMediaPlayingBeforeCommandRef.current
+          : isPlayingRef.current;
+      wasMediaPlayingBeforeCommandRef.current = wasPlaying;
+
+      if (!wasPlaying && isSpeechSynthesisSupported()) {
         setSpeakingStateRef.current(true);
         let started = false;
         const startOnce = () => {
@@ -564,13 +641,22 @@ export function FloatingAIChat({
         uid: userRef.current?.uid,
         kind: 'non_playback',
       });
+      const wasPlaying =
+        fromVoice && wasMediaPlayingBeforeCommandRef.current !== null
+          ? wasMediaPlayingBeforeCommandRef.current
+          : isPlayingRef.current;
       setDanceNonce((n) => n + 1);
       flashRobotStatus('Disco time!', 3500);
+      if (wasPlaying && !isPlayingRef.current) {
+        resumePlaybackRef.current();
+      }
+      resetPlaybackSnapshot();
       notifyVoiceDoneRef.current();
       return;
     }
 
     if (!userRef.current) {
+      resetPlaybackSnapshot();
       if (!isOpenRef.current) onToggleRef.current();
       notifyVoiceDoneRef.current();
       return;
@@ -584,7 +670,12 @@ export function FloatingAIChat({
     setLoading(true);
     setThinkingRef.current();
 
-    const wasPlayingBefore = isPlayingRef.current;
+    // Snapshot playback state before executing the command (preserve wake snapshot for voice commands)
+    const wasPlayingBefore =
+      fromVoice && wasMediaPlayingBeforeCommandRef.current !== null
+        ? wasMediaPlayingBeforeCommandRef.current
+        : isPlayingRef.current;
+    wasMediaPlayingBeforeCommandRef.current = wasPlayingBefore;
 
     try {
       const response = await sendAssistantMessage({
@@ -663,15 +754,23 @@ export function FloatingAIChat({
         flashRobotStatus(narration, 5500);
       }
 
-      const didTriggerPlayback = actionResults.some(
-        (r) =>
-          r.status === 'success' &&
-          (['search_and_play', 'play_playlist', 'join_group_room', 'join_live_room', 'create_live_room'].includes(r.type) ||
-            (r.type === 'control_playback' && /resumed|playing/i.test(r.summary)))
-      );
+      const isPlaybackOrQueue = isPlaybackOrQueueCommand(response.actions, actionResults);
+      const explicitPauseOrStop = isExplicitPauseOrStopCommand(response.actions, actionResults);
+      const startedFreshTrack = didStartFreshPlayback(actionResults);
 
-      // Speak automatically only when no playback started and no song/video is currently playing
-      if (!didTriggerPlayback && !wasPlayingBefore && !isPlayingRef.current && isSpeechSynthesisSupported() && narration) {
+      // Rule 2: If media was playing before the command and got paused/stopped during execution, auto-resume
+      if (wasPlayingBefore && !explicitPauseOrStop && !startedFreshTrack && !isPlayingRef.current) {
+        resumePlaybackRef.current();
+      }
+
+      // Strict 3-rule TTS gate:
+      // 1. Playback & queue actions -> Silent
+      // 2. Song was playing before command -> Silent (+ auto-resume above)
+      // 3. Nothing playing before command AND non-playback task -> Spoken reply allowed
+      const allowTts =
+        !wasPlayingBefore && !isPlaybackOrQueue && isSpeechSynthesisSupported() && Boolean(narration);
+      resetPlaybackSnapshot();
+      if (allowTts) {
         setSpeakingStateRef.current(true);
         speakReply(
           narration.slice(0, 260),
@@ -685,35 +784,44 @@ export function FloatingAIChat({
       setError(err instanceof Error ? err.message : 'Unable to reach Music Assistant right now.');
       setLoading(false);
       setRunningActions(false);
+      if (wasPlayingBefore && !isPlayingRef.current) {
+        resumePlaybackRef.current();
+      }
+      resetPlaybackSnapshot();
       if (!isOpenRef.current) onToggleRef.current();
       notifyVoiceDoneRef.current();
     }
-  }, [clearChoiceTimers, clearMergeDeleteTimers, flashRobotStatus, input, resolveMergeDelete, resolvePlaylistChoice]);
+  }, [clearChoiceTimers, clearMergeDeleteTimers, flashRobotStatus, input, resetPlaybackSnapshot, resolveMergeDelete, resolvePlaylistChoice]);
 
   const handleWakeDetected = useCallback(() => {
-    // Stop personal music on wake phrase, but never pause server-synced room broadcasts
-    if (isPlayingRef.current && !broadcastLockRef.current) {
-      togglePlayPauseRef.current();
-    }
+    // Capture whether media is currently playing BEFORE any command executes.
+    // Never pause active playback on wake detection so music/video keeps playing cleanly.
+    wasMediaPlayingBeforeCommandRef.current = isPlayingRef.current;
     setSensorsNote('Listening…');
     window.setTimeout(() => setSensorsNote(null), 1800);
   }, []);
 
+  const handleWakeCancelled = useCallback(() => {
+    resetPlaybackSnapshot();
+  }, [resetPlaybackSnapshot]);
+
   const handleVoiceCommandReady = useCallback(
     (command: string) => {
       if (!userRef.current) {
+        resetPlaybackSnapshot();
         if (!isOpenRef.current) onToggleRef.current();
         notifyVoiceDoneRef.current();
         return;
       }
       handleSend(command, { fromVoice: true });
     },
-    [handleSend]
+    [handleSend, resetPlaybackSnapshot]
   );
 
   const voice = useWakeWordVoice({
     onWakeDetected: handleWakeDetected,
     onCommandReady: handleVoiceCommandReady,
+    onWakeCancelled: handleWakeCancelled,
   });
 
   notifyVoiceDoneRef.current = voice.notifyProcessingDone;
