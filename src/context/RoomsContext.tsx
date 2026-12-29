@@ -663,8 +663,28 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
   const syncSignatureRef = useRef<string>('');
   const advancingEndRef = useRef<string>('');
   const beforePlayRef = useRef<(() => Promise<void> | void) | null>(null);
+  const beforePlayInFlightRef = useRef<Promise<void> | null>(null);
   const activeSessionRef = useRef<ActiveRoomSession | null>(null);
   activeSessionRef.current = activeRoomSession;
+
+  const runBeforePlayOnce = useCallback(async () => {
+    const fn = beforePlayRef.current;
+    if (!fn) return;
+    if (beforePlayInFlightRef.current) {
+      await beforePlayInFlightRef.current;
+      return;
+    }
+    const pending = Promise.resolve()
+      .then(() => fn())
+      .catch(() => undefined)
+      .finally(() => {
+        if (beforePlayInFlightRef.current === pending) {
+          beforePlayInFlightRef.current = null;
+        }
+      });
+    beforePlayInFlightRef.current = pending;
+    await pending;
+  }, []);
 
   const activeRoomDocRef = useRef<{
     currentTrack: SharedTrackPayload | null;
@@ -883,6 +903,8 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       !groups.some((g) => g.id === activeRoomSession.groupId)
     ) {
       leaveRoomTransaction(activeRoomSession).catch(() => undefined);
+      beforePlayRef.current = null;
+      beforePlayInFlightRef.current = null;
       setActiveRoomSession(null);
       setActiveGroupRoomDoc(null);
       setBroadcastLock(false);
@@ -980,9 +1002,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (!sameTrackLoaded || !prevSig) {
-        if (beforePlayRef.current) {
-          await beforePlayRef.current();
-        }
+        await runBeforePlayOnce();
         const exactLivePos = computeTargetPosition(room);
         playerStateRef.current.playTrack(trackObj, [trackObj], {
           startAtSec: exactLivePos,
@@ -996,9 +1016,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
         p.syncSeek(livePos);
       }
       if (!p.isPlaying) {
-        if (beforePlayRef.current) {
-          await beforePlayRef.current();
-        }
+        await runBeforePlayOnce();
         playerStateRef.current.resumePlayback();
       }
     };
@@ -1007,6 +1025,8 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       sessionRef,
       (snap) => {
         if (!snap.exists()) {
+          beforePlayRef.current = null;
+          beforePlayInFlightRef.current = null;
           setBroadcastLock(false);
           setActiveRoomSession(null);
           setActiveGroupRoomDoc(null);
@@ -1088,7 +1108,7 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       unsubRoom();
       unsubMsgs?.();
     };
-  }, [activeRoomSession, setBroadcastLock, setExternalTrackEndHandler]);
+  }, [activeRoomSession, runBeforePlayOnce, setBroadcastLock, setExternalTrackEndHandler]);
 
   // Keep active listener heartbeat fresh + recover live room admin if previous host timed out
   useEffect(() => {
@@ -1650,6 +1670,8 @@ export function RoomsProvider({ children }: { children: React.ReactNode }) {
       if (leaving) {
         leaveRoomTransaction(leaving).catch(() => undefined);
       }
+      beforePlayRef.current = null;
+      beforePlayInFlightRef.current = null;
       setBroadcastLock(false);
       setActiveRoomSession(null);
       setActiveGroupRoomDoc(null);

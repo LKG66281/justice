@@ -1065,6 +1065,7 @@ export async function executeAssistantActions(
         case 'control_playback': {
           switch (action.command) {
             case 'play':
+              await deps.onBeforeStartPlayback?.();
               if (deps.activeRoomSession) {
                 await deps.startRoomQueue?.(deps.activeRoomSession);
                 results.push({ id, type: action.type, status: 'success', summary: 'Room broadcast is playing in sync' });
@@ -1074,6 +1075,7 @@ export async function executeAssistantActions(
               }
               break;
             case 'pause':
+              await deps.onBeforeStartPlayback?.();
               if (deps.activeRoomSession) {
                 results.push({
                   id,
@@ -1087,6 +1089,7 @@ export async function executeAssistantActions(
               }
               break;
             case 'next':
+              await deps.onBeforeStartPlayback?.();
               if (deps.activeRoomSession) {
                 if (!deps.isSignedIn) {
                   results.push({ id, type: action.type, status: 'error', summary: 'Sign in first to skip songs in a room.' });
@@ -1129,6 +1132,7 @@ export async function executeAssistantActions(
               }
               break;
             case 'previous':
+              await deps.onBeforeStartPlayback?.();
               if (deps.activeRoomSession) {
                 results.push({
                   id,
@@ -1570,7 +1574,7 @@ export async function executeAssistantActions(
             }
             try {
               if (action.playNow && sIdx === 0 && (target.kind === 'live' || !groupHasPlayingTrack)) {
-                await deps.onBeforeStartPlayback?.();
+                // RoomsContext.reconcilePlayback invokes beforePlayRef once before starting audio.
                 await deps.playTrackInRoom(target, chosen);
                 firstPlayedNow = true;
               } else {

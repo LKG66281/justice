@@ -160,6 +160,19 @@ export function FloatingAIChat({
   const choiceSafetyTimerRef = useRef<number | null>(null);
   const mergeDeleteSafetyTimerRef = useRef<number | null>(null);
   const statusTimerRef = useRef<number | null>(null);
+  const sensorsNoteTimerRef = useRef<number | null>(null);
+
+  const showSensorsNote = useCallback((note: string, durationMs: number) => {
+    if (sensorsNoteTimerRef.current !== null) {
+      window.clearTimeout(sensorsNoteTimerRef.current);
+      sensorsNoteTimerRef.current = null;
+    }
+    setSensorsNote(note);
+    sensorsNoteTimerRef.current = window.setTimeout(() => {
+      sensorsNoteTimerRef.current = null;
+      setSensorsNote(null);
+    }, durationMs);
+  }, []);
 
   const flashRobotStatus = useCallback((text: string, durationMs = 4500) => {
     const clean = text.trim();
@@ -179,6 +192,11 @@ export function FloatingAIChat({
     () => () => {
       if (statusTimerRef.current !== null) {
         window.clearTimeout(statusTimerRef.current);
+        statusTimerRef.current = null;
+      }
+      if (sensorsNoteTimerRef.current !== null) {
+        window.clearTimeout(sensorsNoteTimerRef.current);
+        sensorsNoteTimerRef.current = null;
       }
     },
     []
@@ -373,6 +391,7 @@ export function FloatingAIChat({
 
       // Rule 2: Auto-resume if media was playing and got paused without starting the playlist
       if (wasPlaying && !outcome.played && !isPlayingRef.current) {
+        await ensureArmedForPlaybackRef.current();
         resumePlaybackRef.current();
       }
       resetPlaybackSnapshot();
@@ -430,7 +449,7 @@ export function FloatingAIChat({
         choiceSafetyTimerRef.current = window.setTimeout(startOnce, safetyMs);
         speakSequence(
           parts,
-          () => setSpeakingStateRef.current(true),
+          undefined,
           startOnce
         );
       } else {
@@ -492,14 +511,16 @@ export function FloatingAIChat({
           ? wasMediaPlayingBeforeCommandRef.current
           : isPlayingRef.current;
       if (wasPlaying && !isPlayingRef.current) {
-        resumePlaybackRef.current();
+        void ensureArmedForPlaybackRef.current().finally(() => {
+          resumePlaybackRef.current();
+        });
       }
       resetPlaybackSnapshot();
       if (!wasPlaying && isSpeechSynthesisSupported()) {
         setSpeakingStateRef.current(true);
         speakReply(
           confirmText,
-          () => setSpeakingStateRef.current(true),
+          undefined,
           () => setSpeakingStateRef.current(false)
         );
       } else {
@@ -547,7 +568,7 @@ export function FloatingAIChat({
         mergeDeleteSafetyTimerRef.current = window.setTimeout(startOnce, 7000);
         speakReply(
           promptText,
-          () => setSpeakingStateRef.current(true),
+          undefined,
           startOnce
         );
       } else {
@@ -672,6 +693,7 @@ export function FloatingAIChat({
       });
       flashRobotStatus(withFriend ? 'Dual 5-step dance!' : '5-step dance!', 3500);
       if (wasPlaying && !isPlayingRef.current) {
+        await ensureArmedForPlaybackRef.current();
         resumePlaybackRef.current();
       }
       resetPlaybackSnapshot();
@@ -691,6 +713,7 @@ export function FloatingAIChat({
     const nextHistory = [...messagesRef.current, userMsg];
     setMessages(nextHistory);
     if (!promptText) setInput('');
+    busyRef.current = true;
     setLoading(true);
     setThinkingRef.current();
 
@@ -782,8 +805,9 @@ export function FloatingAIChat({
       const explicitPauseOrStop = isExplicitPauseOrStopCommand(response.actions, actionResults);
       const startedFreshTrack = didStartFreshPlayback(actionResults);
 
-      // Rule 2: If media was playing before the command and got paused/stopped during execution, auto-resume
+      // Rule 2: Arm mic FIRST, then auto-resume if media was playing before the command and got paused
       if (wasPlayingBefore && !explicitPauseOrStop && !startedFreshTrack && !isPlayingRef.current) {
+        await ensureArmedForPlaybackRef.current();
         resumePlaybackRef.current();
       }
 
@@ -798,7 +822,7 @@ export function FloatingAIChat({
         setSpeakingStateRef.current(true);
         speakReply(
           narration.slice(0, 260),
-          () => setSpeakingStateRef.current(true),
+          undefined,
           () => setSpeakingStateRef.current(false)
         );
       } else {
@@ -806,14 +830,17 @@ export function FloatingAIChat({
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach Music Assistant right now.');
-      setLoading(false);
-      setRunningActions(false);
       if (wasPlayingBefore && !isPlayingRef.current) {
+        await ensureArmedForPlaybackRef.current();
         resumePlaybackRef.current();
       }
       resetPlaybackSnapshot();
       if (!isOpenRef.current) onToggleRef.current();
       notifyVoiceDoneRef.current();
+    } finally {
+      busyRef.current = false;
+      setLoading(false);
+      setRunningActions(false);
     }
   }, [clearChoiceTimers, clearMergeDeleteTimers, flashRobotStatus, input, resetPlaybackSnapshot, resolveMergeDelete, resolvePlaylistChoice]);
 
@@ -821,9 +848,8 @@ export function FloatingAIChat({
     // Capture whether media is currently playing BEFORE any command executes.
     // Never pause active playback on wake detection so music/video keeps playing cleanly.
     wasMediaPlayingBeforeCommandRef.current = isPlayingRef.current;
-    setSensorsNote('Listening…');
-    window.setTimeout(() => setSensorsNote(null), 1800);
-  }, []);
+    showSensorsNote('Listening…', 1800);
+  }, [showSensorsNote]);
 
   const handleWakeCancelled = useCallback(() => {
     resetPlaybackSnapshot();
@@ -846,6 +872,7 @@ export function FloatingAIChat({
     onWakeDetected: handleWakeDetected,
     onCommandReady: handleVoiceCommandReady,
     onWakeCancelled: handleWakeCancelled,
+    isMediaPlaying: player.isPlaying,
   });
 
   notifyVoiceDoneRef.current = voice.notifyProcessingDone;
@@ -855,17 +882,13 @@ export function FloatingAIChat({
   startFollowUpRef.current = voice.startFollowUpListening;
   ensureArmedForPlaybackRef.current = voice.ensureArmedForPlayback;
 
-  const refreshBetweenTracksRef = useRef(voice.refreshBetweenTracks);
-  refreshBetweenTracksRef.current = voice.refreshBetweenTracks;
-
-  // Refresh mic recognition cleanly between tracks without disturbing playback
+  // Pre-arm mic recognition BEFORE PlayerContext starts the next auto-advanced track
+  // instead of re-opening the mic +650ms after the new track has already begun playing.
+  const setBeforeAutoAdvanceHandler = player.setBeforeAutoAdvanceHandler;
   useEffect(() => {
-    if (player.trackEndedNonce <= 0) return;
-    const timer = window.setTimeout(() => {
-      refreshBetweenTracksRef.current();
-    }, 650);
-    return () => window.clearTimeout(timer);
-  }, [player.trackEndedNonce]);
+    setBeforeAutoAdvanceHandler(() => ensureArmedForPlaybackRef.current());
+    return () => setBeforeAutoAdvanceHandler(null);
+  }, [setBeforeAutoAdvanceHandler]);
 
   useEffect(() => {
     if (isOpen) {
@@ -885,16 +908,15 @@ export function FloatingAIChat({
     if (typeof devOrient?.requestPermission === 'function') {
       try {
         const res = await devOrient.requestPermission();
-        setSensorsNote(res === 'granted' ? 'Tilt sensor enabled' : 'Motion permission denied');
+        showSensorsNote(res === 'granted' ? 'Tilt sensor enabled' : 'Motion permission denied', 2600);
       } catch {
-        setSensorsNote('Motion sensor unavailable');
+        showSensorsNote('Motion sensor unavailable', 2600);
       }
     } else if ('DeviceOrientationEvent' in window) {
-      setSensorsNote('Tilt your phone left or right to move the robot');
+      showSensorsNote('Tilt your phone left or right to move the robot', 2600);
     } else {
-      setSensorsNote('Tilt sensors not available on this device');
+      showSensorsNote('Tilt sensors not available on this device', 2600);
     }
-    window.setTimeout(() => setSensorsNote(null), 2600);
   };
 
   const handleSaveDraft = (msg: FloatingChatMsg) => {

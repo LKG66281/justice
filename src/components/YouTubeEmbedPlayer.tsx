@@ -67,6 +67,7 @@ export function PersistentYouTubeStage() {
   const { activeRoomSession, leaveRoom } = useRooms();
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const attachedIframeRef = useRef<HTMLIFrameElement | null>(null);
   const videoId = currentTrack?.availability === 'embed_only' ? currentTrack.providerTrackId : null;
 
   const [boxPos, setBoxPos] = useState<{ x: number; y: number }>(() => getInitialBoxPosition());
@@ -102,12 +103,22 @@ export function PersistentYouTubeStage() {
 
   useEffect(() => {
     if (!videoId || !VIDEO_ID_RE.test(videoId)) {
-      attachYouTubeIframe(null);
+      if (attachedIframeRef.current !== null) {
+        attachedIframeRef.current = null;
+        attachYouTubeIframe(null);
+      }
       return;
     }
-    attachYouTubeIframe(iframeRef.current);
+    const el = iframeRef.current;
+    if (el && attachedIframeRef.current !== el) {
+      attachedIframeRef.current = el;
+      attachYouTubeIframe(el);
+    }
     return () => {
-      attachYouTubeIframe(null);
+      if (attachedIframeRef.current !== null) {
+        attachedIframeRef.current = null;
+        attachYouTubeIframe(null);
+      }
     };
   }, [videoId, attachYouTubeIframe]);
 
@@ -232,7 +243,13 @@ export function PersistentYouTubeStage() {
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
-            onLoad={() => attachYouTubeIframe(iframeRef.current)}
+            onLoad={() => {
+              const el = iframeRef.current;
+              if (el && attachedIframeRef.current !== el) {
+                attachedIframeRef.current = el;
+                attachYouTubeIframe(el);
+              }
+            }}
             className={`h-full w-full border-0 bg-[#09090C] ${
               isSyncedBroadcast || pointerHeld ? 'pointer-events-none' : ''
             }`}

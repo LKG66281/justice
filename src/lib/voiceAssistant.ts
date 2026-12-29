@@ -518,6 +518,7 @@ export function getDefaultPreferredVoice(voices: SpeechSynthesisVoice[]): Speech
 }
 
 export function stopSpeaking(): void {
+  activeSequenceToken += 1;
   if (!isSpeechSynthesisSupported()) return;
   try {
     window.speechSynthesis.cancel();
@@ -551,19 +552,27 @@ export function speakSequence(parts: string[], onStart?: () => void, onEnd?: () 
   let startedNotified = false;
   let safetyTimer: number | null = null;
 
-  const finish = () => {
-    if (settled) return;
-    settled = true;
+  const clearSafetyTimer = () => {
     if (safetyTimer !== null) {
       window.clearTimeout(safetyTimer);
       safetyTimer = null;
     }
+  };
+
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    clearSafetyTimer();
     onEnd?.();
   };
 
   const totalChars = cleaned.reduce((acc, s) => acc + s.length, 0);
   const maxTotalMs = Math.max(6000, Math.min(28000, totalChars * 95 + 3200));
   safetyTimer = window.setTimeout(() => {
+    if (settled || token !== activeSequenceToken) {
+      clearSafetyTimer();
+      return;
+    }
     stopSpeaking();
     finish();
   }, maxTotalMs);
@@ -584,7 +593,8 @@ export function speakSequence(parts: string[], onStart?: () => void, onEnd?: () 
 
     const speakChunkAt = (index: number) => {
       if (settled || token !== activeSequenceToken) {
-        finish();
+        clearSafetyTimer();
+        settled = true;
         return;
       }
       if (index >= cleaned.length) {
@@ -604,6 +614,11 @@ export function speakSequence(parts: string[], onStart?: () => void, onEnd?: () 
           window.clearTimeout(chunkTimer);
           chunkTimer = null;
         }
+        if (settled || token !== activeSequenceToken) {
+          clearSafetyTimer();
+          settled = true;
+          return;
+        }
         speakChunkAt(index + 1);
       };
 
@@ -619,7 +634,7 @@ export function speakSequence(parts: string[], onStart?: () => void, onEnd?: () 
           utterance.lang = voice.lang;
         }
         utterance.onstart = () => {
-          if (!settled && !startedNotified) {
+          if (!settled && token === activeSequenceToken && !startedNotified) {
             startedNotified = true;
             onStart?.();
           }
@@ -634,7 +649,12 @@ export function speakSequence(parts: string[], onStart?: () => void, onEnd?: () 
 
     speakChunkAt(0);
   } catch {
-    finish();
+    if (token === activeSequenceToken) {
+      finish();
+    } else {
+      clearSafetyTimer();
+      settled = true;
+    }
   }
 }
 

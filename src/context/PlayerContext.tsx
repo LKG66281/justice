@@ -125,6 +125,7 @@ interface PlayerContextValue {
   nextTrack: () => void;
   prevTrack: () => void;
   setExternalTrackEndHandler: (handler: ((endedTrack: Track) => void) | null) => void;
+  setBeforeAutoAdvanceHandler: (handler: (() => Promise<void> | void) | null) => void;
   seek: (sec: number) => void;
   syncSeek: (sec: number) => void;
   setVolume: (vol: number) => void;
@@ -293,6 +294,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const broadcastLockRef = useRef(false);
   const beforePersonalPlayHandlerRef = useRef<(() => void) | null>(null);
   const externalTrackEndHandlerRef = useRef<((endedTrack: Track) => void) | null>(null);
+  const beforeAutoAdvanceHandlerRef = useRef<(() => Promise<void> | void) | null>(null);
+  const autoAdvanceSeqRef = useRef(0);
+  const lastRoomEndRef = useRef<{ trackId: string; atMs: number } | null>(null);
   const stateRef = useRef({
     currentTrack,
     queue,
@@ -796,8 +800,32 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const handleTrackEnd = useCallback(() => {
-    setTrackEndedNonce((n) => n + 1);
     const { currentTrack: track, queue: q, shuffle: shuf, repeat: rep } = stateRef.current;
+    if (track && externalTrackEndHandlerRef.current) {
+      const now = Date.now();
+      const prev = lastRoomEndRef.current;
+      if (prev && prev.trackId === track.id && now - prev.atMs < 2500) {
+        return;
+      }
+      lastRoomEndRef.current = { trackId: track.id, atMs: now };
+      setTrackEndedNonce((n) => n + 1);
+      recordEvent(
+        {
+          providerId: track.providerId,
+          trackId: track.id,
+          eventType: 'track_completed',
+          durationSec: track.durationSec,
+          progressSec: track.durationSec,
+          genre: track.genre,
+          artist: track.artist,
+          mood: track.mood,
+        },
+        { title: track.title, isLive: track.isLive }
+      );
+      externalTrackEndHandlerRef.current(track);
+      return;
+    }
+
     if (track) {
       recordEvent(
         {
@@ -814,38 +842,52 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       );
     }
 
-    if (track && externalTrackEndHandlerRef.current) {
-      externalTrackEndHandlerRef.current(track);
-      return;
-    }
-
     if (!track || q.length === 0) {
       setIsPlaying(false);
       return;
     }
 
-    if (rep === 'one') {
-      setPositionSec(0);
-      if (track.availability === 'embed_only') {
-        ytRef.current?.seek(0);
-        ytRef.current?.play();
-      } else {
-        engineRef.current?.loadAndPlay(track, 0);
+    const runWithPreArm = (fn: () => void) => {
+      const seq = ++autoAdvanceSeqRef.current;
+      setTrackEndedNonce((n) => n + 1);
+      const preArm = beforeAutoAdvanceHandlerRef.current;
+      if (!preArm) {
+        fn();
+        return;
       }
-      recordEvent(
-        {
-          providerId: track.providerId,
-          trackId: track.id,
-          eventType: 'track_replayed',
-          durationSec: track.durationSec,
-          progressSec: 0,
-          genre: track.genre,
-          artist: track.artist,
-          mood: track.mood,
-        },
-        { title: track.title, isLive: track.isLive }
-      );
-      setIsPlaying(true);
+      Promise.resolve()
+        .then(() => preArm())
+        .catch(() => undefined)
+        .finally(() => {
+          if (autoAdvanceSeqRef.current !== seq) return;
+          fn();
+        });
+    };
+
+    if (rep === 'one') {
+      runWithPreArm(() => {
+        setPositionSec(0);
+        if (track.availability === 'embed_only') {
+          ytRef.current?.seek(0);
+          ytRef.current?.play();
+        } else {
+          engineRef.current?.loadAndPlay(track, 0);
+        }
+        recordEvent(
+          {
+            providerId: track.providerId,
+            trackId: track.id,
+            eventType: 'track_replayed',
+            durationSec: track.durationSec,
+            progressSec: 0,
+            genre: track.genre,
+            artist: track.artist,
+            mood: track.mood,
+          },
+          { title: track.title, isLive: track.isLive }
+        );
+        setIsPlaying(true);
+      });
       return;
     }
 
@@ -864,21 +906,23 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     };
 
     const startNext = (next: Track, nextQueue?: Track[]) => {
-      if (nextQueue) {
-        setQueue(nextQueue);
-      }
-      setCurrentTrack(next);
-      setPositionSec(0);
-      setDurationSec(next.durationSec);
-      setBufferedPercent(next.isDemoSynth ? 100 : 0);
-      setIsBuffering(!next.isDemoSynth);
-      if (next.availability === 'embed_only') {
-        engineRef.current?.pause();
-      } else {
-        ytRef.current?.stop();
-        engineRef.current?.loadAndPlay(next, 0);
-      }
-      setIsPlaying(true);
+      runWithPreArm(() => {
+        if (nextQueue) {
+          setQueue(nextQueue);
+        }
+        setCurrentTrack(next);
+        setPositionSec(0);
+        setDurationSec(next.durationSec);
+        setBufferedPercent(next.isDemoSynth ? 100 : 0);
+        setIsBuffering(!next.isDemoSynth);
+        if (next.availability === 'embed_only') {
+          engineRef.current?.pause();
+        } else {
+          ytRef.current?.stop();
+          engineRef.current?.loadAndPlay(next, 0);
+        }
+        setIsPlaying(true);
+      });
     };
 
     const idx = q.findIndex((t) => t.id === track.id);
@@ -1111,6 +1155,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       if (!options?.fromRoom && broadcastLockRef.current) {
         beforePersonalPlayHandlerRef.current?.();
       }
+      autoAdvanceSeqRef.current += 1;
 
       setPlayerError(null);
 
@@ -1228,6 +1273,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const setExternalTrackEndHandler = useCallback(
     (handler: ((endedTrack: Track) => void) | null) => {
       externalTrackEndHandlerRef.current = handler;
+    },
+    []
+  );
+
+  const setBeforeAutoAdvanceHandler = useCallback(
+    (handler: (() => Promise<void> | void) | null) => {
+      beforeAutoAdvanceHandlerRef.current = handler;
     },
     []
   );
@@ -1892,6 +1944,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       nextTrack,
       prevTrack,
       setExternalTrackEndHandler,
+      setBeforeAutoAdvanceHandler,
       seek,
       syncSeek,
       setVolume,
@@ -1971,6 +2024,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       nextTrack,
       prevTrack,
       setExternalTrackEndHandler,
+      setBeforeAutoAdvanceHandler,
       seek,
       syncSeek,
       setVolume,

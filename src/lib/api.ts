@@ -251,6 +251,8 @@ export async function fetchTrackById(providerId: string, trackId: string): Promi
   return track;
 }
 
+const AI_REQUEST_TIMEOUT_MS = 25_000;
+
 export async function sendAssistantMessage(payload: {
   message: string;
   history: Array<{ role: 'user' | 'assistant'; text: string }>;
@@ -258,21 +260,36 @@ export async function sendAssistantMessage(payload: {
   tasteSummary?: string;
   tasteWeights?: Record<string, number>;
 }): Promise<AssistantResponse> {
-  const res = await fetch('/api/ai/assistant', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error || `Assistant request failed (${res.status}).`);
-  }
-  if (Array.isArray(data?.debugLogs)) {
-    for (const line of data.debugLogs) {
-      console.log(line);
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch('/api/ai/assistant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.error || `Assistant request failed (${res.status}).`);
     }
+    if (Array.isArray(data?.debugLogs)) {
+      for (const line of data.debugLogs) {
+        console.log(line);
+      }
+    }
+    return data as AssistantResponse;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Assistant request timed out. Please try again.');
+    }
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Assistant request timed out. Please try again.');
+    }
+    throw err;
+  } finally {
+    globalThis.clearTimeout(timeoutId);
   }
-  return data as AssistantResponse;
 }
 
 export async function pickBestTrackWithAI(payload: {
@@ -302,14 +319,23 @@ export async function pickBestTrackWithAI(payload: {
   clarificationQuestion?: string;
   options?: Array<{ index: number; label: string }>;
 }> {
-  const res = await fetch('/api/ai/pick-track', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch('/api/ai/pick-track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { chosenIndex: 0, reason: 'Closest match.', needsClarification: false };
+    }
+    return await res.json();
+  } catch {
     return { chosenIndex: 0, reason: 'Closest match.', needsClarification: false };
+  } finally {
+    globalThis.clearTimeout(timeoutId);
   }
-  return res.json();
 }
 
