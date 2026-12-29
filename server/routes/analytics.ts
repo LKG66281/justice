@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { extractBearerToken, verifyAnalyticsAdminToken } from '../lib/firebaseVerify.ts';
+import { fetchCatalogAdminAnalytics } from '../providers/relationalPlaylists.ts';
+import { getYouTubeQuotaSummary } from '../providers/youtubeQuota.ts';
 
 export const analyticsRouter = Router();
 
@@ -174,90 +177,7 @@ function recordActorEnv(actorId: string, dayKey: string, userAgent: string) {
   }
 }
 
-interface FirebaseAppletConfig {
-  projectId?: string;
-  apiKey?: string;
-  firestoreDatabaseId?: string;
-}
-
-function loadFirebaseConfig(): FirebaseAppletConfig {
-  try {
-    const p = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(p)) {
-      return JSON.parse(fs.readFileSync(p, 'utf8')) as FirebaseAppletConfig;
-    }
-  } catch {
-    // Ignore
-  }
-  return {
-    projectId: process.env.VITE_FIREBASE_PROJECT_ID,
-    apiKey: process.env.VITE_FIREBASE_API_KEY,
-    firestoreDatabaseId: '(default)',
-  };
-}
-
-async function verifyAdminRequest(idToken: string): Promise<{ ok: boolean; uid?: string; reason?: string }> {
-  const cfg = loadFirebaseConfig();
-  if (!cfg.apiKey || !cfg.projectId) {
-    return { ok: false, reason: 'Auth configuration missing.' };
-  }
-
-  try {
-    const lookupRes = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(cfg.apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-      }
-    );
-    if (!lookupRes.ok) {
-      return { ok: false, reason: 'Invalid session token.' };
-    }
-    const lookupData = (await lookupRes.json()) as {
-      users?: Array<{ localId?: string; emailVerified?: boolean }>;
-    };
-    const account = lookupData.users?.[0];
-    if (!account?.localId || !account.emailVerified) {
-      return { ok: false, reason: 'Verified account required.' };
-    }
-
-    const dbId = cfg.firestoreDatabaseId || '(default)';
-    const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      cfg.projectId
-    )}/databases/${encodeURIComponent(dbId)}/documents/users/${encodeURIComponent(account.localId)}`;
-
-    const docRes = await fetch(docUrl, {
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-      },
-    });
-    if (!docRes.ok) {
-      return { ok: false, reason: 'Account profile check failed.' };
-    }
-    const docData = (await docRes.json()) as {
-      fields?: {
-        usernameLower?: { stringValue?: string };
-        username?: { stringValue?: string };
-      };
-    };
-    const lower = (
-      docData.fields?.usernameLower?.stringValue ||
-      docData.fields?.username?.stringValue ||
-      ''
-    )
-      .trim()
-      .toLowerCase();
-
-    if (lower !== 'admin' && lower !== 'lkg') {
-      return { ok: false, reason: 'Forbidden.' };
-    }
-
-    return { ok: true, uid: account.localId };
-  } catch {
-    return { ok: false, reason: 'Verification failed.' };
-  }
-}
+// Token and Admin/LKG role verification now live in ../lib/firebaseVerify.ts
 
 analyticsRouter.post('/analytics/event', (req, res) => {
   const body = req.body as Record<string, unknown> | undefined;
@@ -371,18 +291,22 @@ analyticsRouter.post('/analytics/event', (req, res) => {
 });
 
 analyticsRouter.get('/analytics/summary', async (req, res) => {
-  const authHeader = req.headers.authorization ?? '';
-  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const idToken = extractBearerToken(req.headers.authorization);
   if (!idToken) {
-    res.status(401).json({ error: 'Authentication required.' });
+    res.status(401).json({ error: 'Authentication required. Please sign in with your admin or lkg account.' });
     return;
   }
 
-  const check = await verifyAdminRequest(idToken);
+  const check = await verifyAnalyticsAdminToken(idToken);
   if (!check.ok) {
-    res.status(403).json({ error: check.reason || 'Access denied.' });
+    res.status(check.statusCode).json({ error: check.reason || 'Access denied.' });
     return;
   }
+
+  const [catalog, quota] = await Promise.all([
+    fetchCatalogAdminAnalytics().catch(() => null),
+    getYouTubeQuotaSummary().catch(() => null),
+  ]);
 
   const todayKey = getTodayKey();
   const todayMetrics = store.daily[todayKey] ?? {
@@ -428,6 +352,7 @@ analyticsRouter.get('/analytics/summary', async (req, res) => {
 
   res.json({
     generatedAt: new Date().toISOString(),
+    verifiedAs: check.username,
     kpis: {
       totalTrackedUsers: store.userIds.length,
       signupsToday: todayMetrics.signups,
@@ -456,5 +381,7 @@ analyticsRouter.get('/analytics/summary', async (req, res) => {
       os: store.os,
     },
     dailySeries,
+    catalog,
+    quota,
   });
 });

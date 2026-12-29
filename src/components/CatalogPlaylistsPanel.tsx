@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   ChevronUp,
+  GitMerge,
   Play,
   Plus,
   RefreshCw,
@@ -9,6 +10,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
 import {
   createCatalogPlaylist,
@@ -19,6 +21,7 @@ import {
   importYouTubeCatalogPlaylist,
   removeCatalogPlaylistItem,
   reorderCatalogPlaylist,
+  runCatalogDedupe,
   syncCatalogPlaylist,
   updateCatalogPlaylistMeta,
   type CatalogPlaylistSummary,
@@ -30,6 +33,7 @@ import { formatRelativeTime } from '../lib/format';
 import { SafeImage } from './SafeImage';
 
 export function CatalogPlaylistsPanel() {
+  const { user, isAnalyticsAdmin } = useAuth();
   const {
     playTrack,
     activeCatalogPlaylistSource,
@@ -42,6 +46,7 @@ export function CatalogPlaylistsPanel() {
   const [quota, setQuota] = useState<QuotaSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deduping, setDeduping] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   // Manual create form
@@ -57,11 +62,21 @@ export function CatalogPlaylistsPanel() {
   const [ytSyncMode, setYtSyncMode] = useState<CatalogPlaylistSyncMode>('append_only');
   const [importing, setImporting] = useState(false);
 
+  const getOptionalToken = useCallback(async () => {
+    if (!user) return null;
+    try {
+      return await user.getIdToken();
+    } catch {
+      return null;
+    }
+  }, [user]);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
+      const token = await getOptionalToken();
       const [items, quotaInfo] = await Promise.all([
-        fetchCatalogPlaylists(),
+        fetchCatalogPlaylists(token),
         fetchCatalogQuota(),
       ]);
       setPlaylists(items);
@@ -74,22 +89,59 @@ export function CatalogPlaylistsPanel() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [getOptionalToken]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
-  const loadDetail = useCallback(async (id: string) => {
-    const detail = await fetchCatalogPlaylistDetail(id);
-    setDetailsById((prev) => ({ ...prev, [id]: detail }));
-    setPlaylists((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, track_count: detail.track_count, tags: detail.tags, sync_mode: detail.sync_mode, last_synced_at: detail.last_synced_at } : item
-      )
-    );
-    return detail;
-  }, []);
+  const loadDetail = useCallback(
+    async (id: string) => {
+      const token = await getOptionalToken();
+      const detail = await fetchCatalogPlaylistDetail(id, token);
+      setDetailsById((prev) => ({ ...prev, [id]: detail }));
+      setPlaylists((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                name: detail.name,
+                source_title: detail.source_title,
+                custom_name: detail.custom_name,
+                track_count: detail.track_count,
+                tags: detail.tags,
+                sync_mode: detail.sync_mode,
+                last_synced_at: detail.last_synced_at,
+              }
+            : item
+        )
+      );
+      return detail;
+    },
+    [getOptionalToken]
+  );
+
+  const handleRunDedupe = async () => {
+    if (!user) return;
+    setDeduping(true);
+    setNotice(null);
+    try {
+      const token = await user.getIdToken(true);
+      const res = await runCatalogDedupe(token);
+      await loadAll();
+      setNotice({
+        kind: 'ok',
+        text: `Merged ${res.merged_songs} songs · ${res.unioned_tags} tag updates · removed ${res.removed_playlists} duplicate playlists.${res.notice ? ` ${res.notice}` : ''}`,
+      });
+    } catch (err) {
+      setNotice({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Merge & dedupe failed.',
+      });
+    } finally {
+      setDeduping(false);
+    }
+  };
 
   const handleToggleExpand = async (id: string) => {
     if (expandedId === id) {
@@ -145,12 +197,16 @@ export function CatalogPlaylistsPanel() {
     setImporting(true);
     setNotice(null);
     try {
-      const result = await importYouTubeCatalogPlaylist({
-        youtubePlaylistId: ytInput.trim(),
-        name: ytCustomName.trim() || undefined,
-        tags: ytTags,
-        syncMode: ytSyncMode,
-      });
+      const token = await getOptionalToken();
+      const result = await importYouTubeCatalogPlaylist(
+        {
+          youtubePlaylistId: ytInput.trim(),
+          name: ytCustomName.trim() || undefined,
+          tags: ytTags,
+          syncMode: ytSyncMode,
+        },
+        token
+      );
       setDetailsById((prev) => ({ ...prev, [result.playlist.id]: result.playlist }));
       setPlaylists((prev) => {
         const filtered = prev.filter((p) => p.id !== result.playlist.id);
@@ -162,11 +218,12 @@ export function CatalogPlaylistsPanel() {
       setYtTags('');
       const quotaInfo = await fetchCatalogQuota();
       if (quotaInfo) setQuota(quotaInfo);
+      const displayLabel = result.playlist.custom_name || result.playlist.name;
       setNotice({
         kind: 'ok',
         text: result.syncedFromYouTube
-          ? `Imported "${result.playlist.name}" (${result.playlist.track_count} tracks, ${result.importedNewSongs} new songs, ${result.quotaUnitsUsed} quota units).`
-          : `Loaded "${result.playlist.name}" from cache (${result.playlist.track_count} tracks, 0 YouTube quota).`,
+          ? `Imported "${displayLabel}" (canonical: "${result.playlist.name}", ${result.playlist.track_count} tracks, ${result.importedNewSongs} new songs, ${result.quotaUnitsUsed} quota units).`
+          : `Loaded "${displayLabel}" from cache (${result.playlist.track_count} tracks, 0 YouTube quota).`,
       });
     } catch (err) {
       setNotice({
@@ -216,7 +273,8 @@ export function CatalogPlaylistsPanel() {
     setBusyId(pl.id);
     setNotice(null);
     try {
-      const result = await syncCatalogPlaylist(pl.id);
+      const token = await getOptionalToken();
+      const result = await syncCatalogPlaylist(pl.id, token);
       setDetailsById((prev) => ({ ...prev, [pl.id]: result.playlist }));
       setPlaylists((prev) =>
         prev.map((item) => (item.id === pl.id ? result.playlist : item))
@@ -243,7 +301,8 @@ export function CatalogPlaylistsPanel() {
     setBusyId(pl.id);
     setNotice(null);
     try {
-      const updated = await updateCatalogPlaylistMeta(pl.id, { syncMode: nextMode });
+      const token = await getOptionalToken();
+      const updated = await updateCatalogPlaylistMeta(pl.id, { syncMode: nextMode }, token);
       setDetailsById((prev) => ({ ...prev, [pl.id]: updated }));
       setPlaylists((prev) => prev.map((item) => (item.id === pl.id ? updated : item)));
       setNotice({
@@ -389,10 +448,23 @@ export function CatalogPlaylistsPanel() {
               }`}
             />
           </div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-[#A1A1AA] tabular-nums">
-            <span>search.list: {quota.buckets['search.list']}</span>
-            <span>playlistItems.list: {quota.buckets['playlistItems.list']}</span>
-            <span>videos.list: {quota.buckets['videos.list']}</span>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[#A1A1AA] tabular-nums">
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              <span>search.list: {quota.buckets['search.list']}</span>
+              <span>playlistItems.list: {quota.buckets['playlistItems.list']}</span>
+              <span>videos.list: {quota.buckets['videos.list']}</span>
+            </div>
+            {isAnalyticsAdmin && (
+              <button
+                type="button"
+                disabled={deduping}
+                onClick={() => void handleRunDedupe()}
+                className="inline-flex min-h-[30px] items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#09090C] px-2.5 text-[11px] font-medium text-[#F4F1F2] transition-colors hover:border-[var(--accent-color)]/45 disabled:opacity-50"
+              >
+                <GitMerge className={`h-3 w-3 text-[var(--accent-color)] ${deduping ? 'animate-spin' : ''}`} />
+                {deduping ? 'Merging…' : 'Merge & Dedupe Now'}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -539,7 +611,7 @@ export function CatalogPlaylistsPanel() {
                   >
                     <div className="flex items-center gap-2">
                       <h3 className="truncate font-display text-base font-semibold text-[#F4F1F2]">
-                        {pl.name}
+                        {pl.custom_name || pl.name}
                       </h3>
                       {expanded ? (
                         <ChevronUp className="h-4 w-4 shrink-0 text-[#A1A1AA]" aria-hidden="true" />
@@ -547,6 +619,11 @@ export function CatalogPlaylistsPanel() {
                         <ChevronDown className="h-4 w-4 shrink-0 text-[#A1A1AA]" aria-hidden="true" />
                       )}
                     </div>
+                    {pl.custom_name && pl.custom_name.toLowerCase() !== (pl.source_title || pl.name).toLowerCase() && (
+                      <p className="mt-0.5 truncate text-[11px] text-[#A1A1AA]">
+                        Canonical: {pl.source_title || pl.name}
+                      </p>
+                    )}
                     <p className="mt-0.5 text-xs text-[#A1A1AA] tabular-nums">
                       {pl.source_type} · {pl.track_count} track{pl.track_count === 1 ? '' : 's'}
                       {pl.last_synced_at

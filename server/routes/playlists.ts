@@ -1,5 +1,10 @@
 import { Router } from 'express';
 import {
+  extractBearerToken,
+  verifyAnalyticsAdminToken,
+  verifyFirebaseIdToken,
+} from '../lib/firebaseVerify.ts';
+import {
   addSongToCatalogPlaylist,
   createManualCatalogPlaylist,
   deleteCatalogPlaylist,
@@ -9,12 +14,20 @@ import {
   removeSongFromCatalogPlaylist,
   reorderCatalogPlaylistItems,
   resolveCatalogPlaylistIntent,
+  runCatalogDedupeAndMerge,
   updateCatalogPlaylist,
   type PlaylistSyncMode,
 } from '../providers/relationalPlaylists.ts';
 import { getYouTubeQuotaSummary } from '../providers/youtubeQuota.ts';
 
 export const playlistsRouter = Router();
+
+async function resolveOptionalUserId(authHeader?: string): Promise<string | null> {
+  const token = extractBearerToken(authHeader);
+  if (!token) return null;
+  const verified = await verifyFirebaseIdToken(token);
+  return verified.ok ? verified.uid : null;
+}
 
 function sendError(res: import('express').Response, err: unknown, fallback: string) {
   const statusCode =
@@ -37,9 +50,29 @@ playlistsRouter.get('/playlists/quota', async (_req, res) => {
   }
 });
 
-playlistsRouter.get('/playlists', async (_req, res) => {
+playlistsRouter.post('/playlists/dedupe', async (req, res) => {
+  const idToken = extractBearerToken(req.headers.authorization);
+  if (!idToken) {
+    res.status(401).json({ error: 'Authentication required. Sign in as admin or lkg to run catalog merge & dedupe.' });
+    return;
+  }
+  const check = await verifyAnalyticsAdminToken(idToken);
+  if (!check.ok) {
+    res.status(check.statusCode).json({ error: check.reason || 'Admin access required.' });
+    return;
+  }
   try {
-    const items = await listCatalogPlaylists();
+    const summary = await runCatalogDedupeAndMerge();
+    res.json(summary);
+  } catch (err) {
+    sendError(res, err, 'Failed to run catalog deduplication.');
+  }
+});
+
+playlistsRouter.get('/playlists', async (req, res) => {
+  try {
+    const userId = await resolveOptionalUserId(req.headers.authorization);
+    const items = await listCatalogPlaylists(userId);
     res.json({ items, total: items.length });
   } catch (err) {
     sendError(res, err, 'Failed to list catalog playlists.');
@@ -80,9 +113,11 @@ playlistsRouter.post('/playlists/import-youtube', async (req, res) => {
   }
 
   try {
+    const userId = await resolveOptionalUserId(req.headers.authorization);
     const result = await importOrSyncYouTubePlaylist({
       youtubePlaylistId: rawYtId,
       customName: typeof body.name === 'string' ? body.name : undefined,
+      userId,
       tags: body.tags,
       syncMode: body.syncMode === 'mirror' ? 'mirror' : 'append_only',
       forceSync: Boolean(body.forceSync),
@@ -95,7 +130,8 @@ playlistsRouter.post('/playlists/import-youtube', async (req, res) => {
 
 playlistsRouter.get('/playlists/:id', async (req, res) => {
   try {
-    const pl = await getCatalogPlaylistWithTracks(req.params.id);
+    const userId = await resolveOptionalUserId(req.headers.authorization);
+    const pl = await getCatalogPlaylistWithTracks(req.params.id, userId);
     if (!pl) {
       res.status(404).json({ error: 'Playlist not found.' });
       return;
@@ -132,12 +168,16 @@ playlistsRouter.post('/playlists', async (req, res) => {
 playlistsRouter.patch('/playlists/:id', async (req, res) => {
   const body = (req.body ?? {}) as {
     name?: string;
+    customName?: string;
     tags?: string[] | string;
     syncMode?: PlaylistSyncMode;
   };
   try {
+    const userId = await resolveOptionalUserId(req.headers.authorization);
     const updated = await updateCatalogPlaylist(req.params.id, {
       name: typeof body.name === 'string' ? body.name : undefined,
+      customName: typeof body.customName === 'string' ? body.customName : undefined,
+      userId,
       tags: body.tags,
       syncMode: body.syncMode,
     });
@@ -171,8 +211,10 @@ playlistsRouter.post('/playlists/:id/sync', async (req, res) => {
       res.status(400).json({ error: 'This playlist is not linked to a YouTube playlist ID.' });
       return;
     }
+    const userId = await resolveOptionalUserId(req.headers.authorization);
     const result = await importOrSyncYouTubePlaylist({
       youtubePlaylistId: existing.youtube_playlist_id,
+      userId,
       syncMode: existing.sync_mode,
       forceSync: true,
     });

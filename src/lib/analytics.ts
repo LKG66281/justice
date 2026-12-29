@@ -65,8 +65,64 @@ export function trackAnalyticsEvent(event: AnalyticsEventPayload): void {
   }
 }
 
+export interface CatalogAdminAnalyticsResponse {
+  rpcAvailable: boolean;
+  measuredAt: string;
+  dbSizeBytes: number;
+  dbLimitBytes: number;
+  tableSizes: {
+    songs: number;
+    playlists: number;
+    playlist_items: number;
+    user_playlists: number;
+    youtube_quota_logs: number;
+  };
+  counts: {
+    songs: number;
+    playlists: number;
+    playlist_items: number;
+    user_playlists: number;
+  };
+  bySource: Record<string, number>;
+  topTags: Array<{ tag: string; count: number }>;
+  growthDaily: Array<{ date: string; songs: number; playlists: number; items: number }>;
+  quotaDaily: Array<{ day_utc: string; bucket: string; units: number }>;
+  maintenance: {
+    runs: number;
+    totalMergedSongs: number;
+    totalUnionedTags: number;
+    totalRemovedPlaylists: number;
+    lastRun: {
+      ran_at: string;
+      merged_songs: number;
+      unioned_tags: number;
+      removed_playlists: number;
+      migrated_items: number;
+      migrated_aliases: number;
+    } | null;
+  };
+}
+
+export interface AnalyticsQuotaSnapshot {
+  dayUtc: string;
+  dayPt?: string;
+  totalUnitsUsed: number;
+  dailyCap: number;
+  youtubeDailyLimit?: number;
+  remainingDaily: number;
+  remainingOfYouTubeLimit?: number;
+  searchDailyCap: number;
+  buckets: {
+    'search.list': number;
+    'playlistItems.list': number;
+    'videos.list': number;
+    'playlists.list': number;
+  };
+}
+
 export interface AnalyticsSummaryResponse {
   generatedAt: string;
+  verifiedAs?: string;
   kpis: {
     totalTrackedUsers: number;
     signupsToday: number;
@@ -107,6 +163,8 @@ export interface AnalyticsSummaryResponse {
     listenMinutes: number;
     signups: number;
   }>;
+  catalog?: CatalogAdminAnalyticsResponse | null;
+  quota?: AnalyticsQuotaSnapshot | null;
 }
 
 export async function fetchAnalyticsSummary(idToken: string): Promise<AnalyticsSummaryResponse> {
@@ -115,9 +173,13 @@ export async function fetchAnalyticsSummary(idToken: string): Promise<AnalyticsS
       Authorization: `Bearer ${idToken}`,
     },
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || `Analytics request failed (${res.status}).`);
+    const err = new Error(
+      (data as { error?: string })?.error || `Analytics request failed (${res.status}).`
+    ) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
   return data as AnalyticsSummaryResponse;
 }

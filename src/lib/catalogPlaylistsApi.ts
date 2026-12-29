@@ -7,6 +7,7 @@ export interface CatalogPlaylistSummary {
   id: string;
   name: string;
   source_title: string | null;
+  custom_name?: string | null;
   youtube_playlist_id: string | null;
   source_type: CatalogPlaylistSourceType;
   sync_mode: CatalogPlaylistSyncMode;
@@ -22,9 +23,12 @@ export interface CatalogPlaylistWithTracks extends CatalogPlaylistSummary {
 
 export interface QuotaSummary {
   dayUtc: string;
+  dayPt?: string;
   totalUnitsUsed: number;
   dailyCap: number;
+  youtubeDailyLimit?: number;
   remainingDaily: number;
+  remainingOfYouTubeLimit?: number;
   searchDailyCap: number;
   searchCooldownMs: number;
   playlistSyncTtlMs: number;
@@ -34,6 +38,20 @@ export interface QuotaSummary {
     'videos.list': number;
     'playlists.list': number;
   };
+}
+
+export interface CatalogDedupeResult {
+  merged_songs: number;
+  unioned_tags: number;
+  removed_playlists: number;
+  migrated_items: number;
+  migrated_aliases: number;
+  total_songs: number;
+  total_playlists: number;
+  total_playlist_items: number;
+  ran_at: string;
+  usedFallback?: boolean;
+  notice?: string;
 }
 
 export interface ResolvePlaylistResponse {
@@ -63,8 +81,25 @@ export async function fetchCatalogQuota(): Promise<QuotaSummary | null> {
   }
 }
 
-export async function fetchCatalogPlaylists(): Promise<CatalogPlaylistSummary[]> {
-  const res = await fetch('/api/playlists');
+function authHeaders(idToken?: string | null, extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    ...extra,
+    ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+  };
+}
+
+export async function runCatalogDedupe(idToken: string): Promise<CatalogDedupeResult> {
+  const res = await fetch('/api/playlists/dedupe', {
+    method: 'POST',
+    headers: authHeaders(idToken),
+  });
+  return parseJsonOrThrow<CatalogDedupeResult>(res, 'Could not run merge & dedupe');
+}
+
+export async function fetchCatalogPlaylists(idToken?: string | null): Promise<CatalogPlaylistSummary[]> {
+  const res = await fetch('/api/playlists', {
+    headers: authHeaders(idToken),
+  });
   const data = await parseJsonOrThrow<{ items?: CatalogPlaylistSummary[] }>(
     res,
     'Could not load shared catalog playlists'
@@ -72,8 +107,13 @@ export async function fetchCatalogPlaylists(): Promise<CatalogPlaylistSummary[]>
   return Array.isArray(data.items) ? data.items : [];
 }
 
-export async function fetchCatalogPlaylistDetail(id: string): Promise<CatalogPlaylistWithTracks> {
-  const res = await fetch(`/api/playlists/${encodeURIComponent(id)}`);
+export async function fetchCatalogPlaylistDetail(
+  id: string,
+  idToken?: string | null
+): Promise<CatalogPlaylistWithTracks> {
+  const res = await fetch(`/api/playlists/${encodeURIComponent(id)}`, {
+    headers: authHeaders(idToken),
+  });
   return parseJsonOrThrow<CatalogPlaylistWithTracks>(res, 'Could not load playlist tracks');
 }
 
@@ -92,13 +132,16 @@ export async function createCatalogPlaylist(input: {
   return parseJsonOrThrow<CatalogPlaylistWithTracks>(res, 'Could not create playlist');
 }
 
-export async function importYouTubeCatalogPlaylist(input: {
-  youtubePlaylistId: string;
-  name?: string;
-  tags?: string[] | string;
-  syncMode?: CatalogPlaylistSyncMode;
-  forceSync?: boolean;
-}): Promise<{
+export async function importYouTubeCatalogPlaylist(
+  input: {
+    youtubePlaylistId: string;
+    name?: string;
+    tags?: string[] | string;
+    syncMode?: CatalogPlaylistSyncMode;
+    forceSync?: boolean;
+  },
+  idToken?: string | null
+): Promise<{
   playlist: CatalogPlaylistWithTracks;
   importedNewSongs: number;
   syncedFromYouTube: boolean;
@@ -106,7 +149,7 @@ export async function importYouTubeCatalogPlaylist(input: {
 }> {
   const res = await fetch('/api/playlists/import-youtube', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(idToken, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(input),
   });
   return parseJsonOrThrow(res, 'Could not import YouTube playlist');
@@ -114,17 +157,21 @@ export async function importYouTubeCatalogPlaylist(input: {
 
 export async function updateCatalogPlaylistMeta(
   id: string,
-  patch: { name?: string; tags?: string[] | string; syncMode?: CatalogPlaylistSyncMode }
+  patch: { name?: string; customName?: string; tags?: string[] | string; syncMode?: CatalogPlaylistSyncMode },
+  idToken?: string | null
 ): Promise<CatalogPlaylistWithTracks> {
   const res = await fetch(`/api/playlists/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(idToken, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(patch),
   });
   return parseJsonOrThrow<CatalogPlaylistWithTracks>(res, 'Could not update playlist');
 }
 
-export async function syncCatalogPlaylist(id: string): Promise<{
+export async function syncCatalogPlaylist(
+  id: string,
+  idToken?: string | null
+): Promise<{
   playlist: CatalogPlaylistWithTracks;
   importedNewSongs: number;
   syncedFromYouTube: boolean;
@@ -132,6 +179,7 @@ export async function syncCatalogPlaylist(id: string): Promise<{
 }> {
   const res = await fetch(`/api/playlists/${encodeURIComponent(id)}/sync`, {
     method: 'POST',
+    headers: authHeaders(idToken),
   });
   return parseJsonOrThrow(res, 'Could not sync playlist');
 }

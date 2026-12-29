@@ -45,6 +45,19 @@ function currentUtcDay(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function currentPtDay(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Los_Angeles',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return currentUtcDay();
+  }
+}
+
 function resetIfNewDay(): void {
   const today = currentUtcDay();
   if (memoryCounters.dayUtc !== today) {
@@ -232,11 +245,15 @@ export function markSearchCooldown(rawQuery: string): void {
 export async function getYouTubeQuotaSummary() {
   await hydrateCountersFromDb();
   const limits = getQuotaLimits();
+  const youtubeDailyLimit = 10000;
   return {
     dayUtc: memoryCounters.dayUtc,
+    dayPt: currentPtDay(),
     totalUnitsUsed: memoryCounters.total,
     dailyCap: limits.dailyCap,
+    youtubeDailyLimit,
     remainingDaily: Math.max(0, limits.dailyCap - memoryCounters.total),
+    remainingOfYouTubeLimit: Math.max(0, youtubeDailyLimit - memoryCounters.total),
     searchDailyCap: limits.searchDailyCap,
     searchCooldownMs: limits.searchCooldownMs,
     playlistSyncTtlMs: limits.playlistSyncTtlMs,
