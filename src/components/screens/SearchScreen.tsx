@@ -187,14 +187,14 @@ export function SearchScreen() {
         <button
           type="submit"
           disabled={loading || !query.trim()}
-          className="h-12 rounded-lg bg-[#E34855] px-6 text-sm font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+          className="hud-btn h-12 bg-[#FF2A3B] px-6 font-display text-xs font-semibold tracking-wider text-[#0F0F12] transition-colors hover:bg-[#FF5533] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
         >
           {loading ? 'Searching…' : 'Search'}
         </button>
       </form>
 
       {/* Result type tabs */}
-      <div className="flex w-fit items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121217] p-1">
+      <div className="hud-panel-sm flex w-fit items-center gap-1 border-2 border-[#2C2C36] bg-[#16161C] p-1">
         {(['tracks', 'artists', 'albums'] as SearchTab[]).map((tab) => (
           <button
             key={tab}
@@ -203,10 +203,10 @@ export function SearchScreen() {
               setActiveTab(tab);
               if (query.trim()) executeSearch(query, tab, sourceFilter, 1, false);
             }}
-            className={`min-h-[36px] rounded-md px-4 py-2 text-xs font-medium capitalize transition-colors whitespace-nowrap ${
+            className={`hud-btn min-h-[36px] px-4 py-2 font-display text-xs font-medium capitalize transition-colors whitespace-nowrap ${
               activeTab === tab
-                ? 'bg-[#19191F] text-[#F4F1F2]'
-                : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
+                ? 'bg-[#FF2A3B] text-[#0F0F12]'
+                : 'text-[#A1A1B5] hover:text-[#E6E6EE]'
             }`}
           >
             {tab === 'albums' ? 'Playlists & Albums' : tab}
@@ -412,14 +412,14 @@ export function SearchScreen() {
 
       {!searchedQuery && !loading && (
         <div className="space-y-3">
-          <h2 className="font-display text-sm font-semibold text-[#F4F1F2]">Moods & Categories</h2>
+          <h2 className="font-display text-sm font-semibold text-[#E6E6EE]">Moods &amp; Categories</h2>
           <div className="flex flex-wrap gap-2.5">
             {CATEGORY_CHIPS.map((chip) => (
               <button
                 key={chip.label}
                 type="button"
                 onClick={() => jumpToTrackSearch(chip.query)}
-                className="min-h-[42px] rounded-lg border border-white/[0.08] bg-[#121217] px-4 py-2 text-sm font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 hover:bg-[#19191F] whitespace-nowrap"
+                className="hud-btn min-h-[42px] border-2 border-[#2C2C36] bg-[#16161C] px-4 py-2 font-display text-xs font-medium text-[#E6E6EE] transition-colors hover:border-[#FF2A3B]/70 hover:bg-[#1C1C24] whitespace-nowrap"
               >
                 {chip.label}
               </button>

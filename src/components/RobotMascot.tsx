@@ -2,24 +2,66 @@ import { Mic, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { VoiceMode } from '../hooks/useWakeWordVoice';
 import type { RobotMood } from '../lib/moodPrompts';
-import { playBounceSound, playThrowSound } from '../lib/voiceAssistant';
+import {
+  playBounceSound,
+  playFireballSound,
+  playLightningSound,
+  playPortalSound,
+  playSlashSound,
+  playThrowSound,
+} from '../lib/voiceAssistant';
+import { ROBOT_LIGHTNING_EVENT, type RobotLightningEventDetail } from './RobotModeToggle';
 
-type RobotMode = 'normal' | 'dance' | 'dynamic';
-type CreatureKind = 'crow' | 'hound' | 'bat';
-type WeaponKind = 'bolt' | 'arc';
+type RobotMode = 'normal' | 'dynamic';
+type DynamicEventKind = 'trex_duel' | 'crow_duel' | 'boss_katana_portal' | 'bird_transform' | 'elephant_overdrive';
+type EnemyKind = 'crow' | 'trex' | 'boss_robot' | 'elephant';
+type WeaponKind = 'bolt' | 'arc' | 'fireball' | 'shockring' | 'feather';
 
-interface SpawnedCreature {
+interface ActiveEnemy {
   id: number;
-  kind: CreatureKind;
+  kind: EnemyKind;
   x: number;
   y: number; // px from bottom floor upward
-  vx: number;
-  vy: number;
   facing: -1 | 1;
-  flapPhase: number;
-  hp: number;
-  hitFlash: number;
-  dead: boolean;
+  animFrame: number;
+  jawOpen?: boolean;
+  charging?: boolean;
+  swingingKatana?: boolean;
+  hitFlash?: boolean;
+}
+
+interface ActiveProjectile {
+  kind: WeaponKind;
+  fromX: number;
+  fromY: number; // viewport top-left
+  toX: number;
+  toY: number;
+  progress: number; // 0..1
+  color: string;
+}
+
+interface PortalFX {
+  id: number;
+  x: number; // viewport left
+  bottomY: number; // px from bottom floor upward
+  scale: number;
+  color: string;
+}
+
+interface SlashFX {
+  id: number;
+  x: number; // viewport left
+  y: number; // viewport top
+  angle: number;
+  size: number;
+  color: string;
+}
+
+interface LightningBoltFX {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
 }
 
 interface Spark {
@@ -31,16 +73,6 @@ interface Spark {
   maxLife: number;
   color: string;
   size: number;
-}
-
-interface ActiveShot {
-  kind: WeaponKind;
-  fromX: number;
-  fromY: number; // viewport top-left
-  toX: number;
-  toY: number;
-  progress: number; // 0..1
-  color: string;
 }
 
 interface RobotMascotProps {
@@ -59,12 +91,12 @@ interface RobotMascotProps {
   onPositionChange?: (xPx: number) => void;
 }
 
-const GRAVITY = 2100;
-const FLOOR_BOUNCE = 0.5;
-const WALL_BOUNCE = 0.6;
+const GRAVITY = 2150;
+const FLOOR_BOUNCE = 0.54;
+const WALL_BOUNCE = 0.62;
 const FLOOR_FRICTION = 0.78;
-const ROBOT_WIDTH = 68;
-const ROBOT_HEIGHT = 76;
+const ROBOT_WIDTH = 94;
+const ROBOT_HEIGHT = 96;
 const DANCE_DURATION_MS = 14000;
 const DANCE_STYLES_COUNT = 5;
 
@@ -95,95 +127,217 @@ function getFloorOffsetPx(hasBottomPlayer: boolean): number {
   return hasBottomPlayer ? 124 + safeBottom : 68 + safeBottom;
 }
 
-/** Crisp pixel-art hostile creature sprites for Dynamic Mode fights */
-function PixelCreatureSprite({ kind, flap }: { kind: CreatureKind; flap: boolean }) {
-  if (kind === 'crow') {
-    return (
-      <svg viewBox="0 0 18 14" width="38" height="30" className="pixelated" shapeRendering="crispEdges" aria-hidden="true">
-        {/* Wings */}
-        {flap ? (
-          <>
-            <rect x="2" y="1" width="5" height="3" fill="#16161C" />
-            <rect x="4" y="3" width="4" height="3" fill="#2C2C36" />
-            <rect x="11" y="1" width="5" height="3" fill="#16161C" />
-            <rect x="10" y="3" width="4" height="3" fill="#2C2C36" />
-          </>
-        ) : (
-          <>
-            <rect x="1" y="7" width="6" height="3" fill="#16161C" />
-            <rect x="3" y="5" width="5" height="3" fill="#2C2C36" />
-            <rect x="11" y="7" width="6" height="3" fill="#16161C" />
-            <rect x="10" y="5" width="5" height="3" fill="#2C2C36" />
-          </>
-        )}
-        {/* Body */}
-        <rect x="6" y="4" width="6" height="6" fill="#16161C" />
-        <rect x="7" y="5" width="4" height="4" fill="#2C2C36" />
-        {/* Beak */}
-        <rect x="12" y="5" width="4" height="2" fill="#FF5533" />
-        <rect x="14" y="7" width="2" height="1" fill="#FF7B54" />
-        {/* Glowing crimson eye */}
-        <rect x="10" y="5" width="2" height="2" fill="#FF2A3B" />
-        {/* Tail */}
-        <rect x="3" y="8" width="3" height="2" fill="#16161C" />
-      </svg>
-    );
-  }
-  if (kind === 'hound') {
-    return (
-      <svg viewBox="0 0 20 14" width="44" height="31" className="pixelated" shapeRendering="crispEdges" aria-hidden="true">
-        {/* Mechanical hound chassis */}
-        <rect x="3" y="4" width="11" height="5" fill="#1F1F29" />
-        <rect x="4" y="5" width="9" height="3" fill="#323242" />
-        {/* Jagged ears & snout */}
-        <rect x="12" y="1" width="2" height="3" fill="#FF2A3B" />
-        <rect x="14" y="2" width="4" height="5" fill="#1F1F29" />
-        <rect x="17" y="4" width="3" height="2" fill="#FF5533" />
-        {/* Eye visor */}
-        <rect x="15" y="3" width="2" height="1" fill="#FF2A3B" />
-        {/* Crimson exhaust core */}
-        <rect x="6" y="6" width="3" height="1" fill="#FF2A3B" />
-        {/* Mechanical legs */}
-        <rect x="4" y={flap ? '9' : '10'} width="2" height="3" fill="#47475A" />
-        <rect x="7" y={flap ? '10' : '9'} width="2" height="3" fill="#2C2C36" />
-        <rect x="11" y={flap ? '9' : '10'} width="2" height="3" fill="#47475A" />
-        <rect x="13" y={flap ? '10' : '9'} width="2" height="3" fill="#2C2C36" />
-        {/* Tail spark */}
-        <rect x="0" y="3" width="3" height="2" fill="#FF5533" />
-      </svg>
-    );
-  }
-  // Shadow Bat
+/** 1. Pixel-Art Shadow Crow (hovering mid-screen adversary) */
+function PixelCrowSprite({ flap }: { flap: boolean }) {
   return (
-    <svg viewBox="0 0 18 12" width="40" height="26" className="pixelated" shapeRendering="crispEdges" aria-hidden="true">
+    <svg viewBox="0 0 24 18" width="78" height="58" className="pixelated drop-shadow-[0_6px_12px_rgba(0,0,0,0.85)]" shapeRendering="crispEdges" aria-hidden="true">
       {flap ? (
         <>
-          <rect x="0" y="1" width="5" height="3" fill="#16161C" />
-          <rect x="2" y="3" width="4" height="3" fill="#4A0E16" />
-          <rect x="13" y="1" width="5" height="3" fill="#16161C" />
-          <rect x="12" y="3" width="4" height="3" fill="#4A0E16" />
+          <rect x="1" y="1" width="7" height="3" fill="#16161C" />
+          <rect x="3" y="3" width="6" height="4" fill="#2C2C36" />
+          <rect x="1" y="4" width="2" height="2" fill="#FF2A3B" />
+          <rect x="16" y="1" width="7" height="3" fill="#16161C" />
+          <rect x="15" y="3" width="6" height="4" fill="#2C2C36" />
+          <rect x="21" y="4" width="2" height="2" fill="#FF2A3B" />
         </>
       ) : (
         <>
-          <rect x="0" y="6" width="5" height="3" fill="#16161C" />
-          <rect x="2" y="4" width="4" height="3" fill="#4A0E16" />
-          <rect x="13" y="6" width="5" height="3" fill="#16161C" />
-          <rect x="12" y="4" width="4" height="3" fill="#4A0E16" />
+          <rect x="0" y="9" width="8" height="3" fill="#16161C" />
+          <rect x="3" y="7" width="6" height="3" fill="#2C2C36" />
+          <rect x="16" y="9" width="8" height="3" fill="#16161C" />
+          <rect x="15" y="7" width="6" height="3" fill="#2C2C36" />
         </>
       )}
-      <rect x="6" y="3" width="6" height="5" fill="#16161C" />
-      <rect x="6" y="1" width="2" height="2" fill="#FF2A3B" />
-      <rect x="10" y="1" width="2" height="2" fill="#FF2A3B" />
-      {/* Glowing fangs & eyes */}
-      <rect x="7" y="4" width="1" height="1" fill="#FF7B54" />
-      <rect x="10" y="4" width="1" height="1" fill="#FF7B54" />
-      <rect x="7" y="6" width="1" height="1" fill="#E6E6EE" />
-      <rect x="10" y="6" width="1" height="1" fill="#E6E6EE" />
+      <rect x="8" y="6" width="8" height="7" fill="#16161C" />
+      <rect x="9" y="7" width="6" height="5" fill="#2C2C36" />
+      <rect x="11" y="4" width="5" height="4" fill="#16161C" />
+      <rect x="16" y="5" width="5" height="2" fill="#FF5533" />
+      <rect x="19" y="7" width="2" height="1" fill="#FF7B54" />
+      <rect x="13" y="5" width="2" height="2" fill="#FF2A3B" />
+      <rect x="4" y="11" width="4" height="2" fill="#16161C" />
+      <rect x="2" y="12" width="3" height="2" fill="#4A0E16" />
     </svg>
   );
 }
 
-/** Crisp pixel-art Demon Robot Sprite with 5 mood expressions, horns, armor, floating wings & arm cannon */
+/** 2. Towering Cyber T-Rex Pixel Boss (shoots fireball from jaw) */
+function PixelTRexSprite({ step, jawOpen, charging }: { step: boolean; jawOpen?: boolean; charging?: boolean }) {
+  return (
+    <svg viewBox="0 0 36 30" width="132" height="110" className="pixelated drop-shadow-[0_10px_18px_rgba(0,0,0,0.9)]" shapeRendering="crispEdges" aria-hidden="true">
+      {/* Spiked Tail */}
+      <rect x="0" y="15" width="5" height="4" fill="#1A1A23" />
+      <rect x="4" y="13" width="6" height="6" fill="#23232F" />
+      <rect x="2" y="13" width="2" height="2" fill="#FF2A3B" />
+      <rect x="6" y="11" width="2" height="2" fill="#FF5533" />
+      {/* Massive Torso & Armored Belly */}
+      <rect x="9" y="11" width="12" height="11" fill="#1C1C26" />
+      <rect x="11" y="13" width="8" height="8" fill="#2C2C3A" />
+      <rect x="13" y="15" width="5" height="5" fill="#4A0E16" />
+      {/* Glowing Cyber Core */}
+      <rect x="15" y="16" width="3" height="3" fill={charging ? '#FF7B54' : '#FF2A3B'} />
+      {/* Dorsal Spine Plates */}
+      <rect x="10" y="8" width="2" height="3" fill="#FF2A3B" />
+      <rect x="13" y="7" width="2" height="4" fill="#FF5533" />
+      <rect x="16" y="6" width="2" height="5" fill="#FF2A3B" />
+      {/* Tiny Cyber Forearms */}
+      <rect x="20" y="15" width="4" height="2" fill="#47475A" />
+      <rect x="23" y="16" width="2" height="2" fill="#FF5533" />
+      {/* Heavy Armored Head & Snapping Jaw */}
+      <rect x="19" y="3" width="13" height="6" fill="#1C1C26" />
+      <rect x="20" y="4" width="11" height="4" fill="#2C2C3A" />
+      <rect x="22" y="1" width="2" height="2" fill="#FF2A3B" />
+      <rect x="26" y="4" width="3" height="2" fill="#FF2A3B" />
+      <rect x="27" y="4" width="1" height="1" fill="#FF7B54" />
+      {/* Upper Teeth */}
+      <rect x="23" y="9" width="1" height="2" fill="#E6E6EE" />
+      <rect x="26" y="9" width="1" height="2" fill="#E6E6EE" />
+      <rect x="29" y="9" width="1" height="2" fill="#E6E6EE" />
+      {/* Lower Jaw (opens wide when shooting fireball) */}
+      <g transform={jawOpen ? 'translate(0, 3)' : 'translate(0, 0)'}>
+        <rect x="21" y="10" width="11" height="3" fill="#16161C" />
+        <rect x="24" y="9" width="1" height="1" fill="#E6E6EE" />
+        <rect x="28" y="9" width="1" height="1" fill="#E6E6EE" />
+      </g>
+      {/* Fireball Charge inside Open Mouth */}
+      {(jawOpen || charging) && (
+        <>
+          <rect x="29" y="9" width="5" height="4" fill="#FF5533" />
+          <rect x="31" y="10" width="4" height="3" fill="#FF7B54" />
+          <rect x="32" y="10" width="2" height="2" fill="#FFF1B8" />
+        </>
+      )}
+      {/* Heavy Mech Legs */}
+      <rect x="10" y={step ? '21' : '22'} width="4" height="7" fill="#16161C" />
+      <rect x="10" y={step ? '27' : '28'} width="5" height="2" fill="#FF2A3B" />
+      <rect x="16" y={step ? '22' : '21'} width="4" height="7" fill="#23232F" />
+      <rect x="16" y={step ? '28' : '27'} width="5" height="2" fill="#FF2A3B" />
+    </svg>
+  );
+}
+
+/** 3. Giant Enemy Boss Robot with Katana (noticeably BIGGER than player companion!) */
+function PixelBossRobotSprite({ swinging, hitFlash }: { swinging?: boolean; hitFlash?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 36 38"
+      width="124"
+      height="132"
+      className={`pixelated drop-shadow-[0_10px_20px_rgba(0,0,0,0.9)] ${hitFlash ? 'brightness-150' : ''}`}
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {/* Towering Boss Crown & Dual Horns */}
+      <rect x="9" y="1" width="3" height="4" fill="#FF5533" />
+      <rect x="24" y="1" width="3" height="4" fill="#FF5533" />
+      <rect x="11" y="4" width="14" height="9" fill="#181822" />
+      <rect x="10" y="6" width="16" height="5" fill="#252534" />
+      {/* Boss Visor */}
+      <rect x="12" y="7" width="12" height="4" fill="#0F0F12" />
+      <rect x="13" y="8" width="4" height="2" fill="#FF5533" />
+      <rect x="19" y="8" width="4" height="2" fill="#FF5533" />
+      {/* Massive Shoulder Pauldrons */}
+      <rect x="4" y="13" width="6" height="6" fill="#2C2C36" />
+      <rect x="26" y="13" width="6" height="6" fill="#2C2C36" />
+      <rect x="5" y="12" width="3" height="2" fill="#FF2A3B" />
+      <rect x="28" y="12" width="3" height="2" fill="#FF2A3B" />
+      {/* Heavy Armored Chest & Reactor */}
+      <rect x="10" y="13" width="16" height="12" fill="#1D1D28" />
+      <rect x="12" y="15" width="12" height="8" fill="#121218" />
+      <rect x="15" y="17" width="6" height="4" fill="#FF5533" />
+      <rect x="17" y="18" width="2" height="2" fill="#FFF1B8" />
+      {/* Heavy Legs */}
+      <rect x="10" y="25" width="5" height="10" fill="#252534" />
+      <rect x="21" y="25" width="5" height="10" fill="#252534" />
+      <rect x="9" y="34" width="6" height="3" fill="#FF2A3B" />
+      <rect x="21" y="34" width="6" height="3" fill="#FF2A3B" />
+      {/* Giant Plasma Katana Held in Front Arm */}
+      <g transform={swinging ? 'translate(28, 16) rotate(42 0 0)' : 'translate(28, 14) rotate(-25 0 0)'}>
+        <rect x="0" y="0" width="3" height="5" fill="#47475A" />
+        <rect x="-1" y="0" width="5" height="2" fill="#FF7B54" />
+        <rect x="1" y="-14" width="2" height="14" fill="#FF2A3B" />
+        <rect x="2" y="-14" width="1" height="14" fill="#FFF1B8" />
+      </g>
+    </svg>
+  );
+}
+
+/** 4. Armored Cyber-Elephant Boss (tusks + plasma trunk blaster) */
+function PixelElephantSprite({ step, charging }: { step: boolean; charging?: boolean }) {
+  return (
+    <svg viewBox="0 0 36 28" width="132" height="102" className="pixelated drop-shadow-[0_10px_18px_rgba(0,0,0,0.9)]" shapeRendering="crispEdges" aria-hidden="true">
+      {/* Massive Armored Back & Saddle Reactor */}
+      <rect x="4" y="6" width="19" height="13" fill="#232330" />
+      <rect x="6" y="8" width="15" height="9" fill="#313142" />
+      <rect x="9" y="5" width="8" height="3" fill="#FF2A3B" />
+      <rect x="12" y="10" width="4" height="4" fill={charging ? '#FF7B54' : '#FF2A3B'} />
+      {/* Tail */}
+      <rect x="1" y="10" width="3" height="2" fill="#16161C" />
+      <rect x="0" y="12" width="2" height="3" fill="#FF5533" />
+      {/* Heavy Head & Large Armored Ear */}
+      <rect x="18" y="4" width="10" height="11" fill="#1A1A24" />
+      <rect x="15" y="5" width="5" height="9" fill="#4A0E16" />
+      <rect x="16" y="6" width="3" height="7" fill="#2C2C36" />
+      {/* Glowing Eye */}
+      <rect x="24" y="7" width="3" height="2" fill="#FF2A3B" />
+      {/* Sharp Ivory/Ember Tusks */}
+      <rect x="25" y="13" width="6" height="2" fill="#E6E6EE" />
+      <rect x="30" y="11" width="3" height="2" fill="#FF7B54" />
+      {/* Raised Mechanical Trunk Cannon */}
+      <rect x="28" y="8" width="4" height="7" fill="#2C2C36" />
+      <rect x="31" y={charging ? '5' : '7'} width="4" height="3" fill="#3E3E4D" />
+      {charging && <rect x="34" y="4" width="3" height="4" fill="#FF5533" />}
+      {/* 4 Pillar Legs */}
+      <rect x="5" y={step ? '19' : '20'} width="4" height="7" fill="#16161C" />
+      <rect x="5" y="25" width="4" height="2" fill="#FF2A3B" />
+      <rect x="11" y={step ? '20' : '19'} width="4" height="7" fill="#252532" />
+      <rect x="11" y="25" width="4" height="2" fill="#FF2A3B" />
+      <rect x="18" y={step ? '19' : '20'} width="4" height="7" fill="#16161C" />
+      <rect x="18" y="25" width="4" height="2" fill="#FF2A3B" />
+      <rect x="23" y={step ? '20' : '19'} width="4" height="7" fill="#252532" />
+      <rect x="23" y="25" width="4" height="2" fill="#FF2A3B" />
+    </svg>
+  );
+}
+
+/** 5. Crimson Phoenix / Falcon Bird Transformation Sprite (roams across screen!) */
+function PixelBirdFormSprite({ flap }: { flap: boolean }) {
+  return (
+    <svg viewBox="0 0 32 22" width="90" height="62" className="pixelated drop-shadow-[0_8px_16px_rgba(255,42,59,0.55)]" shapeRendering="crispEdges" aria-hidden="true">
+      {/* Sweeping Upper Wings */}
+      {flap ? (
+        <>
+          <rect x="3" y="1" width="12" height="3" fill="#FF2A3B" />
+          <rect x="6" y="4" width="10" height="4" fill="#16161C" />
+          <rect x="1" y="3" width="4" height="2" fill="#FF7B54" />
+          <rect x="16" y="1" width="10" height="3" fill="#FF2A3B" />
+          <rect x="15" y="4" width="8" height="4" fill="#2C2C36" />
+        </>
+      ) : (
+        <>
+          <rect x="4" y="12" width="11" height="4" fill="#16161C" />
+          <rect x="2" y="15" width="9" height="3" fill="#FF2A3B" />
+          <rect x="16" y="12" width="9" height="4" fill="#2C2C36" />
+          <rect x="18" y="15" width="7" height="2" fill="#FF5533" />
+        </>
+      )}
+      {/* Tail Ember Feathers */}
+      <rect x="0" y="9" width="7" height="3" fill="#FF5533" />
+      <rect x="2" y="11" width="6" height="2" fill="#FF7B54" />
+      {/* Armored Falcon Body */}
+      <rect x="9" y="8" width="13" height="6" fill="#16161C" />
+      <rect x="11" y="9" width="9" height="4" fill="#2C2C36" />
+      <rect x="14" y="10" width="4" height="2" fill="#FF2A3B" />
+      {/* Horned Falcon Head & Beak */}
+      <rect x="20" y="5" width="7" height="6" fill="#16161C" />
+      <rect x="19" y="3" width="3" height="2" fill="#FF2A3B" />
+      <rect x="24" y="7" width="2" height="2" fill="#FF7B54" />
+      <rect x="27" y="7" width="5" height="3" fill="#FF5533" />
+      <rect x="30" y="10" width="2" height="1" fill="#FFF1B8" />
+    </svg>
+  );
+}
+
+/** Upgraded Bigger Demon Robot Pixel Sprite with HUGE Layered Demon Wings, Katana & Overdrive/Lag states */
 function DemonRobotPixelSprite({
   mood,
   voiceMode,
@@ -191,6 +345,10 @@ function DemonRobotPixelSprite({
   isDancing,
   isVictory,
   isCharging,
+  isOverdrive,
+  isBlocking,
+  isLagged,
+  hasKatana,
   isBounced,
   isThrown,
   blink,
@@ -206,6 +364,10 @@ function DemonRobotPixelSprite({
   isDancing: boolean;
   isVictory: boolean;
   isCharging: boolean;
+  isOverdrive: boolean;
+  isBlocking: boolean;
+  isLagged: boolean;
+  hasKatana: boolean;
   isBounced: boolean;
   isThrown: boolean;
   blink: boolean;
@@ -220,69 +382,104 @@ function DemonRobotPixelSprite({
   const isThinking = voiceMode === 'thinking';
   const isSpeaking = voiceMode === 'speaking';
 
-  const hornGlow = isListening || isDancing || isCharging || isVictory || mood === 'intense';
+  const hornGlow =
+    isListening || isDancing || isCharging || isVictory || isOverdrive || mood === 'intense';
   const eyeColor =
-    isListening || isCharging
+    isListening || isCharging || isOverdrive
       ? '#FF2A3B'
       : mood === 'sad'
       ? '#7FA8D9'
-      : mood === 'chill'
-      ? '#FF7B54'
-      : mood === 'happy' || isVictory
+      : mood === 'chill' || mood === 'happy' || isVictory
       ? '#FF7B54'
       : '#FF2A3B';
 
-  const wingY = wingFrame === 0 ? -1 : 1;
+  const wingY = wingFrame === 0 ? -2 : 1;
+  const wingSpread = isOverdrive || isCharging || isDancing || isVictory ? 1 : 0;
 
   return (
     <svg
-      viewBox="0 0 28 28"
-      width="68"
-      height="68"
-      className="pixelated overflow-visible drop-shadow-[0_6px_12px_rgba(0,0,0,0.8)]"
+      viewBox="-14 -3 56 34"
+      width="94"
+      height="80"
+      className="pixelated overflow-visible drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)]"
       shapeRendering="crispEdges"
       aria-hidden="true"
     >
-      {/* Floating mechanical wing segments */}
-      <g transform={`translate(0, ${wingY})`}>
-        {/* Left wing */}
-        <rect x="0" y="9" width="3" height="2" fill={hornGlow ? '#FF2A3B' : '#2C2C36'} />
-        <rect x="2" y="10" width="3" height="3" fill="#16161C" />
-        <rect x="1" y="13" width="3" height="2" fill="#FF5533" opacity={isPlaying || isDancing || isCharging ? 0.95 : 0.45} />
-        {/* Right wing */}
-        <rect x="25" y="9" width="3" height="2" fill={hornGlow ? '#FF2A3B' : '#2C2C36'} />
-        <rect x="23" y="10" width="3" height="3" fill="#16161C" />
-        <rect x="24" y="13" width="3" height="2" fill="#FF5533" opacity={isPlaying || isDancing || isCharging ? 0.95 : 0.45} />
+      {/* Overdrive / Block Energy Barrier */}
+      {isBlocking && (
+        <rect x="2" y="2" width="24" height="26" fill="none" stroke="#FF7B54" strokeWidth="1.5" opacity="0.85" />
+      )}
+      {isOverdrive && (
+        <rect x="-2" y="0" width="32" height="29" fill="none" stroke="#FF2A3B" strokeWidth="1.5" opacity="0.7" />
+      )}
+
+      {/* HUGE Layered Cyber-Demon Bat Wings */}
+      <g transform={`translate(${wingSpread ? -1 : 0}, ${wingY})`}>
+        {/* Left Giant Wing */}
+        <rect x="-12" y="4" width="6" height="2" fill="#FF2A3B" />
+        <rect x="-13" y="6" width="5" height="2" fill="#FF5533" />
+        <rect x="-9" y="6" width="14" height="3" fill="#16161C" />
+        <rect x="-12" y="8" width="16" height="4" fill="#23232F" />
+        <rect x="-9" y="12" width="12" height="3" fill="#4A0E16" />
+        <rect x="-13" y="10" width="4" height="3" fill="#FF2A3B" opacity={hornGlow || isPlaying ? 0.95 : 0.65} />
+        <rect x="-6" y="15" width="4" height="2" fill="#FF5533" opacity={hornGlow || isPlaying ? 0.9 : 0.5} />
+        <rect x="-1" y="16" width="3" height="2" fill="#2C2C36" />
+      </g>
+      <g transform={`translate(${wingSpread ? 1 : 0}, ${wingY})`}>
+        {/* Right Giant Wing */}
+        <rect x="34" y="4" width="6" height="2" fill="#FF2A3B" />
+        <rect x="36" y="6" width="5" height="2" fill="#FF5533" />
+        <rect x="23" y="6" width="14" height="3" fill="#16161C" />
+        <rect x="24" y="8" width="16" height="4" fill="#23232F" />
+        <rect x="25" y="12" width="12" height="3" fill="#4A0E16" />
+        <rect x="37" y="10" width="4" height="3" fill="#FF2A3B" opacity={hornGlow || isPlaying ? 0.95 : 0.65} />
+        <rect x="30" y="15" width="4" height="2" fill="#FF5533" opacity={hornGlow || isPlaying ? 0.9 : 0.5} />
+        <rect x="26" y="16" width="3" height="2" fill="#2C2C36" />
       </g>
 
       {/* Sharp curved twin demon horns */}
-      <rect x="7" y="1" width="2" height="2" fill="#FF5533" />
-      <rect x="8" y="3" width="2" height="2" fill="#FF2A3B" />
-      <rect x="9" y="5" width="2" height="2" fill={hornGlow ? '#FF2A3B' : '#4A0E16'} />
+      <rect x="6" y="-1" width="2" height="3" fill="#FF7B54" />
+      <rect x="7" y="2" width="2" height="3" fill="#FF2A3B" />
+      <rect x="9" y="4" width="2" height="3" fill={hornGlow ? '#FF2A3B' : '#4A0E16'} />
 
-      <rect x="19" y="1" width="2" height="2" fill="#FF5533" />
-      <rect x="18" y="3" width="2" height="2" fill="#FF2A3B" />
-      <rect x="17" y="5" width="2" height="2" fill={hornGlow ? '#FF2A3B' : '#4A0E16'} />
+      <rect x="20" y="-1" width="2" height="3" fill="#FF7B54" />
+      <rect x="19" y="2" width="2" height="3" fill="#FF2A3B" />
+      <rect x="17" y="4" width="2" height="3" fill={hornGlow ? '#FF2A3B' : '#4A0E16'} />
 
       {/* Head armor outer frame */}
-      <rect x="7" y="6" width="14" height="1" fill="#47475A" />
-      <rect x="6" y="7" width="16" height="9" fill="#16161C" />
-      <rect x="5" y="9" width="1" height="5" fill="#2C2C36" />
-      <rect x="22" y="9" width="1" height="5" fill="#2C2C36" />
+      <rect x="6" y="5" width="16" height="2" fill="#47475A" />
+      <rect x="5" y="7" width="18" height="9" fill="#16161C" />
+      <rect x="4" y="9" width="1" height="5" fill="#2C2C36" />
+      <rect x="23" y="9" width="1" height="5" fill="#2C2C36" />
       {/* Crown crest jewel */}
-      <rect x="13" y="6" width="2" height="1" fill={hornGlow ? '#FF7B54' : '#FF2A3B'} />
-      {/* Armor corner rivets */}
+      <rect x="13" y="5" width="2" height="2" fill={hornGlow ? '#FF7B54' : '#FF2A3B'} />
       <rect x="6" y="7" width="1" height="1" fill="#7E7E90" />
       <rect x="21" y="7" width="1" height="1" fill="#7E7E90" />
-      <rect x="6" y="15" width="1" height="1" fill="#FF2A3B" />
-      <rect x="21" y="15" width="1" height="1" fill="#FF2A3B" />
 
       {/* Recessed Obsidian Visor Screen */}
       <rect x="7" y="8" width="14" height="7" fill="#0F0F12" />
-      <rect x="7" y="8" width="14" height="1" fill={isCharging ? '#FF2A3B' : '#2C2C36'} opacity="0.65" />
 
       {/* Visor Expression Matrix */}
-      {isListening ? (
+      {isLagged ? (
+        <>
+          {/* X_X Lagged / Electric Overload Glitch Face */}
+          <rect x="8" y="9" width="1" height="1" fill="#00E5FF" />
+          <rect x="10" y="9" width="1" height="1" fill="#00E5FF" />
+          <rect x="9" y="10" width="1" height="1" fill="#FF2A3B" />
+          <rect x="8" y="11" width="1" height="1" fill="#00E5FF" />
+          <rect x="10" y="11" width="1" height="1" fill="#00E5FF" />
+
+          <rect x="17" y="9" width="1" height="1" fill="#00E5FF" />
+          <rect x="19" y="9" width="1" height="1" fill="#00E5FF" />
+          <rect x="18" y="10" width="1" height="1" fill="#FF2A3B" />
+          <rect x="17" y="11" width="1" height="1" fill="#00E5FF" />
+          <rect x="19" y="11" width="1" height="1" fill="#00E5FF" />
+
+          <rect x="11" y="13" width="6" height="1" fill="#00E5FF" />
+          <rect x="2" y="7" width="2" height="1" fill="#00E5FF" />
+          <rect x="24" y="12" width="2" height="1" fill="#FFF1B8" />
+        </>
+      ) : isListening ? (
         <>
           <rect x="13" y="9" width="2" height="4" fill="#FF2A3B" />
           <rect x="11" y="11" width="1" height="2" fill="#FF5533" />
@@ -291,7 +488,6 @@ function DemonRobotPixelSprite({
         </>
       ) : isBounced ? (
         <>
-          {/* > < impact face */}
           <rect x="9" y="10" width="1" height="1" fill="#FF2A3B" />
           <rect x="10" y="11" width="1" height="1" fill="#FF7B54" />
           <rect x="9" y="12" width="1" height="1" fill="#FF2A3B" />
@@ -301,7 +497,6 @@ function DemonRobotPixelSprite({
         </>
       ) : isThrown ? (
         <>
-          {/* Surprised wide eyes */}
           <rect x="9" y="9" width="3" height="3" fill="#FF2A3B" />
           <rect x="10" y="10" width="1" height="1" fill="#0F0F12" />
           <rect x="16" y="9" width="3" height="3" fill="#FF2A3B" />
@@ -310,14 +505,12 @@ function DemonRobotPixelSprite({
         </>
       ) : isSearching || isThinking || mood === 'focused' ? (
         <>
-          {/* Narrow scanning laser line sweeping left-to-right */}
           <rect x="8" y="11" width="12" height="1" fill="#2C2C36" />
           <rect x={8 + scanOffset} y="10" width="3" height="3" fill="#FF2A3B" />
           <rect x={9 + scanOffset} y="11" width="1" height="1" fill="#FF7B54" />
         </>
       ) : isSpeaking ? (
         <>
-          {/* 5-bar pixel EQ mouth */}
           {[0.5, 1, 0.75, 0.9, 0.45].map((m, i) => {
             const h = Math.max(1, Math.min(5, Math.round((1 + eqPulse * 4) * m)));
             return (
@@ -334,45 +527,28 @@ function DemonRobotPixelSprite({
         </>
       ) : isDancing || isVictory || mood === 'happy' ? (
         <>
-          {/* Happy / Upbeat: bright coral crescent eyes + coral grin */}
           <rect x="9" y="10" width="1" height="1" fill="#FF7B54" />
           <rect x="10" y="9" width="1" height="1" fill="#FF7B54" />
           <rect x="11" y="10" width="1" height="1" fill="#FF7B54" />
-
           <rect x="16" y="10" width="1" height="1" fill="#FF7B54" />
           <rect x="17" y="9" width="1" height="1" fill="#FF7B54" />
           <rect x="18" y="10" width="1" height="1" fill="#FF7B54" />
-
           <rect x="11" y="12" width="1" height="1" fill="#FF5533" />
           <rect x="12" y="13" width="4" height="1" fill="#FF7B54" />
           <rect x="16" y="12" width="1" height="1" fill="#FF5533" />
         </>
-      ) : mood === 'intense' || isCharging ? (
+      ) : mood === 'intense' || isCharging || isOverdrive ? (
         <>
-          {/* Intense / Phonk / Metal: sharp slanted triangular crimson eyes + jagged grin + sparks */}
           <rect x="8" y="9" width="2" height="1" fill="#FF2A3B" />
           <rect x="9" y="10" width="3" height="1" fill="#FF2A3B" />
           <rect x="10" y="11" width="2" height="1" fill="#FF7B54" />
-
           <rect x="18" y="9" width="2" height="1" fill="#FF2A3B" />
           <rect x="16" y="10" width="3" height="1" fill="#FF2A3B" />
           <rect x="16" y="11" width="2" height="1" fill="#FF7B54" />
-
-          {/* Jagged ember grin */}
-          <rect x="10" y="13" width="1" height="1" fill="#FF5533" />
-          <rect x="11" y="12" width="1" height="1" fill="#FF2A3B" />
-          <rect x="12" y="13" width="1" height="1" fill="#FF7B54" />
-          <rect x="13" y="12" width="2" height="1" fill="#FF2A3B" />
-          <rect x="15" y="13" width="1" height="1" fill="#FF7B54" />
-          <rect x="16" y="12" width="1" height="1" fill="#FF2A3B" />
-          <rect x="17" y="13" width="1" height="1" fill="#FF5533" />
-          {/* Overheat corner sparks */}
-          <rect x="4" y="4" width="1" height="1" fill="#FF5533" />
-          <rect x="23" y="5" width="1" height="1" fill="#FF7B54" />
+          <rect x="10" y="13" width="8" height="1" fill="#FF5533" />
         </>
       ) : mood === 'chill' ? (
         <>
-          {/* Chill / Lo-Fi: half-lidded horizontal bars + soft pulse */}
           <rect x="8" y="10" width="4" height="1" fill="#FF5533" />
           <rect x="9" y="11" width="2" height="1" fill="#FF7B54" opacity={0.6 + eqPulse * 0.4} />
           <rect x="16" y="10" width="4" height="1" fill="#FF5533" />
@@ -381,18 +557,14 @@ function DemonRobotPixelSprite({
         </>
       ) : mood === 'sad' ? (
         <>
-          {/* Sad / Ambient: drooping diagonal eyes + dimmed blue-amber tint */}
           <rect x="9" y="10" width="2" height="1" fill="#6F95C4" />
           <rect x="8" y="11" width="2" height="1" fill="#6F95C4" />
           <rect x="17" y="10" width="2" height="1" fill="#6F95C4" />
           <rect x="18" y="11" width="2" height="1" fill="#6F95C4" />
           <rect x="12" y="13" width="4" height="1" fill="#5A6C85" />
-          <rect x="11" y="14" width="1" height="1" fill="#5A6C85" />
-          <rect x="16" y="14" width="1" height="1" fill="#5A6C85" />
         </>
       ) : (
         <>
-          {/* Neutral demon stance: sharp glowing rectangular eyes + slit */}
           {blink ? (
             <>
               <rect x="9" y="11" width="3" height="1" fill={eyeColor} />
@@ -412,36 +584,45 @@ function DemonRobotPixelSprite({
       )}
 
       {/* Torso armor chestplate */}
-      <rect x="9" y="16" width="10" height="6" fill="#23232D" />
-      <rect x="10" y="17" width="8" height="4" fill="#16161C" />
-      {/* Crimson reactor core */}
-      <rect x="12" y="18" width="4" height="2" fill={isCharging ? '#FF7B54' : '#FF2A3B'} />
-      <rect x="13" y="18" width="2" height="1" fill="#E6E6EE" opacity="0.7" />
+      <rect x="8" y="16" width="12" height="7" fill="#23232D" />
+      <rect x="10" y="17" width="8" height="5" fill="#16161C" />
+      <rect x="12" y="18" width="4" height="3" fill={isLagged ? '#00E5FF' : isCharging || isOverdrive ? '#FF7B54' : '#FF2A3B'} />
+      <rect x="13" y="19" width="2" height="1" fill="#E6E6EE" opacity="0.8" />
       {/* Shoulder plates */}
-      <rect x="6" y="16" width="3" height="3" fill="#2C2C36" />
-      <rect x="19" y="16" width="3" height="3" fill="#2C2C36" />
-      <rect x="6" y="16" width="1" height="1" fill="#FF2A3B" />
-      <rect x="21" y="16" width="1" height="1" fill="#FF2A3B" />
+      <rect x="5" y="16" width="3" height="4" fill="#2C2C36" />
+      <rect x="20" y="16" width="3" height="4" fill="#2C2C36" />
+      <rect x="5" y="16" width="1" height="1" fill="#FF2A3B" />
+      <rect x="22" y="16" width="1" height="1" fill="#FF2A3B" />
+
+      {/* Crimson Energy Katana when dueling Boss Robot */}
+      {hasKatana && (
+        <g transform={facing === 1 ? 'translate(22, 16) rotate(18 0 0)' : 'translate(4, 16) rotate(-18 0 0)'}>
+          <rect x="0" y="0" width="2" height="4" fill="#47475A" />
+          <rect x="-1" y="0" width="4" height="1.5" fill="#FF7B54" />
+          <rect x="0" y="-12" width="2" height="12" fill="#FF2A3B" />
+          <rect x="0.5" y="-12" width="1" height="12" fill="#FFF1B8" />
+        </g>
+      )}
 
       {/* Pixel Arm Cannon during Dynamic combat */}
-      {showCannon && (
-        <g transform={facing === 1 ? 'translate(21, 17)' : 'translate(-1, 17)'}>
-          <rect x="0" y="1" width="6" height="3" fill="#2C2C36" />
-          <rect x="1" y="0" width="4" height="1" fill="#47475A" />
+      {showCannon && !hasKatana && (
+        <g transform={facing === 1 ? 'translate(22, 18)' : 'translate(-2, 18)'}>
+          <rect x="0" y="1" width="7" height="3" fill="#2C2C36" />
+          <rect x="1" y="0" width="5" height="1" fill="#47475A" />
           <rect x={facing === 1 ? '5' : '0'} y="1" width="2" height="3" fill={isCharging ? '#FF7B54' : '#FF2A3B'} />
           {isCharging && (
-            <rect x={facing === 1 ? '7' : '-3'} y="0" width="3" height="5" fill="#FF5533" opacity="0.85" />
+            <rect x={facing === 1 ? '7' : '-3'} y="0" width="3" height="5" fill="#FF5533" opacity="0.9" />
           )}
         </g>
       )}
 
       {/* Armored legs & crimson boots */}
-      <rect x="10" y="22" width="3" height="3" fill="#2C2C36" />
-      <rect x="15" y="22" width="3" height="3" fill="#2C2C36" />
-      <rect x="9" y="25" width="4" height="2" fill="#16161C" />
-      <rect x="15" y="25" width="4" height="2" fill="#16161C" />
-      <rect x="9" y="26" width="4" height="1" fill="#FF2A3B" />
-      <rect x="15" y="26" width="4" height="1" fill="#FF2A3B" />
+      <rect x="9" y="23" width="3" height="4" fill="#2C2C36" />
+      <rect x="16" y="23" width="3" height="4" fill="#2C2C36" />
+      <rect x="8" y="27" width="5" height="2" fill="#16161C" />
+      <rect x="15" y="27" width="5" height="2" fill="#16161C" />
+      <rect x="8" y="28" width="5" height="1" fill="#FF2A3B" />
+      <rect x="15" y="28" width="5" height="1" fill="#FF2A3B" />
     </svg>
   );
 }
@@ -463,12 +644,11 @@ export function RobotMascot({
 }: RobotMascotProps) {
   const effectiveMode: RobotMode = robotMode ?? (dynamicMode ? 'dynamic' : 'normal');
   const isDynamic = effectiveMode === 'dynamic';
-  const isDanceMode = effectiveMode === 'dance';
 
   const [x, setX] = useState(() =>
-    typeof window !== 'undefined' ? Math.max(24, window.innerWidth - 110) : 280
+    typeof window !== 'undefined' ? Math.max(24, window.innerWidth - 130) : 280
   );
-  const [yFromFloor, setYFromFloor] = useState(44);
+  const [yFromFloor, setYFromFloor] = useState(40);
   const [facing, setFacing] = useState<-1 | 1>(-1);
   const [isThrown, setIsThrown] = useState(false);
   const [tempDancing, setTempDancing] = useState(false);
@@ -482,14 +662,25 @@ export function RobotMascot({
   const [squash, setSquash] = useState({ sx: 1, sy: 1 });
   const [isBouncedFace, setIsBouncedFace] = useState(false);
 
-  // Dynamic Mode combat state
-  const [creature, setCreature] = useState<SpawnedCreature | null>(null);
+  // Lightning & Lag Glitch State (on toggling Normal <-> Dynamic)
+  const [lightningBolt, setLightningBolt] = useState<LightningBoltFX | null>(null);
+  const [isLagged, setIsLagged] = useState(false);
+
+  // Dynamic Mode Choreographed Mid-Screen Stage State
+  const [enemy, setEnemy] = useState<ActiveEnemy | null>(null);
+  const [shot, setShot] = useState<ActiveProjectile | null>(null);
+  const [portals, setPortals] = useState<PortalFX[]>([]);
+  const [slashes, setSlashes] = useState<SlashFX[]>([]);
+  const [sparks, setSparks] = useState<Spark[]>([]);
   const [isCharging, setIsCharging] = useState(false);
   const [isVictory, setIsVictory] = useState(false);
-  const [shot, setShot] = useState<ActiveShot | null>(null);
-  const [sparks, setSparks] = useState<Spark[]>([]);
+  const [isOverdrive, setIsOverdrive] = useState(false);
+  const [isBlocking, setIsBlocking] = useState(false);
+  const [hasKatana, setHasKatana] = useState(false);
+  const [isBirdForm, setIsBirdForm] = useState(false);
+  const [hiddenInPortal, setHiddenInPortal] = useState(false);
 
-  const isDancing = isDanceMode || tempDancing;
+  const isDancing = tempDancing;
 
   const xRef = useRef(x);
   const yRef = useRef(yFromFloor);
@@ -505,32 +696,41 @@ export function RobotMascot({
   const hasBottomRef = useRef(hasBottomPlayer);
   const handledDanceNonceRef = useRef(danceNonce);
   const modeRef = useRef<RobotMode>(effectiveMode);
-  const creatureRef = useRef<SpawnedCreature | null>(null);
-  const nextCombatAtRef = useRef<number>(Date.now() + 6500);
-  const chargeTimerRef = useRef<number | null>(null);
-  const victoryTimerRef = useRef<number | null>(null);
-  const shotClearRef = useRef<number | null>(null);
-  const creatureIdRef = useRef(1);
+
+  // Dynamic stage / timeline management refs
+  const activeEventRef = useRef<DynamicEventKind | null>(null);
+  const eventTimersRef = useRef<number[]>([]);
+  const nextEventIdxRef = useRef(0);
+  const nextEventAtRef = useRef<number>(Date.now() + 4500);
+  const entityIdRef = useRef(1);
+  const enemyRef = useRef<ActiveEnemy | null>(null);
+  const enemyTargetRef = useRef<{ x: number; y: number } | null>(null);
   const sparksRef = useRef<Spark[]>([]);
+  const birdModeRef = useRef(false);
+  const lagTimerRef = useRef<number | null>(null);
+  const boltTimerRef = useRef<number | null>(null);
 
   xRef.current = x;
   yRef.current = yFromFloor;
   hasBottomRef.current = hasBottomPlayer;
   tempDancingRef.current = tempDancing;
   modeRef.current = effectiveMode;
-  creatureRef.current = creature;
+  enemyRef.current = enemy;
   sparksRef.current = sparks;
+  birdModeRef.current = isBirdForm;
 
-  const getBounds = () => {
+  const getBounds = useCallback(() => {
     const w = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const h = typeof window !== 'undefined' ? window.innerHeight : 768;
     const floorOffset = getFloorOffsetPx(hasBottomRef.current);
     const minX = w >= 768 ? 256 : 12;
-    const maxX = Math.max(minX + 40, w - ROBOT_WIDTH - 12);
-    const maxY = Math.max(120, h - floorOffset - ROBOT_HEIGHT - 16);
-    const maxCruiseY = Math.max(85, Math.min(maxY * 0.65, 290));
-    return { minX, maxX, maxY, maxCruiseY, floorOffset, w, h };
-  };
+    const maxX = Math.max(minX + 60, w - ROBOT_WIDTH - 14);
+    const maxY = Math.max(140, h - floorOffset - ROBOT_HEIGHT - 18);
+    const maxCruiseY = Math.max(100, Math.min(maxY * 0.65, 310));
+    const midX = minX + (maxX - minX) * 0.48;
+    const midY = Math.max(58, Math.min(maxY * 0.42, 165));
+    return { minX, maxX, maxY, maxCruiseY, midX, midY, floorOffset, w, h };
+  }, []);
 
   const triggerSquash = (intensity = 1, withSound = false) => {
     const k = Math.max(0.3, Math.min(1.2, intensity));
@@ -540,48 +740,57 @@ export function RobotMascot({
       playBounceSound(k);
       if (k > 0.35) {
         setIsBouncedFace(true);
-        bounceFaceTimerRef.current = 0.32;
+        bounceFaceTimerRef.current = 0.34;
       }
     }
   };
 
-  const spawnBurst = useCallback((cx: number, cy: number, color = '#FF2A3B', count = 14) => {
+  const spawnBurst = useCallback((cx: number, cy: number, color = '#FF2A3B', count = 16) => {
     const created: Spark[] = [];
     for (let i = 0; i < count; i++) {
       const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-      const spd = 70 + Math.random() * 160;
+      const spd = 75 + Math.random() * 190;
       created.push({
         x: cx,
         y: cy,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
         life: 0,
-        maxLife: 0.35 + Math.random() * 0.25,
-        color: i % 3 === 0 ? '#FF7B54' : i % 2 === 0 ? '#FF5533' : color,
-        size: i % 2 === 0 ? 5 : 4,
+        maxLife: 0.4 + Math.random() * 0.3,
+        color: i % 4 === 0 ? '#FFF1B8' : i % 3 === 0 ? '#FF7B54' : i % 2 === 0 ? '#FF5533' : color,
+        size: i % 2 === 0 ? 6 : 4,
       });
     }
-    setSparks((prev) => [...prev.slice(-30), ...created]);
+    setSparks((prev) => [...prev.slice(-40), ...created]);
   }, []);
 
-  const clearCombatState = useCallback(() => {
-    if (chargeTimerRef.current !== null) {
-      window.clearTimeout(chargeTimerRef.current);
-      chargeTimerRef.current = null;
+  const scheduleStageTimer = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(fn, ms);
+    eventTimersRef.current.push(id);
+    return id;
+  }, []);
+
+  const clearDynamicAnimation = useCallback(() => {
+    for (const id of eventTimersRef.current) {
+      window.clearTimeout(id);
     }
-    if (victoryTimerRef.current !== null) {
-      window.clearTimeout(victoryTimerRef.current);
-      victoryTimerRef.current = null;
-    }
-    if (shotClearRef.current !== null) {
-      window.clearTimeout(shotClearRef.current);
-      shotClearRef.current = null;
-    }
-    creatureRef.current = null;
-    setCreature(null);
-    setIsCharging(false);
+    eventTimersRef.current = [];
+    activeEventRef.current = null;
+    enemyRef.current = null;
+    enemyTargetRef.current = null;
+    birdModeRef.current = false;
+    setEnemy(null);
     setShot(null);
+    setPortals([]);
+    setSlashes([]);
+    setIsCharging(false);
     setIsVictory(false);
+    setIsOverdrive(false);
+    setIsBlocking(false);
+    setHasKatana(false);
+    setIsBirdForm(false);
+    setHiddenInPortal(false);
+    cruiseTargetRef.current = null;
   }, []);
 
   const stopTempDance = useCallback(() => {
@@ -595,7 +804,7 @@ export function RobotMascot({
 
   const startDanceSequence = useCallback(() => {
     if (dragRef.current.active) return;
-    clearCombatState();
+    clearDynamicAnimation();
     if (danceEndTimerRef.current !== null) {
       window.clearTimeout(danceEndTimerRef.current);
       danceEndTimerRef.current = null;
@@ -611,7 +820,7 @@ export function RobotMascot({
     danceEndTimerRef.current = window.setTimeout(() => {
       stopTempDance();
     }, DANCE_DURATION_MS);
-  }, [clearCombatState, stopTempDance]);
+  }, [clearDynamicAnimation, stopTempDance]);
 
   const dragRef = useRef<{
     active: boolean;
@@ -638,7 +847,7 @@ export function RobotMascot({
     startDanceSequence();
   }, [danceNonce, startDanceSequence]);
 
-  // Rotate through all 5 choreographed dance loops while Dance Mode is active
+  // Rotate through dance loops during triggered dance
   useEffect(() => {
     if (!isDancing) return;
     const id = window.setInterval(() => {
@@ -647,38 +856,77 @@ export function RobotMascot({
     return () => window.clearInterval(id);
   }, [isDancing]);
 
-  // Anchor cleanly on floor when switching to Dance Mode; clear combat when leaving Dynamic Mode
+  // Lightning strike from Toggle -> Hits Robot -> Robot becomes Lagged
+  useEffect(() => {
+    const onLightning = (evt: Event) => {
+      const detail = (evt as CustomEvent<RobotLightningEventDetail>).detail;
+      if (!detail) return;
+      const { floorOffset, h } = getBounds();
+      const targetX = xRef.current + ROBOT_WIDTH / 2;
+      const targetY = h - floorOffset - yRef.current - ROBOT_HEIGHT * 0.55;
+
+      if (boltTimerRef.current !== null) window.clearTimeout(boltTimerRef.current);
+      if (lagTimerRef.current !== null) window.clearTimeout(lagTimerRef.current);
+
+      setLightningBolt({
+        fromX: detail.fromX,
+        fromY: detail.fromY,
+        toX: targetX,
+        toY: targetY,
+      });
+      playLightningSound();
+      spawnBurst(targetX, targetY, '#00E5FF', 20);
+      triggerSquash(0.75, false);
+
+      // Clear active dynamic animation if switching down to Normal
+      if (detail.targetMode === 'normal') {
+        clearDynamicAnimation();
+        yRef.current = 18;
+        setYFromFloor(18);
+      } else {
+        nextEventAtRef.current = Date.now() + 2800;
+      }
+
+      setIsLagged(true);
+      boltTimerRef.current = window.setTimeout(() => {
+        setLightningBolt(null);
+      }, 420);
+
+      lagTimerRef.current = window.setTimeout(() => {
+        setIsLagged(false);
+        lagTimerRef.current = null;
+      }, 2200);
+    };
+
+    window.addEventListener(ROBOT_LIGHTNING_EVENT, onLightning);
+    return () => {
+      window.removeEventListener(ROBOT_LIGHTNING_EVENT, onLightning);
+    };
+  }, [getBounds, spawnBurst, clearDynamicAnimation]);
+
+  // Reset stage neatly if switching to Normal
   useEffect(() => {
     if (effectiveMode !== 'dynamic') {
-      clearCombatState();
+      clearDynamicAnimation();
+      thrownRef.current = false;
+      setIsThrown(false);
+      yRef.current = 18;
+      setYFromFloor(18);
+      setTiltAngle(0);
     } else {
-      nextCombatAtRef.current = Date.now() + 6200 + Math.random() * 2500;
+      nextEventAtRef.current = Date.now() + 4200;
     }
-    if (effectiveMode === 'dance') {
-      thrownRef.current = false;
-      setIsThrown(false);
-      yRef.current = 0;
-      setYFromFloor(0);
-      setTiltAngle(0);
-    } else if (effectiveMode === 'normal') {
-      stopTempDance();
-      thrownRef.current = false;
-      setIsThrown(false);
-      yRef.current = 24;
-      setYFromFloor(24);
-      setTiltAngle(0);
-    }
-  }, [effectiveMode, clearCombatState, stopTempDance]);
+  }, [effectiveMode, clearDynamicAnimation]);
 
-  // Cleanup timers on unmount
+  // Cleanup on unmount
   useEffect(() => {
     return () => {
-      clearCombatState();
-      if (danceEndTimerRef.current !== null) {
-        window.clearTimeout(danceEndTimerRef.current);
-      }
+      clearDynamicAnimation();
+      if (danceEndTimerRef.current !== null) window.clearTimeout(danceEndTimerRef.current);
+      if (boltTimerRef.current !== null) window.clearTimeout(boltTimerRef.current);
+      if (lagTimerRef.current !== null) window.clearTimeout(lagTimerRef.current);
     };
-  }, [clearCombatState]);
+  }, [clearDynamicAnimation]);
 
   // Clamp position on resize
   useEffect(() => {
@@ -693,9 +941,9 @@ export function RobotMascot({
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [onPositionChange]);
+  }, [getBounds, onPositionChange]);
 
-  // Blinking + wing flap toggle + scanning visor bar
+  // Blinking + wing flap + scanning bar
   useEffect(() => {
     const blinkTimer = window.setInterval(() => {
       setBlink(true);
@@ -703,7 +951,7 @@ export function RobotMascot({
     }, 3200);
     const flapTimer = window.setInterval(() => {
       setWingFrame((f) => (f === 0 ? 1 : 0));
-    }, 240);
+    }, 210);
     const scanTimer = window.setInterval(() => {
       setScanOffset((s) => (s + 1) % 10);
     }, 95);
@@ -714,13 +962,431 @@ export function RobotMascot({
     };
   }, []);
 
-  // Structured random creature combat events every 6-12s while idle in Dynamic Mode ONLY
+  /** Launch one of 5 Dynamic Mode mid-screen spectacles! */
+  const launchDynamicSpectacle = useCallback(
+    (kind: DynamicEventKind) => {
+      clearDynamicAnimation();
+      activeEventRef.current = kind;
+
+      const { minX, maxX, midX, midY } = getBounds();
+      const stageLeftX = Math.max(minX + 16, midX - 115);
+      const stageRightX = Math.min(maxX - 16, midX + 75);
+      const eid = entityIdRef.current++;
+
+      if (kind === 'trex_duel') {
+        // 1) Giant Cyber T-Rex walks to MID-SCREEN -> opens jaw -> shoots fireball -> Robot shields & blasts back
+        const fromLeft = Math.random() < 0.65;
+        const startX = fromLeft ? minX - 140 : maxX + 110;
+        const trexX = fromLeft ? stageLeftX - 15 : stageRightX - 25;
+        const robotStandX = fromLeft ? stageRightX + 10 : stageLeftX;
+
+        const trex: ActiveEnemy = {
+          id: eid,
+          kind: 'trex',
+          x: startX,
+          y: 0,
+          facing: fromLeft ? 1 : -1,
+          animFrame: 0,
+          jawOpen: false,
+          charging: false,
+        };
+        enemyRef.current = trex;
+        setEnemy(trex);
+        enemyTargetRef.current = { x: trexX, y: 0 };
+        cruiseTargetRef.current = { x: robotStandX, y: 26 };
+
+        // Step 2 (1.5s): Arrived in middle -> open jaws & charge fireball
+        scheduleStageTimer(() => {
+          if (activeEventRef.current !== 'trex_duel' || !enemyRef.current) return;
+          setFacing(enemyRef.current.x > xRef.current ? 1 : -1);
+          enemyRef.current = { ...enemyRef.current, jawOpen: true, charging: true };
+          setEnemy(enemyRef.current);
+          setIsBlocking(true);
+        }, 1500);
+
+        // Step 3 (2.15s): T-Rex fires Fireball through its mouth toward our Robot!
+        scheduleStageTimer(() => {
+          const cur = enemyRef.current;
+          if (activeEventRef.current !== 'trex_duel' || !cur) return;
+          const b = getBounds();
+          const mouthX = cur.x + (cur.facing === 1 ? 116 : 16);
+          const mouthY = b.h - b.floorOffset - cur.y - 68;
+          const robX = xRef.current + ROBOT_WIDTH / 2;
+          const robY = b.h - b.floorOffset - yRef.current - 44;
+
+          playFireballSound();
+          setShot({
+            kind: 'fireball',
+            fromX: mouthX,
+            fromY: mouthY,
+            toX: robX,
+            toY: robY,
+            progress: 1,
+            color: '#FF5533',
+          });
+          spawnBurst(mouthX, mouthY, '#FF7B54', 10);
+
+          scheduleStageTimer(() => {
+            setShot(null);
+            spawnBurst(robX, robY, '#FF5533', 14);
+            triggerSquash(0.65, false);
+            // Robot leaps upward slightly to dodge/counter
+            cruiseTargetRef.current = { x: robotStandX, y: Math.min(b.maxCruiseY, 118) };
+          }, 340);
+        }, 2150);
+
+        // Step 4 (3.0s): Robot charges wings & shoots Twin Crimson Nova back at T-Rex!
+        scheduleStageTimer(() => {
+          if (activeEventRef.current !== 'trex_duel' || !enemyRef.current) return;
+          setIsBlocking(false);
+          setIsCharging(true);
+          setIsOverdrive(true);
+        }, 2850);
+
+        scheduleStageTimer(() => {
+          const cur = enemyRef.current;
+          if (activeEventRef.current !== 'trex_duel' || !cur) return;
+          const b = getBounds();
+          const robX = xRef.current + ROBOT_WIDTH / 2;
+          const robY = b.h - b.floorOffset - yRef.current - 42;
+          const tx = cur.x + 66;
+          const ty = b.h - b.floorOffset - cur.y - 52;
+
+          setIsCharging(false);
+          setShot({ kind: 'bolt', fromX: robX, fromY: robY, toX: tx, toY: ty, progress: 1, color: '#FF2A3B' });
+          playLightningSound();
+          spawnBurst(tx, ty, '#FF2A3B', 28);
+          enemyRef.current = null;
+          setEnemy(null);
+          setIsOverdrive(false);
+          setIsVictory(true);
+
+          scheduleStageTimer(() => setShot(null), 260);
+          scheduleStageTimer(() => {
+            clearDynamicAnimation();
+            nextEventAtRef.current = Date.now() + 8500 + Math.random() * 4500;
+          }, 1350);
+        }, 3550);
+      } else if (kind === 'crow_duel') {
+        // 2) Shadow Crow swoops to MID-SCREEN, hovers so user sees it, fires feather darts, Robot zaps it
+        const fromLeft = Math.random() < 0.5;
+        const startX = fromLeft ? minX - 90 : maxX + 90;
+        const crowHoverX = fromLeft ? midX - 80 : midX + 20;
+        const robXTarget = fromLeft ? midX + 70 : midX - 110;
+
+        const crow: ActiveEnemy = {
+          id: eid,
+          kind: 'crow',
+          x: startX,
+          y: midY + 18,
+          facing: fromLeft ? 1 : -1,
+          animFrame: 0,
+        };
+        enemyRef.current = crow;
+        setEnemy(crow);
+        enemyTargetRef.current = { x: crowHoverX, y: midY + 12 };
+        cruiseTargetRef.current = { x: robXTarget, y: Math.max(40, midY - 24) };
+
+        // Pause in mid-screen -> Crow fires dark feather bolt
+        scheduleStageTimer(() => {
+          const cur = enemyRef.current;
+          if (activeEventRef.current !== 'crow_duel' || !cur) return;
+          const b = getBounds();
+          setFacing(cur.x > xRef.current ? 1 : -1);
+          const cx = cur.x + 39;
+          const cy = b.h - b.floorOffset - cur.y - 28;
+          const rx = xRef.current + ROBOT_WIDTH / 2;
+          const ry = b.h - b.floorOffset - yRef.current - 44;
+
+          setShot({ kind: 'feather', fromX: cx, fromY: cy, toX: rx, toY: ry, progress: 1, color: '#FF5533' });
+          spawnBurst(rx, ry, '#FF5533', 10);
+          setIsCharging(true);
+          scheduleStageTimer(() => setShot(null), 260);
+        }, 1750);
+
+        // Robot finishes Crow with electric arc in mid-screen!
+        scheduleStageTimer(() => {
+          const cur = enemyRef.current;
+          if (activeEventRef.current !== 'crow_duel' || !cur) return;
+          const b = getBounds();
+          const rx = xRef.current + ROBOT_WIDTH / 2;
+          const ry = b.h - b.floorOffset - yRef.current - 44;
+          const cx = cur.x + 39;
+          const cy = b.h - b.floorOffset - cur.y - 28;
+
+          setIsCharging(false);
+          setShot({ kind: 'arc', fromX: rx, fromY: ry, toX: cx, toY: cy, progress: 1, color: '#FF2A3B' });
+          playSlashSound();
+          spawnBurst(cx, cy, '#FF2A3B', 22);
+          enemyRef.current = null;
+          setEnemy(null);
+          setIsVictory(true);
+
+          scheduleStageTimer(() => setShot(null), 240);
+          scheduleStageTimer(() => {
+            clearDynamicAnimation();
+            nextEventAtRef.current = Date.now() + 8000 + Math.random() * 4500;
+          }, 1250);
+        }, 2750);
+      } else if (kind === 'boss_katana_portal') {
+        // 3) Giant Enemy Mech Robot + Katana Fight + Portal Disappear & Ambush BEHIND Boss!
+        const bossLeft = true;
+        const startX = minX - 130;
+        const bossMidX = Math.max(minX + 64, midX - 95);
+        const robFrontX = Math.min(maxX - 20, midX + 55);
+        const behindBossX = Math.max(minX + 8, bossMidX - 102);
+
+        const boss: ActiveEnemy = {
+          id: eid,
+          kind: 'boss_robot',
+          x: startX,
+          y: 0,
+          facing: bossLeft ? 1 : -1,
+          animFrame: 0,
+          swingingKatana: false,
+          hitFlash: false,
+        };
+        enemyRef.current = boss;
+        setEnemy(boss);
+        enemyTargetRef.current = { x: bossMidX, y: 0 };
+        cruiseTargetRef.current = { x: robFrontX, y: 6 };
+        setHasKatana(true);
+
+        // Katana Clash 1 in mid-screen!
+        scheduleStageTimer(() => {
+          if (activeEventRef.current !== 'boss_katana_portal' || !enemyRef.current) return;
+          const b = getBounds();
+          setFacing(-1);
+          cruiseTargetRef.current = { x: bossMidX + 88, y: 8 };
+          enemyRef.current = { ...enemyRef.current, swingingKatana: true };
+          setEnemy(enemyRef.current);
+
+          const clashX = bossMidX + 95;
+          const clashY = b.h - b.floorOffset - 62;
+          playSlashSound();
+          setSlashes([{ id: entityIdRef.current++, x: clashX - 28, y: clashY - 28, angle: -35, size: 78, color: '#FF5533' }]);
+          spawnBurst(clashX, clashY, '#FFF1B8', 18);
+        }, 1400);
+
+        // Katana Clash 2 -> Boss heavy swing -> Robot opens PORTAL in front of itself & VANISHES!
+        scheduleStageTimer(() => {
+          if (activeEventRef.current !== 'boss_katana_portal' || !enemyRef.current) return;
+          const b = getBounds();
+          const portal1X = xRef.current + 12;
+          enemyRef.current = { ...enemyRef.current, swingingKatana: false };
+          setEnemy(enemyRef.current);
+          setSlashes([]);
+          playPortalSound();
+          setPortals([{ id: entityIdRef.current++, x: portal1X, bottomY: 10, color: '#FF2A3B', scale: 1 }]);
+          spawnBurst(portal1X + 32, b.h - b.floorOffset - 50, '#FF2A3B', 14);
+        }, 2350);
+
+        // Robot vanishes inside portal -> 2nd Portal opens BEHIND Giant Boss!
+        scheduleStageTimer(() => {
+          if (activeEventRef.current !== 'boss_katana_portal' || !enemyRef.current) return;
+          const b = getBounds();
+          setHiddenInPortal(true);
+          enemyRef.current = { ...enemyRef.current, swingingKatana: true };
+          setEnemy(enemyRef.current);
+          // Swing at empty air where robot was
+          const emptyX = bossMidX + 96;
+          const emptyY = b.h - b.floorOffset - 58;
+          playSlashSound();
+          setSlashes([{ id: entityIdRef.current++, x: emptyX - 24, y: emptyY - 24, angle: 40, size: 72, color: '#FF7B54' }]);
+
+          // Open Portal #2 BEHIND Boss!
+          scheduleStageTimer(() => {
+            if (activeEventRef.current !== 'boss_katana_portal') return;
+            playPortalSound();
+            setPortals([
+              { id: entityIdRef.current++, x: behindBossX + 8, bottomY: 10, color: '#FF2A3B', scale: 1.1 },
+            ]);
+            xRef.current = behindBossX;
+            setX(behindBossX);
+            yRef.current = 10;
+            setYFromFloor(10);
+            setFacing(1);
+            cruiseTargetRef.current = { x: behindBossX, y: 10 };
+          }, 450);
+        }, 2950);
+
+        // Robot warps OUT behind Boss -> Devastating Backstab Katana Finisher!
+        scheduleStageTimer(() => {
+          const cur = enemyRef.current;
+          if (activeEventRef.current !== 'boss_katana_portal' || !cur) return;
+          const b = getBounds();
+          setHiddenInPortal(false);
+          setIsOverdrive(true);
+          enemyRef.current = { ...cur, hitFlash: true };
+          setEnemy(enemyRef.current);
+
+          const strikeX = cur.x + 56;
+          const strikeY = b.h - b.floorOffset - 68;
+          playSlashSound();
+          setSlashes([
+            { id: entityIdRef.current++, x: strikeX - 42, y: strikeY - 42, angle: -42, size: 96, color: '#FF2A3B' },
+            { id: entityIdRef.current++, x: strikeX - 42, y: strikeY - 42, angle: 42, size: 96, color: '#FFF1B8' },
+          ]);
+          spawnBurst(strikeX, strikeY, '#FF2A3B', 30);
+
+          scheduleStageTimer(() => {
+            if (activeEventRef.current !== 'boss_katana_portal') return;
+            setPortals([]);
+            setSlashes([]);
+            enemyRef.current = null;
+            setEnemy(null);
+            setIsOverdrive(false);
+            setHasKatana(false);
+            setIsVictory(true);
+            playLightningSound();
+          }, 520);
+
+          scheduleStageTimer(() => {
+            clearDynamicAnimation();
+            nextEventAtRef.current = Date.now() + 9000 + Math.random() * 4500;
+          }, 1850);
+        }, 3950);
+      } else if (kind === 'bird_transform') {
+        // 4) Robot opens mini portal -> Transforms into Crimson Falcon Bird & roams freely across screen!
+        const b = getBounds();
+        const centerX = midX;
+        cruiseTargetRef.current = { x: centerX, y: midY };
+
+        scheduleStageTimer(() => {
+          if (activeEventRef.current !== 'bird_transform') return;
+          const curB = getBounds();
+          playPortalSound();
+          spawnBurst(
+            xRef.current + ROBOT_WIDTH / 2,
+            curB.h - curB.floorOffset - yRef.current - 44,
+            '#FF5533',
+            20
+          );
+          setIsBirdForm(true);
+          birdModeRef.current = true;
+          cruiseTargetRef.current = { x: curB.minX + 36, y: curB.maxCruiseY - 20 };
+        }, 700);
+
+        scheduleStageTimer(() => {
+          if (activeEventRef.current !== 'bird_transform') return;
+          const curB = getBounds();
+          cruiseTargetRef.current = { x: curB.maxX - 36, y: Math.max(70, curB.maxCruiseY * 0.55) };
+        }, 2350);
+
+        scheduleStageTimer(() => {
+          if (activeEventRef.current !== 'bird_transform') return;
+          const curB = getBounds();
+          cruiseTargetRef.current = { x: b.midX, y: curB.maxCruiseY - 30 };
+        }, 4000);
+
+        scheduleStageTimer(() => {
+          if (activeEventRef.current !== 'bird_transform') return;
+          const curB = getBounds();
+          playPortalSound();
+          spawnBurst(
+            xRef.current + ROBOT_WIDTH / 2,
+            curB.h - curB.floorOffset - yRef.current - 44,
+            '#FF2A3B',
+            18
+          );
+          clearDynamicAnimation();
+          nextEventAtRef.current = Date.now() + 8500 + Math.random() * 4500;
+        }, 5650);
+      } else {
+        // 5) Armored Cyber-Elephant Boss arrives mid-screen -> fires trunk plasma ring -> Demon Overdrive takedown
+        const fromRight = Math.random() < 0.5;
+        const startX = fromRight ? maxX + 120 : minX - 140;
+        const eleX = fromRight ? stageRightX - 30 : stageLeftX - 10;
+        const robStandX = fromRight ? stageLeftX : stageRightX + 15;
+
+        const elephant: ActiveEnemy = {
+          id: eid,
+          kind: 'elephant',
+          x: startX,
+          y: 0,
+          facing: fromRight ? -1 : 1,
+          animFrame: 0,
+          charging: false,
+        };
+        enemyRef.current = elephant;
+        setEnemy(elephant);
+        enemyTargetRef.current = { x: eleX, y: 0 };
+        cruiseTargetRef.current = { x: robStandX, y: 36 };
+
+        scheduleStageTimer(() => {
+          if (activeEventRef.current !== 'elephant_overdrive' || !enemyRef.current) return;
+          setFacing(enemyRef.current.x > xRef.current ? 1 : -1);
+          enemyRef.current = { ...enemyRef.current, charging: true };
+          setEnemy(enemyRef.current);
+          setIsBlocking(true);
+        }, 1550);
+
+        scheduleStageTimer(() => {
+          const cur = enemyRef.current;
+          if (activeEventRef.current !== 'elephant_overdrive' || !cur) return;
+          const b = getBounds();
+          const trunkX = cur.x + (cur.facing === 1 ? 118 : 14);
+          const trunkY = b.h - b.floorOffset - cur.y - 72;
+          const robX = xRef.current + ROBOT_WIDTH / 2;
+          const robY = b.h - b.floorOffset - yRef.current - 44;
+
+          playFireballSound();
+          setShot({ kind: 'shockring', fromX: trunkX, fromY: trunkY, toX: robX, toY: robY, progress: 1, color: '#FF7B54' });
+          spawnBurst(robX, robY, '#FF7B54', 12);
+
+          scheduleStageTimer(() => {
+            setShot(null);
+            setIsBlocking(false);
+            setIsOverdrive(true);
+            setIsCharging(true);
+            cruiseTargetRef.current = { x: robStandX, y: Math.min(b.maxCruiseY, 128) };
+          }, 340);
+        }, 2150);
+
+        scheduleStageTimer(() => {
+          const cur = enemyRef.current;
+          if (activeEventRef.current !== 'elephant_overdrive' || !cur) return;
+          const b = getBounds();
+          const robX = xRef.current + ROBOT_WIDTH / 2;
+          const robY = b.h - b.floorOffset - yRef.current - 44;
+          const ex = cur.x + 66;
+          const ey = b.h - b.floorOffset - cur.y - 50;
+
+          setIsCharging(false);
+          setShot({ kind: 'arc', fromX: robX, fromY: robY, toX: ex, toY: ey, progress: 1, color: '#FF2A3B' });
+          playLightningSound();
+          spawnBurst(ex, ey, '#FF2A3B', 28);
+          enemyRef.current = null;
+          setEnemy(null);
+          setIsOverdrive(false);
+          setIsVictory(true);
+
+          scheduleStageTimer(() => setShot(null), 260);
+          scheduleStageTimer(() => {
+            clearDynamicAnimation();
+            nextEventAtRef.current = Date.now() + 9000 + Math.random() * 4500;
+          }, 1350);
+        }, 3450);
+      }
+    },
+    [clearDynamicAnimation, getBounds, scheduleStageTimer, spawnBurst]
+  );
+
+  // Scheduler for 5 mid-screen Dynamic Mode events (NOTE: does NOT pause or block song playback!)
   useEffect(() => {
     if (!isDynamic) return;
     const reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) return;
+
+    const EVENT_ROTATION: DynamicEventKind[] = [
+      'trex_duel',
+      'boss_katana_portal',
+      'bird_transform',
+      'crow_duel',
+      'elephant_overdrive',
+    ];
 
     const scheduler = window.setInterval(() => {
       if (
@@ -729,92 +1395,22 @@ export function RobotMascot({
         dragging ||
         thrownRef.current ||
         tempDancingRef.current ||
-        voiceMode !== 'armed' ||
-        creatureRef.current !== null
+        activeEventRef.current !== null ||
+        isLagged
       ) {
         return;
       }
-      if (Date.now() < nextCombatAtRef.current) return;
+      if (Date.now() < nextEventAtRef.current) return;
 
-      const { minX, maxX, maxCruiseY } = getBounds();
-      const kinds: CreatureKind[] = ['crow', 'hound', 'bat'];
-      const kind = kinds[Math.floor(Math.random() * kinds.length)];
-      const spawnFromLeft = Math.random() < 0.5;
-      const startX = spawnFromLeft ? minX - 48 : maxX + 76;
-      const targetY = kind === 'hound' ? 12 : Math.max(70, Math.min(maxCruiseY + 40, 90 + Math.random() * 170));
-      const speed = kind === 'crow' ? 115 : kind === 'bat' ? 98 : 88;
-
-      const spawned: SpawnedCreature = {
-        id: creatureIdRef.current++,
-        kind,
-        x: startX,
-        y: targetY,
-        vx: spawnFromLeft ? speed : -speed,
-        vy: 0,
-        facing: spawnFromLeft ? 1 : -1,
-        flapPhase: 0,
-        hp: 1,
-        hitFlash: 0,
-        dead: false,
-      };
-      creatureRef.current = spawned;
-      setCreature(spawned);
-
-      // Schedule next cooldown window (6–12 seconds after spawn completes)
-      nextCombatAtRef.current = Date.now() + 9000 + Math.random() * 5000;
-
-      // Turn robot toward incoming creature & start 2-frame charge anticipation
-      setFacing(startX > xRef.current ? 1 : -1);
-      setIsCharging(true);
-
-      chargeTimerRef.current = window.setTimeout(() => {
-        const cur = creatureRef.current;
-        if (!cur || cur.dead || modeRef.current !== 'dynamic') {
-          setIsCharging(false);
-          return;
-        }
-        const { floorOffset, h } = getBounds();
-        const robotCenterX = xRef.current + ROBOT_WIDTH / 2 + (cur.x > xRef.current ? 24 : -24);
-        const robotCenterY = h - floorOffset - yRef.current - 34;
-        const targetScreenX = cur.x + 20;
-        const targetScreenY = h - floorOffset - cur.y - 16;
-
-        const weapon: WeaponKind = Math.random() < 0.5 ? 'bolt' : 'arc';
-        setIsCharging(false);
-        setShot({
-          kind: weapon,
-          fromX: robotCenterX,
-          fromY: robotCenterY,
-          toX: targetScreenX,
-          toY: targetScreenY,
-          progress: 1,
-          color: weapon === 'bolt' ? '#FF2A3B' : '#FF7B54',
-        });
-
-        // Impact sparks & recoil
-        spawnBurst(robotCenterX, robotCenterY, '#FF7B54', 6);
-        spawnBurst(targetScreenX, targetScreenY, '#FF2A3B', 16);
-        triggerSquash(0.45, false);
-
-        creatureRef.current = null;
-        setCreature(null);
-
-        shotClearRef.current = window.setTimeout(() => {
-          setShot(null);
-        }, 210);
-
-        // Brief victory pose!
-        setIsVictory(true);
-        victoryTimerRef.current = window.setTimeout(() => {
-          setIsVictory(false);
-        }, 1250);
-      }, 420);
-    }, 850);
+      const idx = nextEventIdxRef.current % EVENT_ROTATION.length;
+      nextEventIdxRef.current += 1;
+      launchDynamicSpectacle(EVENT_ROTATION[idx]);
+    }, 650);
 
     return () => window.clearInterval(scheduler);
-  }, [isDynamic, isOpen, dragging, voiceMode, spawnBurst]);
+  }, [isDynamic, isOpen, dragging, isLagged, launchDynamicSpectacle]);
 
-  // Unified physics loop: throwable gravity/bounces, gentle hover, creature glide & sparks
+  // Unified physics loop: throwable gravity/bounces, smooth mid-screen enemy approach, bird roam & sparks
   useEffect(() => {
     let rafId = 0;
     let last = performance.now();
@@ -834,20 +1430,53 @@ export function RobotMascot({
         if (bounceFaceTimerRef.current === 0) setIsBouncedFace(false);
       }
 
-      // Advance creature flight smoothly
-      if (creatureRef.current && !creatureRef.current.dead) {
-        const cur = creatureRef.current;
-        const nextFlap = cur.flapPhase + dt * (cur.kind === 'bat' ? 14 : 9);
-        const nextX = cur.x + cur.vx * dt;
-        const bob = cur.kind === 'hound' ? Math.abs(Math.sin(nextFlap * 0.7)) * 10 : Math.sin(nextFlap * 0.45) * 14;
-        const updated: SpawnedCreature = {
+      // Advance active enemy gliding/walking smoothly toward its mid-screen stage target
+      if (enemyRef.current) {
+        const cur = enemyRef.current;
+        const target = enemyTargetRef.current;
+        let nextX = cur.x;
+        let nextY = cur.y;
+        const speed = cur.kind === 'crow' ? 210 : cur.kind === 'boss_robot' ? 165 : 145;
+        if (target) {
+          const dx = target.x - cur.x;
+          const dy = target.y - cur.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 4) {
+            const move = Math.min(dist, speed * dt);
+            nextX += (dx / dist) * move;
+            nextY += (dy / dist) * move;
+          } else {
+            nextX = target.x;
+            nextY = target.y;
+          }
+        }
+        const nextFrame = cur.animFrame + dt * (cur.kind === 'crow' ? 11 : 7);
+        const updated: ActiveEnemy = {
           ...cur,
           x: nextX,
-          y: cur.y + (bob * dt * 2.5),
-          flapPhase: nextFlap,
+          y: nextY,
+          animFrame: nextFrame,
         };
-        creatureRef.current = updated;
-        setCreature(updated);
+        enemyRef.current = updated;
+        setEnemy(updated);
+      }
+
+      // Bird transformation trailing sparks
+      if (birdModeRef.current && Math.random() < 0.35) {
+        const b = getBounds();
+        setSparks((prev) => [
+          ...prev.slice(-36),
+          {
+            x: xRef.current + ROBOT_WIDTH / 2 + (Math.random() - 0.5) * 18,
+            y: b.h - b.floorOffset - yRef.current - 32 + (Math.random() - 0.5) * 12,
+            vx: (Math.random() - 0.5) * 40,
+            vy: 20 + Math.random() * 40,
+            life: 0,
+            maxLife: 0.35,
+            color: Math.random() < 0.5 ? '#FF5533' : '#FF7B54',
+            size: 4,
+          },
+        ]);
       }
 
       // Advance particle sparks
@@ -890,30 +1519,30 @@ export function RobotMascot({
         if (nx <= minX) {
           nx = minX;
           nvx = Math.abs(nvx) * WALL_BOUNCE;
-          triggerSquash(Math.min(0.85, Math.abs(nvx) / 480), Math.abs(nvx) > 95);
+          triggerSquash(Math.min(1.0, Math.abs(nvx) / 420), Math.abs(nvx) > 75);
         } else if (nx >= maxX) {
           nx = maxX;
           nvx = -Math.abs(nvx) * WALL_BOUNCE;
-          triggerSquash(Math.min(0.85, Math.abs(nvx) / 480), Math.abs(nvx) > 95);
+          triggerSquash(Math.min(1.0, Math.abs(nvx) / 420), Math.abs(nvx) > 75);
         }
         if (ny >= maxY) {
           ny = maxY;
-          nvy = -Math.abs(nvy) * 0.5;
-          triggerSquash(Math.min(0.8, Math.abs(nvy) / 650), Math.abs(nvy) > 100);
+          nvy = -Math.abs(nvy) * 0.54;
+          triggerSquash(Math.min(0.95, Math.abs(nvy) / 580), Math.abs(nvy) > 80);
         }
         if (ny <= 0) {
           ny = 0;
           const impactSpeed = Math.abs(nvy);
-          if (impactSpeed > 155) {
+          if (impactSpeed > 135) {
             nvy = impactSpeed * FLOOR_BOUNCE;
             nvx *= FLOOR_FRICTION;
-            triggerSquash(Math.min(1.1, impactSpeed / 700), true);
+            triggerSquash(Math.min(1.2, impactSpeed / 620), true);
           } else {
             nvy = 0;
             nvx = 0;
             thrownRef.current = false;
             setIsThrown(false);
-            if (impactSpeed > 65) triggerSquash(0.45, true);
+            if (impactSpeed > 55) triggerSquash(0.55, true);
             cruiseTargetRef.current = null;
             cruisePauseUntilRef.current = Date.now() + 1200;
           }
@@ -932,27 +1561,28 @@ export function RobotMascot({
         return;
       }
 
-      // Autonomous cruising only when in Dynamic Mode and not busy/fighting/dancing
+      // Autonomous cruising & Dynamic stage gliding
+      const hasStageTarget = activeEventRef.current !== null && cruiseTargetRef.current !== null;
       const holdInPlace =
         modeRef.current !== 'dynamic' ||
-        isOpen ||
         tempDancingRef.current ||
-        voiceMode === 'listening' ||
-        voiceMode === 'thinking' ||
-        Boolean(creatureRef.current);
+        (isOpen && !hasStageTarget);
 
       if (!holdInPlace) {
         const curTime = Date.now();
         if (cruiseTargetRef.current === null) {
           if (curTime > cruisePauseUntilRef.current) {
             const spanX = maxX - minX;
-            const spanY = Math.max(40, maxCruiseY - 24);
+            const spanY = Math.max(45, maxCruiseY - 24);
             const pickX = minX + Math.random() * spanX;
             cruiseTargetRef.current = {
-              x: Math.abs(pickX - xRef.current) < 56
-                ? xRef.current > minX + spanX / 2 ? minX + 36 : maxX - 36
-                : pickX,
-              y: 24 + Math.random() * spanY,
+              x:
+                Math.abs(pickX - xRef.current) < 60
+                  ? xRef.current > minX + spanX / 2
+                    ? minX + 36
+                    : maxX - 36
+                  : pickX,
+              y: 26 + Math.random() * spanY,
             };
           } else {
             setTiltAngle((prev) => prev * 0.88);
@@ -961,7 +1591,13 @@ export function RobotMascot({
           const dx = cruiseTargetRef.current.x - xRef.current;
           const dy = cruiseTargetRef.current.y - yRef.current;
           const dist = Math.hypot(dx, dy);
-          const cruiseSpeed = isPlaying ? 52 : 38;
+          const cruiseSpeed = birdModeRef.current
+            ? 195
+            : activeEventRef.current !== null
+            ? 185
+            : isPlaying
+            ? 56
+            : 40;
           if (dist <= cruiseSpeed * dt + 3) {
             xRef.current = cruiseTargetRef.current.x;
             yRef.current = cruiseTargetRef.current.y;
@@ -969,18 +1605,18 @@ export function RobotMascot({
             setYFromFloor(yRef.current);
             onPositionChange?.(xRef.current);
             cruiseTargetRef.current = null;
-            cruisePauseUntilRef.current = curTime + 1400 + Math.random() * 2400;
+            cruisePauseUntilRef.current = curTime + 1400 + Math.random() * 2200;
             setTiltAngle(0);
           } else {
             const nx = Math.max(minX, Math.min(maxX, xRef.current + (dx / dist) * cruiseSpeed * dt));
-            const ny = Math.max(18, Math.min(maxCruiseY, yRef.current + (dy / dist) * cruiseSpeed * dt));
+            const ny = Math.max(6, Math.min(maxCruiseY, yRef.current + (dy / dist) * cruiseSpeed * dt));
             xRef.current = nx;
             yRef.current = ny;
             setX(nx);
             setYFromFloor(ny);
             onPositionChange?.(nx);
             if (Math.abs(dx) > 4) setFacing(dx > 0 ? 1 : -1);
-            setTiltAngle(Math.max(-10, Math.min(10, (dx / dist) * 8)));
+            setTiltAngle(Math.max(-14, Math.min(14, (dx / dist) * 10)));
           }
         }
       } else {
@@ -992,10 +1628,16 @@ export function RobotMascot({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isOpen, isPlaying, voiceMode, onPositionChange]);
+  }, [getBounds, isOpen, isPlaying, onPositionChange]);
 
+  // Touching / Grabbing / Throwing the robot IMMEDIATELY cancels any active Dynamic animation!
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (tempDancingRef.current) stopTempDance();
+    if (activeEventRef.current !== null || isLagged) {
+      clearDynamicAnimation();
+      setIsLagged(false);
+    }
+
     e.currentTarget.setPointerCapture(e.pointerId);
     const now = performance.now();
     dragRef.current = {
@@ -1074,19 +1716,20 @@ export function RobotMascot({
       }
     }
 
-    vxRef.current = Math.max(-1300, Math.min(1300, launchVx));
-    vyRef.current = Math.max(-900, Math.min(1500, launchVy));
+    vxRef.current = Math.max(-1350, Math.min(1350, launchVx));
+    vyRef.current = Math.max(-950, Math.min(1550, launchVy));
 
-    if (Math.hypot(vxRef.current, vyRef.current) > 150) {
+    if (Math.hypot(vxRef.current, vyRef.current) > 140) {
       thrownRef.current = true;
       setIsThrown(true);
-      if (vyRef.current > 240) playThrowSound();
+      if (vyRef.current > 210) playThrowSound();
     } else {
       thrownRef.current = false;
       setIsThrown(false);
     }
     cruiseTargetRef.current = null;
-    cruisePauseUntilRef.current = Date.now() + 1400;
+    cruisePauseUntilRef.current = Date.now() + 2000;
+    nextEventAtRef.current = Date.now() + 5500;
   };
 
   const isListening = voiceMode === 'listening';
@@ -1110,93 +1753,222 @@ export function RobotMascot({
     typeof window !== 'undefined' &&
     floorOffset + yFromFloor + ROBOT_HEIGHT > window.innerHeight - 150;
 
+  // Compute jagged lightning bolt polyline when toggling mode
+  const lightningPath = useMemo(() => {
+    if (!lightningBolt) return '';
+    const steps = 9;
+    const pts: string[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const px = lightningBolt.fromX + (lightningBolt.toX - lightningBolt.fromX) * t;
+      const py = lightningBolt.fromY + (lightningBolt.toY - lightningBolt.fromY) * t;
+      const jagX = i === 0 || i === steps ? 0 : (i % 2 === 0 ? -24 : 26) * Math.sin(t * Math.PI);
+      pts.push(`${Math.round(px + jagX)},${Math.round(py)}`);
+    }
+    return pts.join(' ');
+  }, [lightningBolt]);
+
   const arcPoints = useMemo(() => {
     if (!shot || shot.kind !== 'arc') return '';
-    const steps = 6;
+    const steps = 7;
     const pts: string[] = [];
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const px = shot.fromX + (shot.toX - shot.fromX) * t;
       const py = shot.fromY + (shot.toY - shot.fromY) * t;
-      const jitter = i === 0 || i === steps ? 0 : (i % 2 === 0 ? -10 : 10);
+      const jitter = i === 0 || i === steps ? 0 : i % 2 === 0 ? -12 : 12;
       pts.push(`${Math.round(px + jitter * 0.4)},${Math.round(py + jitter)}`);
     }
     return pts.join(' ');
   }, [shot]);
 
-  const danceClass = isDancing ? `demon-dance-${danceStyleIdx}` : !dragging && !isThrown ? 'animate-demon-bob' : '';
+  const danceClass = isLagged
+    ? 'animate-demon-lag'
+    : isDancing
+    ? `demon-dance-${danceStyleIdx}`
+    : !dragging && !isThrown
+    ? 'animate-demon-bob'
+    : '';
 
   return (
     <>
-      {/* Dynamic Mode Combat Layer: Creatures + Energy Bolt / Electric Arc + Impact Sparks */}
-      {(creature || shot || sparks.length > 0) && (
+      {/* Dynamic Combat, Portal, Katana, Fireball & Toggle Lightning Layer */}
+      {(enemy || shot || portals.length > 0 || slashes.length > 0 || sparks.length > 0 || lightningBolt) && (
         <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[39] overflow-hidden">
-          {creature && (
+          {/* Pixel Portals */}
+          {portals.map((p) => (
+            <div
+              key={p.id}
+              style={{
+                left: `${Math.round(p.x)}px`,
+                bottom: `${floorOffset + Math.round(p.bottomY)}px`,
+              }}
+              className="absolute flex h-24 w-16 items-center justify-center"
+            >
+              <div className="animate-portal-spin h-20 w-12 border-4 border-[#FF2A3B] bg-[#4A0E16]/80 shadow-[0_0_28px_rgba(255,42,59,0.85)]" />
+              <div className="absolute h-12 w-6 border-2 border-[#FF7B54] bg-[#0F0F12]/90" />
+            </div>
+          ))}
+
+          {/* Active Boss / Creature Sprite */}
+          {enemy && (
             <div
               style={{
-                left: `${Math.round(creature.x)}px`,
-                bottom: `${floorOffset + Math.round(creature.y)}px`,
-                transform: `scaleX(${creature.facing})`,
+                left: `${Math.round(enemy.x)}px`,
+                bottom: `${floorOffset + Math.round(enemy.y)}px`,
+                transform: `scaleX(${enemy.facing})`,
               }}
               className="absolute"
             >
-              <PixelCreatureSprite
-                kind={creature.kind}
-                flap={Math.sin(creature.flapPhase) > 0}
-              />
+              {enemy.kind === 'crow' ? (
+                <PixelCrowSprite flap={Math.sin(enemy.animFrame) > 0} />
+              ) : enemy.kind === 'trex' ? (
+                <PixelTRexSprite
+                  step={Math.sin(enemy.animFrame) > 0}
+                  jawOpen={enemy.jawOpen}
+                  charging={enemy.charging}
+                />
+              ) : enemy.kind === 'boss_robot' ? (
+                <PixelBossRobotSprite
+                  swinging={enemy.swingingKatana}
+                  hitFlash={enemy.hitFlash}
+                />
+              ) : (
+                <PixelElephantSprite
+                  step={Math.sin(enemy.animFrame) > 0}
+                  charging={enemy.charging}
+                />
+              )}
             </div>
           )}
 
-          {shot && (
+          {/* Katana Slashes */}
+          {slashes.map((sl) => (
+            <svg
+              key={sl.id}
+              style={{
+                left: `${Math.round(sl.x)}px`,
+                top: `${Math.round(sl.y)}px`,
+                transform: `rotate(${sl.angle}deg)`,
+              }}
+              width={sl.size}
+              height={sl.size}
+              viewBox="0 0 24 24"
+              className="pixelated absolute"
+              shapeRendering="crispEdges"
+            >
+              <polygon points="2,20 20,2 22,4 5,22" fill={sl.color} />
+              <polygon points="5,18 19,4 20,5 7,20" fill="#FFF1B8" />
+            </svg>
+          ))}
+
+          {/* Projectiles: Toggle Lightning, Fireball, Shockring, Electric Arc, Crimson Bolt */}
+          {(shot || lightningBolt) && (
             <svg className="pixelated fixed inset-0 h-full w-full" shapeRendering="crispEdges">
-              {shot.kind === 'bolt' ? (
+              {lightningBolt && (
+                <>
+                  <polyline
+                    points={lightningPath}
+                    fill="none"
+                    stroke="#00E5FF"
+                    strokeWidth="9"
+                    opacity="0.55"
+                  />
+                  <polyline
+                    points={lightningPath}
+                    fill="none"
+                    stroke="#FFF1B8"
+                    strokeWidth="3.5"
+                  />
+                </>
+              )}
+
+              {shot && shot.kind === 'fireball' && (
+                <g>
+                  <line
+                    x1={shot.fromX}
+                    y1={shot.fromY}
+                    x2={shot.toX}
+                    y2={shot.toY}
+                    stroke="#FF5533"
+                    strokeWidth="12"
+                    opacity="0.55"
+                  />
+                  <line
+                    x1={shot.fromX}
+                    y1={shot.fromY}
+                    x2={shot.toX}
+                    y2={shot.toY}
+                    stroke="#FFF1B8"
+                    strokeWidth="4"
+                  />
+                  <rect
+                    x={(shot.fromX + shot.toX) / 2 - 14}
+                    y={(shot.fromY + shot.toY) / 2 - 14}
+                    width="28"
+                    height="28"
+                    fill="#FF2A3B"
+                  />
+                  <rect
+                    x={(shot.fromX + shot.toX) / 2 - 9}
+                    y={(shot.fromY + shot.toY) / 2 - 9}
+                    width="18"
+                    height="18"
+                    fill="#FF7B54"
+                  />
+                  <rect
+                    x={(shot.fromX + shot.toX) / 2 - 4}
+                    y={(shot.fromY + shot.toY) / 2 - 4}
+                    width="8"
+                    height="8"
+                    fill="#FFF1B8"
+                  />
+                </g>
+              )}
+
+              {shot && (shot.kind === 'bolt' || shot.kind === 'feather' || shot.kind === 'shockring') && (
                 <>
                   <line
                     x1={shot.fromX}
                     y1={shot.fromY}
                     x2={shot.toX}
                     y2={shot.toY}
-                    stroke="#FF2A3B"
-                    strokeWidth="6"
-                    opacity="0.45"
+                    stroke={shot.color}
+                    strokeWidth={shot.kind === 'shockring' ? '10' : '6'}
+                    opacity="0.5"
                   />
                   <line
                     x1={shot.fromX}
                     y1={shot.fromY}
                     x2={shot.toX}
                     y2={shot.toY}
-                    stroke="#FF7B54"
+                    stroke="#FFF1B8"
                     strokeWidth="2.5"
                   />
                 </>
-              ) : (
+              )}
+
+              {shot && shot.kind === 'arc' && (
                 <>
                   <polyline
                     points={arcPoints}
                     fill="none"
                     stroke="#FF2A3B"
-                    strokeWidth="5"
+                    strokeWidth="6"
                     opacity="0.55"
                   />
                   <polyline
                     points={arcPoints}
                     fill="none"
                     stroke="#E6E6EE"
-                    strokeWidth="2"
+                    strokeWidth="2.5"
                   />
                 </>
               )}
-              <rect
-                x={shot.fromX - 6}
-                y={shot.fromY - 6}
-                width="12"
-                height="12"
-                fill="#FF7B54"
-                opacity="0.85"
-              />
             </svg>
           )}
 
+          {/* Pixel Particle Sparks */}
           {sparks.map((sp, i) => (
             <span
               key={i}
@@ -1214,7 +1986,7 @@ export function RobotMascot({
         </div>
       )}
 
-      {/* Main Demon Robot Overlay */}
+      {/* Main Bigger Demon Robot Companion */}
       <div
         style={{
           left: `${Math.round(x)}px`,
@@ -1223,27 +1995,28 @@ export function RobotMascot({
         }}
         className="pointer-events-none fixed z-40 select-none"
       >
-        {/* Subtle crimson dance floor glow */}
-        {isDancing && (
+        {isOverdrive && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-6 bg-[#FF2A3B]/20 blur-xl animate-pulse"
+            className="pointer-events-none absolute -inset-7 bg-[#FF2A3B]/25 blur-xl animate-pulse"
           />
         )}
 
         {/* Ground Shadow */}
-        <div
-          aria-hidden="true"
-          style={{
-            transform: `scaleX(${(isDancing ? 1.2 : shadowScale).toFixed(2)})`,
-            opacity: (isDancing ? 0.85 : shadowOpacity).toFixed(2),
-            backgroundColor: isListening || isCharging ? '#FF2A3B' : '#000000',
-          }}
-          className="pointer-events-none mx-auto h-2 w-12 blur-sm transition-colors"
-        />
+        {!hiddenInPortal && (
+          <div
+            aria-hidden="true"
+            style={{
+              transform: `scaleX(${(isDancing ? 1.2 : shadowScale).toFixed(2)})`,
+              opacity: (isDancing ? 0.85 : shadowOpacity).toFixed(2),
+              backgroundColor: isLagged ? '#00E5FF' : isListening || isCharging || isOverdrive ? '#FF2A3B' : '#000000',
+            }}
+            className="pointer-events-none mx-auto h-2.5 w-16 blur-sm transition-colors"
+          />
+        )}
 
-        {/* Thought / Status Bubble */}
-        {(isThinking || isSearching || Boolean(statusText)) && !isListening && (
+        {/* Thought / Lag / Status Bubble */}
+        {(isThinking || isSearching || isLagged || Boolean(statusText)) && !isListening && !hiddenInPortal && (
           <div
             aria-live="polite"
             className={`pointer-events-none absolute z-50 flex flex-col ${
@@ -1257,10 +2030,16 @@ export function RobotMascot({
           >
             <div
               style={{ maxWidth: `${Math.round(statusBubbleMaxW)}px` }}
-              className="hud-panel-sm flex items-center gap-2 border-[#FF2A3B]/55 bg-[#16161C] px-3 py-2 font-mono text-[11px] font-medium text-[#E6E6EE] shadow-[0_12px_28px_rgba(0,0,0,0.75)]"
+              className={`hud-panel-sm flex items-center gap-2 px-3 py-2 font-mono text-[11px] font-medium text-[#E6E6EE] shadow-[0_12px_28px_rgba(0,0,0,0.75)] ${
+                isLagged ? 'border-cyan-400 bg-[#0F1722]' : 'border-[#FF2A3B]/55 bg-[#16161C]'
+              }`}
             >
               {statusText ? (
                 <span className="line-clamp-2 leading-snug break-words [overflow-wrap:anywhere]">{statusText}</span>
+              ) : isLagged ? (
+                <span className="whitespace-nowrap text-cyan-300">
+                  SIGNAL LAGGED ⚡ [{effectiveMode.toUpperCase()}]
+                </span>
               ) : isSearching ? (
                 <>
                   <Search className="h-3.5 w-3.5 shrink-0 text-[#FF2A3B]" aria-hidden="true" />
@@ -1329,8 +2108,8 @@ export function RobotMascot({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           aria-label={
-            isDancing
-              ? 'Justice demon robot is dancing — tap to chat'
+            isBirdForm
+              ? 'Justice companion transformed into Crimson Bird — tap to chat or grab to interrupt'
               : isListening
               ? 'Justice is listening — tap to open'
               : isOpen
@@ -1340,44 +2119,53 @@ export function RobotMascot({
           aria-expanded={isOpen}
           title={
             effectiveMode === 'dynamic'
-              ? 'Dynamic mode · Tap to chat or drag & throw!'
-              : effectiveMode === 'dance'
-              ? 'Dance mode · Tap to chat!'
-              : 'Tap to chat · Drag & throw'
+              ? 'Dynamic mode · Tap to chat or drag & throw to interrupt!'
+              : 'Normal low-end mode · Tap to chat or drag & throw!'
           }
           style={{
             transform: `translateY(${(-yFromFloor).toFixed(1)}px) rotate(${tiltAngle.toFixed(
               1
             )}deg) scale(${squash.sx.toFixed(2)}, ${squash.sy.toFixed(2)})`,
+            opacity: hiddenInPortal ? 0 : 1,
           }}
-          className="pointer-events-auto relative -mt-2 flex touch-none cursor-grab flex-col items-center outline-none active:cursor-grabbing"
+          className="pointer-events-auto relative -mt-2 flex touch-none cursor-grab flex-col items-center outline-none transition-opacity duration-150 active:cursor-grabbing"
         >
           {isListening && (
             <span className="pointer-events-none absolute inset-0 animate-ping border-2 border-[#FF2A3B]/55" />
           )}
 
           <div className={`relative ${danceClass}`}>
-            <DemonRobotPixelSprite
-              mood={mood}
-              voiceMode={voiceMode}
-              isPlaying={isPlaying}
-              isDancing={isDancing}
-              isVictory={isVictory}
-              isCharging={isCharging}
-              isBounced={isBouncedFace}
-              isThrown={isThrown || dragging}
-              blink={blink}
-              eqPulse={eqPulse}
-              wingFrame={wingFrame}
-              scanOffset={scanOffset}
-              facing={facing}
-              showCannon={isDynamic && (isCharging || Boolean(shot) || Boolean(creature))}
-            />
+            {isBirdForm ? (
+              <div style={{ transform: `scaleX(${facing})` }}>
+                <PixelBirdFormSprite flap={wingFrame === 0} />
+              </div>
+            ) : (
+              <DemonRobotPixelSprite
+                mood={mood}
+                voiceMode={voiceMode}
+                isPlaying={isPlaying}
+                isDancing={isDancing}
+                isVictory={isVictory}
+                isCharging={isCharging}
+                isOverdrive={isOverdrive}
+                isBlocking={isBlocking}
+                isLagged={isLagged}
+                hasKatana={hasKatana}
+                isBounced={isBouncedFace}
+                isThrown={isThrown || dragging}
+                blink={blink}
+                eqPulse={eqPulse}
+                wingFrame={wingFrame}
+                scanOffset={scanOffset}
+                facing={facing}
+                showCannon={isDynamic && (isCharging || Boolean(shot) || Boolean(enemy))}
+              />
+            )}
 
-            {voiceMode === 'armed' && (
+            {voiceMode === 'armed' && !hiddenInPortal && (
               <span
                 title="Wake phrase ready"
-                className="absolute -right-0.5 top-0 flex h-4 w-4 items-center justify-center border border-[#0F0F12] bg-emerald-500 text-[#0F0F12]"
+                className="absolute right-0 top-0 flex h-4 w-4 items-center justify-center border border-[#0F0F12] bg-emerald-500 text-[#0F0F12]"
               >
                 <Mic className="h-2.5 w-2.5" aria-hidden="true" />
               </span>

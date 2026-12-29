@@ -120,16 +120,16 @@ export function LibraryScreen() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121217] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[var(--accent-color)]/35 hover:bg-[#19191F] whitespace-nowrap"
+            className="hud-btn inline-flex min-h-[40px] items-center gap-1.5 border-2 border-[#2C2C36] bg-[#16161C] px-3.5 py-2 font-display text-xs font-medium text-[#E6E6EE] transition-colors hover:border-[#FF2A3B]/60 hover:bg-[#1C1C24] whitespace-nowrap"
           >
-            <Upload className="h-3.5 w-3.5 text-[#A1A1AA]" aria-hidden="true" />
+            <Upload className="h-3.5 w-3.5 text-[#FF5533]" aria-hidden="true" />
             Import Audio Files
           </button>
           {!isCloudSynced && (
             <button
               type="button"
               onClick={() => setActiveScreen('profile')}
-              className="min-h-[40px] rounded-lg border border-white/[0.08] bg-[#19191F] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[var(--accent-color)]/40 whitespace-nowrap"
+              className="hud-btn min-h-[40px] border-2 border-[#2C2C36] bg-[#16161C] px-3.5 py-2 font-display text-xs font-medium text-[#E6E6EE] transition-colors hover:border-[#FF2A3B] whitespace-nowrap"
             >
               Sign in to sync
             </button>
@@ -138,7 +138,7 @@ export function LibraryScreen() {
       </div>
 
       {/* Segmented tabs */}
-      <div className="flex w-fit flex-wrap items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121217] p-1">
+      <div className="hud-panel-sm flex w-fit flex-wrap items-center gap-1 border-2 border-[#2C2C36] bg-[#16161C] p-1">
         {(
           [
             { id: 'playlists', label: `Playlists (${playlists.length})` },
@@ -152,8 +152,8 @@ export function LibraryScreen() {
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={`min-h-[36px] rounded-md px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
-              tab === item.id ? 'bg-[#19191F] text-[#F4F1F2]' : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
+            className={`hud-btn min-h-[36px] px-4 py-2 font-display text-xs font-medium transition-colors whitespace-nowrap ${
+              tab === item.id ? 'bg-[#FF2A3B] text-[#0F0F12]' : 'text-[#A1A1B5] hover:text-[#E6E6EE]'
             }`}
           >
             {item.label}
@@ -163,25 +163,25 @@ export function LibraryScreen() {
 
       {tab === 'playlists' && (
         <div className="space-y-6">
-          <form onSubmit={handleCreate} className="grid gap-3 rounded-xl border border-white/[0.08] bg-[#121217] p-5 sm:grid-cols-[1fr_1.4fr_auto]">
+          <form onSubmit={handleCreate} className="hud-panel grid gap-3 p-5 sm:grid-cols-[1fr_1.4fr_auto]">
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Playlist title"
-              className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
+              className="h-11 border-2 border-[#2C2C36] bg-[#0F0F12] px-3.5 text-sm text-[#E6E6EE] placeholder:text-[#7E7E90] focus:border-[#FF2A3B] focus:outline-none"
             />
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Short description (optional)"
-              className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
+              className="h-11 border-2 border-[#2C2C36] bg-[#0F0F12] px-3.5 text-sm text-[#E6E6EE] placeholder:text-[#7E7E90] focus:border-[#FF2A3B] focus:outline-none"
             />
             <button
               type="submit"
               disabled={!title.trim()}
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-color)] px-4 text-sm font-semibold text-[#09090C] transition-colors hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
+              className="hud-btn inline-flex h-11 items-center justify-center gap-1.5 bg-[#FF2A3B] px-4 font-display text-xs font-semibold text-[#0F0F12] transition-colors hover:bg-[#FF5533] disabled:opacity-50 whitespace-nowrap"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Create

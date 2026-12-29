@@ -180,7 +180,7 @@ export function FullPlayer() {
             <ChevronDown className="h-6 w-6" aria-hidden="true" />
           </button>
 
-          <div className="flex min-w-0 shrink items-center gap-0.5 overflow-hidden rounded-lg border border-white/[0.08] bg-[#121217] p-1 sm:gap-1">
+          <div className="hud-panel-sm flex min-w-0 shrink items-center gap-0.5 overflow-hidden border-2 border-[#2C2C36] bg-[#16161C] p-1 sm:gap-1">
             {(
               [
                 { id: 'now', label: 'Player' },
@@ -191,10 +191,10 @@ export function FullPlayer() {
                 key={tab.id}
                 type="button"
                 onClick={() => setPanel(tab.id)}
-                className={`min-h-[34px] rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap sm:px-3 sm:text-xs ${
+                className={`hud-btn min-h-[34px] px-2.5 py-1.5 font-display text-[11px] font-medium transition-colors whitespace-nowrap sm:px-3 sm:text-xs ${
                   panel === tab.id
-                    ? 'bg-[#19191F] text-[#F4F1F2]'
-                    : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
+                    ? 'bg-[#FF2A3B] text-[#0F0F12]'
+                    : 'text-[#A1A1B5] hover:text-[#E6E6EE]'
                 }`}
               >
                 {tab.label}
@@ -206,7 +206,7 @@ export function FullPlayer() {
             type="button"
             onClick={() => setShowPlaylistPicker((prev) => !prev)}
             aria-label="Add to playlist"
-            className="flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-[#19191F] sm:w-11"
+            className="flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-[#E6E6EE] transition-colors hover:bg-[#16161C] sm:w-11"
           >
             <ListPlus className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -214,14 +214,14 @@ export function FullPlayer() {
 
         {/* Add-to-playlist popover (floating overlay so it never shifts the YouTube dock) */}
         {showPlaylistPicker && (
-          <div className="fixed right-4 top-[62px] z-[70] w-[min(calc(100vw-32px),360px)] rounded-xl border border-white/[0.1] bg-[#19191F] p-4 shadow-2xl shadow-black/80 sm:right-8">
+          <div className="hud-panel fixed right-4 top-[62px] z-[70] w-[min(calc(100vw-32px),360px)] border-2 border-[#2C2C36] bg-[#16161C] p-4 shadow-2xl shadow-black/80 sm:right-8">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-sm font-semibold text-[#F4F1F2]">Add to playlist</h3>
+              <h3 className="font-display text-sm font-semibold text-[#E6E6EE]">Add to playlist</h3>
               <button
                 type="button"
                 onClick={() => setShowPlaylistPicker(false)}
                 aria-label="Close playlist picker"
-                className="-mr-2 -my-2 flex h-11 w-11 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#F4F1F2]"
+                className="-mr-2 -my-2 flex h-11 w-11 items-center justify-center text-[#A1A1B5] hover:bg-white/[0.06] hover:text-[#E6E6EE]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -232,12 +232,12 @@ export function FullPlayer() {
                 value={newPlaylistName}
                 onChange={(e) => setNewPlaylistName(e.target.value)}
                 placeholder="New playlist name"
-                className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#09090C] px-3 py-2 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
+                className="min-h-[44px] min-w-0 flex-1 border-2 border-[#2C2C36] bg-[#0F0F12] px-3 py-2 text-sm text-[#E6E6EE] placeholder:text-[#7E7E90] focus:border-[#FF2A3B] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleCreateAndAdd}
-                className="min-h-[44px] rounded-lg bg-[#E34855] px-3.5 py-2 text-xs font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 whitespace-nowrap"
+                className="hud-btn min-h-[44px] bg-[#FF2A3B] px-3.5 py-2 font-display text-xs font-semibold text-[#0F0F12] transition-colors hover:bg-[#FF5533] whitespace-nowrap"
               >
                 Create & Add
               </button>

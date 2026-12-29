@@ -89,8 +89,8 @@ interface PlayerContextValue {
   trackEndedNonce: number;
   dynamicMode: boolean;
   toggleDynamicMode: () => void;
-  robotMode: 'normal' | 'dance' | 'dynamic';
-  setRobotMode: (mode: 'normal' | 'dance' | 'dynamic') => void;
+  robotMode: 'normal' | 'dynamic';
+  setRobotMode: (mode: 'normal' | 'dynamic') => void;
 
   // Library & synced state (Firestore when signed in, localStorage when guest)
   isCloudSynced: boolean;
@@ -211,9 +211,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [broadcastLock, setBroadcastLockState] = useState(false);
   const [trackEndedNonce, setTrackEndedNonce] = useState(0);
-  const [robotMode, setRobotModeState] = useState<'normal' | 'dance' | 'dynamic'>(() => {
+  const [robotMode, setRobotModeState] = useState<'normal' | 'dynamic'>(() => {
     const saved = readStorage<string>(STORAGE_KEYS.robotMode, '');
-    if (saved === 'normal' || saved === 'dance' || saved === 'dynamic') return saved;
+    if (saved === 'normal' || saved === 'dynamic') return saved;
     return readStorage<boolean>(STORAGE_KEYS.dynamicMode, true) ? 'dynamic' : 'normal';
   });
   const dynamicMode = robotMode === 'dynamic';
@@ -238,7 +238,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setLocalFiles((prev) => [...tracks, ...prev]);
   }, []);
 
-  const setRobotMode = useCallback((mode: 'normal' | 'dance' | 'dynamic') => {
+  const setRobotMode = useCallback((mode: 'normal' | 'dynamic') => {
     setRobotModeState(mode);
     try {
       localStorage.setItem(STORAGE_KEYS.robotMode, JSON.stringify(mode));
@@ -250,7 +250,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const toggleDynamicMode = useCallback(() => {
     setRobotModeState((prev) => {
-      const next: 'normal' | 'dance' | 'dynamic' = prev === 'dynamic' ? 'normal' : 'dynamic';
+      const next: 'normal' | 'dynamic' = prev === 'dynamic' ? 'normal' : 'dynamic';
       try {
         localStorage.setItem(STORAGE_KEYS.robotMode, JSON.stringify(next));
         localStorage.setItem(STORAGE_KEYS.dynamicMode, JSON.stringify(next === 'dynamic'));

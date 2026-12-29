@@ -267,38 +267,53 @@ export function playVoiceChime(kind: 'wake' | 'send' | 'cancel'): void {
 }
 
 /**
- * Cute soft rubbery boing sound when the robot bounces off the floor or walls.
+ * Punchy, clearly audible multi-layered bounce sound when the robot hits walls or floor.
  */
 export function playBounceSound(intensity = 0.6): void {
   const ctx = getChimeContext();
   if (!ctx) return;
 
-  const k = Math.max(0.18, Math.min(1, intensity));
+  const k = Math.max(0.28, Math.min(1.2, intensity));
   const now = ctx.currentTime;
   try {
+    // Main resonant boing sweep
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
-    const baseFreq = 190 + (1 - k) * 90;
+    osc.type = 'triangle';
+    const baseFreq = 180 + (1 - Math.min(1, k)) * 85;
     osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, now + 0.055);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, now + 0.13);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.85, now + 0.055);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.88, now + 0.17);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.09 * k, now + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    gain.gain.exponentialRampToValueAtTime(Math.min(0.32, 0.24 * k), now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
 
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.15);
+    osc.stop(now + 0.19);
+
+    // Sub-bass impact thump
+    const thump = ctx.createOscillator();
+    const thumpGain = ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(118, now);
+    thump.frequency.exponentialRampToValueAtTime(44, now + 0.1);
+    thumpGain.gain.setValueAtTime(0.0001, now);
+    thumpGain.gain.exponentialRampToValueAtTime(Math.min(0.28, 0.2 * k), now + 0.008);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+    thump.connect(thumpGain);
+    thumpGain.connect(ctx.destination);
+    thump.start(now);
+    thump.stop(now + 0.12);
   } catch {
     // Ignore audio errors
   }
 }
 
 /**
- * Subtle playful rising chirp when the robot is tossed upward quickly.
+ * Rising chirp when the robot is tossed upward quickly.
  */
 export function playThrowSound(): void {
   const ctx = getChimeContext();
@@ -309,15 +324,125 @@ export function playThrowSound(): void {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(280, now);
-    osc.frequency.exponentialRampToValueAtTime(590, now + 0.11);
+    osc.frequency.setValueAtTime(260, now);
+    osc.frequency.exponentialRampToValueAtTime(660, now + 0.13);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.045, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.13);
+    osc.stop(now + 0.15);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+/**
+ * Crackling electric lightning bolt sound when switching Normal <-> Dynamic mode.
+ */
+export function playLightningSound(): void {
+  const ctx = getChimeContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1180, now);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.09);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.15);
+    osc.frequency.exponentialRampToValueAtTime(85, now + 0.34);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.18, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.08, now + 0.14);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.38);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+/**
+ * Deep roar + whoosh for T-Rex / Crimson Dragon fireball attacks.
+ */
+export function playFireballSound(): void {
+  const ctx = getChimeContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(72, now + 0.28);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.14, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.32);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+/**
+ * Sci-fi resonant warp sweep when opening/exiting a portal.
+ */
+export function playPortalSound(): void {
+  const ctx = getChimeContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(720, now + 0.14);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.26);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.13, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+/**
+ * Sharp metallic katana slash chime during boss duel.
+ */
+export function playSlashSound(): void {
+  const ctx = getChimeContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1450, now);
+    osc.frequency.exponentialRampToValueAtTime(320, now + 0.11);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.15, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.14);
   } catch {
     // Ignore audio errors
   }

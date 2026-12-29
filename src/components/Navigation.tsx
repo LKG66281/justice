@@ -102,7 +102,7 @@ export function DesktopSidebar() {
                   className={`h-4 w-4 shrink-0 ${active ? 'text-[#FF2A3B]' : 'text-[#7E7E90]'}`}
                   aria-hidden="true"
                 />
-                <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
+                <span className="min-w-0 flex-1 truncate text-left font-display text-xs tracking-wide">{item.label}</span>
                 {showSocialUnread && (
                   <span
                     aria-label="Unread chat messages"
@@ -135,7 +135,7 @@ export function DesktopSidebar() {
                   className={`h-4 w-4 shrink-0 ${active ? 'text-[#FF2A3B]' : 'text-[#7E7E90]'}`}
                   aria-hidden="true"
                 />
-                <span className="min-w-0 flex-1 truncate text-left">Analytics</span>
+                <span className="min-w-0 flex-1 truncate text-left font-display text-xs tracking-wide">Analytics</span>
               </button>
             );
           })()}
@@ -237,7 +237,7 @@ export function DesktopSidebar() {
           <button
             type="button"
             onClick={() => setActiveScreen('profile')}
-            className="hud-btn flex min-h-[42px] w-full items-center justify-center gap-2 border-2 border-[#2C2C36] bg-[#16161C] px-3 py-2 text-xs font-semibold text-[#E6E6EE] transition-colors hover:border-[#FF2A3B] hover:bg-[#1C1C24]"
+            className="hud-btn flex min-h-[42px] w-full items-center justify-center gap-2 border-2 border-[#2C2C36] bg-[#16161C] px-3 py-2 font-display text-xs font-semibold text-[#E6E6EE] transition-colors hover:border-[#FF2A3B] hover:bg-[#1C1C24]"
           >
             <LogIn className="h-3.5 w-3.5 text-[#FF2A3B]" aria-hidden="true" />
             <span>Log in / Sign up</span>
@@ -394,7 +394,7 @@ export function MobileBottomNav() {
                   />
                 )}
               </span>
-              <span className="font-mono text-[9px] font-medium uppercase leading-none">{item.shortLabel}</span>
+              <span className="font-display text-[9px] font-medium uppercase leading-none tracking-wide">{item.shortLabel}</span>
             </button>
           );
         })}

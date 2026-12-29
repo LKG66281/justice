@@ -339,7 +339,7 @@ export function HomeScreen() {
             <button
               type="button"
               onClick={() => setActiveScreen('search')}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#E34855] px-5 py-3 text-sm font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 whitespace-nowrap"
+              className="hud-btn inline-flex min-h-[44px] items-center gap-2 bg-[#FF2A3B] px-5 py-3 font-display text-xs font-semibold tracking-wider text-[#0F0F12] transition-colors hover:bg-[#FF5533] whitespace-nowrap"
             >
               Start Listening
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -347,9 +347,9 @@ export function HomeScreen() {
             <button
               type="button"
               onClick={() => setActiveScreen('discover')}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/[0.08] bg-[#121217] px-5 py-3 text-sm font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/35 hover:bg-[#19191F] whitespace-nowrap"
+              className="hud-btn inline-flex min-h-[44px] items-center gap-2 border-2 border-[#2C2C36] bg-[#16161C] px-5 py-3 font-display text-xs font-medium text-[#E6E6EE] transition-colors hover:border-[#FF2A3B]/65 hover:bg-[#1C1C24] whitespace-nowrap"
             >
-              <Sparkles className="h-4 w-4 text-[#E34855]" aria-hidden="true" />
+              <Sparkles className="h-4 w-4 text-[#FF2A3B]" aria-hidden="true" />
               Explore Moods
             </button>
           </div>
@@ -412,7 +412,7 @@ export function HomeScreen() {
               Explore by timeframe and genre
             </p>
           </div>
-          <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121217] p-1">
+          <div className="hud-panel-sm flex items-center gap-1 border-2 border-[#2C2C36] bg-[#16161C] p-1">
             {(
               [
                 { id: 'week', label: 'Week' },
@@ -424,10 +424,10 @@ export function HomeScreen() {
                 key={opt.id}
                 type="button"
                 onClick={() => setTrendTime(opt.id)}
-                className={`min-h-[34px] rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`hud-btn min-h-[34px] px-3 py-1.5 font-display text-xs font-medium transition-colors whitespace-nowrap ${
                   trendTime === opt.id
-                    ? 'bg-[#19191F] text-[#F4F1F2]'
-                    : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
+                    ? 'bg-[#FF2A3B] text-[#0F0F12]'
+                    : 'text-[#A1A1B5] hover:text-[#E6E6EE]'
                 }`}
               >
                 {opt.label}
@@ -442,10 +442,10 @@ export function HomeScreen() {
               key={genre}
               type="button"
               onClick={() => setTrendGenre(genre)}
-              className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`hud-btn min-h-[36px] border-2 px-3 py-1.5 font-display text-xs font-medium transition-colors whitespace-nowrap ${
                 trendGenre === genre
-                  ? 'border-[#E34855]/60 bg-[var(--accent-soft)]/25 text-[#F4F1F2]'
-                  : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA] hover:border-white/[0.16] hover:text-[#F4F1F2]'
+                  ? 'border-[#FF2A3B] bg-[#4A0E16]/55 text-[#E6E6EE]'
+                  : 'border-[#2C2C36] bg-[#16161C] text-[#A1A1B5] hover:border-[#FF5533]/60 hover:text-[#E6E6EE]'
               }`}
             >
               {genre}
@@ -654,9 +654,9 @@ export function HomeScreen() {
               key={col.id}
               type="button"
               onClick={() => openMoodSearch(col.searchQuery)}
-              className="group overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217] text-left transition-colors hover:border-[#E34855]/45"
+              className="hud-panel group overflow-hidden border-[#2C2C36] bg-[#16161C] text-left transition-colors hover:border-[#FF2A3B]/65"
             >
-              <div className="aspect-square overflow-hidden">
+              <div className="aspect-[4/3] overflow-hidden">
                 <SafeImage
                   src={col.imageUrl}
                   alt={col.title}
@@ -665,8 +665,8 @@ export function HomeScreen() {
                 />
               </div>
               <div className="p-4">
-                <h3 className="font-display text-sm font-semibold text-[#F4F1F2]">{col.title}</h3>
-                <p className="mt-1 text-xs text-[#A1A1AA]">{col.subtitle}</p>
+                <h3 className="font-display text-sm font-semibold text-[#E6E6EE]">{col.title}</h3>
+                <p className="mt-1 text-xs text-[#A1A1B5]">{col.subtitle}</p>
               </div>
             </button>
           ))}

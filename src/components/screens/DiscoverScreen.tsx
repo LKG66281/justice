@@ -122,28 +122,28 @@ export function DiscoverScreen() {
   return (
     <div className="space-y-9">
       <div>
-        <h1 className="font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">Discover</h1>
-        <p className="mt-1 max-w-2xl text-sm text-[#A1A1AA]">
-          Pick a mood or live radio genre to start listening right away.
+        <h1 className="font-display text-3xl font-bold tracking-tight text-[#E6E6EE]">Discover</h1>
+        <p className="mt-1 max-w-2xl text-sm text-[#A1A1B5]">
+          Pick a popular soundscape, mood, or live radio genre to start listening right away.
         </p>
       </div>
 
       {weightedMoods.length > 0 && (
         <section className="space-y-3">
-          <h2 className="font-display text-xl font-semibold text-[#F4F1F2]">Your Mood Mix</h2>
+          <h2 className="font-display text-xl font-semibold text-[#E6E6EE]">Your Mood Mix</h2>
           <div className="flex flex-wrap gap-2">
             {weightedMoods.map((item) => (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => loadMood(item.label, item.searchQuery, 1, false)}
-                className={`min-h-[40px] rounded-lg border px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`hud-btn min-h-[40px] border-2 px-4 py-2 font-display text-xs font-medium transition-colors whitespace-nowrap ${
                   selectedTitle === item.label
-                    ? 'border-[var(--accent-color)]/60 bg-[var(--accent-soft)]/25 text-[#F4F1F2]'
-                    : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA] hover:border-white/[0.16] hover:text-[#F4F1F2]'
+                    ? 'border-[#FF2A3B] bg-[#4A0E16]/55 text-[#E6E6EE]'
+                    : 'border-[#2C2C36] bg-[#16161C] text-[#A1A1B5] hover:border-[#FF5533]/60 hover:text-[#E6E6EE]'
                 }`}
               >
-                {item.label} · {item.percent}%
+                {item.label} <span className="font-mono text-[#FF7B54]">· {item.percent}%</span>
               </button>
             ))}
           </div>
@@ -151,17 +151,17 @@ export function DiscoverScreen() {
       )}
 
       <section className="space-y-4">
-        <h2 className="font-display text-xl font-semibold text-[#F4F1F2]">Mood & Soundscapes</h2>
+        <h2 className="font-display text-xl font-semibold text-[#E6E6EE]">Trending Soundscapes &amp; Vibes</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {orderedMoods.map((mood) => (
             <button
               key={mood.id}
               type="button"
               onClick={() => loadMood(mood.title, mood.searchQuery, 1, false)}
-              className={`group relative overflow-hidden rounded-xl border bg-[#121217] text-left transition-colors ${
+              className={`hud-panel group relative overflow-hidden bg-[#16161C] text-left transition-colors ${
                 selectedTitle === mood.title
-                  ? 'border-[#E34855]'
-                  : 'border-white/[0.08] hover:border-white/[0.18]'
+                  ? 'border-[#FF2A3B] shadow-[0_0_24px_rgba(255,42,59,0.28)]'
+                  : 'border-[#2C2C36] hover:border-[#FF2A3B]/65'
               }`}
             >
               <div className="aspect-[4/3] overflow-hidden">
@@ -172,10 +172,10 @@ export function DiscoverScreen() {
                   className="h-full w-full transition-transform duration-300 group-hover:scale-105"
                 />
               </div>
-              <div className="absolute inset-0 bg-gradient-to-t from-[#09090C]/92 via-[#09090C]/30 to-transparent" />
-              <div className="absolute bottom-4 left-4 right-4">
-                <p className="font-display text-sm font-semibold text-[#F4F1F2]">{mood.title}</p>
-                <p className="mt-0.5 text-xs text-[#A1A1AA]">{mood.subtitle}</p>
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0F0F12]/95 via-[#0F0F12]/35 to-transparent" />
+              <div className="absolute bottom-3.5 left-3.5 right-3.5">
+                <p className="font-display text-sm font-semibold tracking-wide text-[#E6E6EE]">{mood.title}</p>
+                <p className="mt-0.5 text-xs text-[#A1A1B5]">{mood.subtitle}</p>
               </div>
             </button>
           ))}
@@ -184,8 +184,8 @@ export function DiscoverScreen() {
 
       <section className="space-y-3">
         <div className="flex items-center gap-2">
-          <Radio className="h-4.5 w-4.5 text-[#E34855]" aria-hidden="true" />
-          <h2 className="font-display text-xl font-semibold text-[#F4F1F2]">Live Radio by Genre</h2>
+          <Radio className="h-4.5 w-4.5 text-[#FF2A3B]" aria-hidden="true" />
+          <h2 className="font-display text-xl font-semibold text-[#E6E6EE]">Live Radio by Genre</h2>
         </div>
         <div className="flex flex-wrap gap-2">
           {RADIO_GENRES.map((genre) => (
@@ -193,10 +193,10 @@ export function DiscoverScreen() {
               key={genre.id}
               type="button"
               onClick={() => loadRadioGenre(genre.label, genre.id, 1, false)}
-              className={`min-h-[40px] rounded-lg border px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`hud-btn min-h-[40px] border-2 px-4 py-2 font-display text-xs font-medium transition-colors whitespace-nowrap ${
                 selectedTitle === `${genre.label} Live Radio`
-                  ? 'border-[#E34855]/60 bg-[#761B2B]/25 text-[#F4F1F2]'
-                  : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA] hover:border-white/[0.16] hover:text-[#F4F1F2]'
+                  ? 'border-[#FF2A3B] bg-[#4A0E16]/55 text-[#E6E6EE]'
+                  : 'border-[#2C2C36] bg-[#16161C] text-[#A1A1B5] hover:border-[#FF5533]/60 hover:text-[#E6E6EE]'
               }`}
             >
               {genre.label}
@@ -208,33 +208,35 @@ export function DiscoverScreen() {
       {selectedTitle && (
         <section ref={resultsRef} className="scroll-mt-16 space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-base font-semibold text-[#F4F1F2]">
+            <h2 className="font-display text-base font-semibold text-[#E6E6EE]">
               {selectedTitle}
-              {!loading && tracks.length > 0 ? ` · ${tracks.length}` : ''}
+              {!loading && tracks.length > 0 ? (
+                <span className="font-mono text-xs text-[#FF7B54]"> · {tracks.length}</span>
+              ) : null}
             </h2>
             <button
               type="button"
               onClick={() => setActiveScreen('search')}
-              className="min-h-[36px] text-xs font-medium text-[#A1A1AA] hover:text-[#F4F1F2]"
+              className="min-h-[36px] font-display text-xs font-medium text-[#A1A1B5] hover:text-[#FF2A3B]"
             >
               Open full search
             </button>
           </div>
           {loading ? (
-            <div className="rounded-xl border border-white/[0.08] bg-[#121217] px-5 py-8 text-center text-sm text-[#A1A1AA]">
+            <div className="hud-panel-sm px-5 py-8 text-center font-mono text-xs uppercase tracking-wider text-[#A1A1B5]">
               Loading {selectedTitle}…
             </div>
           ) : error ? (
-            <div className="rounded-xl border border-[#E34855]/30 bg-[#761B2B]/20 px-5 py-6 text-center text-sm text-[#F4F1F2]">
+            <div className="hud-panel-sm border-[#FF2A3B]/45 bg-[#4A0E16]/25 px-5 py-6 text-center text-sm text-[#E6E6EE]">
               {error}
             </div>
           ) : tracks.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-5 py-8 text-center text-sm text-[#A1A1AA]">
+            <div className="hud-panel-sm border-dashed border-[#2C2C36] bg-[#16161C]/60 px-5 py-8 text-center text-sm text-[#A1A1B5]">
               No playable results returned for {selectedTitle}.
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
+              <div className="hud-panel divide-y divide-[#2C2C36] overflow-hidden bg-[#16161C]">
                 {tracks.map((track) => (
                   <TrackRow key={track.id} track={track} queueContext={tracks} />
                 ))}
@@ -249,7 +251,7 @@ export function DiscoverScreen() {
                         ? loadRadioGenre(selectedTitle.replace(/ Live Radio$/, ''), selectedQuery, page + 1, true)
                         : loadMood(selectedTitle, selectedQuery, page + 1, true)
                     }
-                    className="min-h-[44px] rounded-lg border border-white/[0.08] bg-[#121217] px-5 py-2.5 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/40 hover:bg-[#19191F] disabled:opacity-50"
+                    className="hud-btn min-h-[44px] border-2 border-[#2C2C36] bg-[#16161C] px-5 py-2.5 font-display text-xs font-medium text-[#E6E6EE] transition-colors hover:border-[#FF2A3B] hover:bg-[#1C1C24] disabled:opacity-50"
                   >
                     {loadingMore ? 'Loading more…' : 'Load more'}
                   </button>
