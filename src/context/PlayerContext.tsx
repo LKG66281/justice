@@ -340,46 +340,50 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       isCancelled: () => boolean
     ) => {
       if (seeded.length === 0) return;
-      await Promise.allSettled(
-        seeded.map(async ({ playlist, seedQuery }) => {
-          try {
-            const { status, data } = await searchCatalogue<Track>(seedQuery, 'tracks', 8, {
-              provider: 'all',
-              reason: 'playlist_seed',
-              allowYoutubeFallback: false,
-            });
-            if (isCancelled() || status >= 400) return;
-            const playable = (data.items ?? []).filter(
-              (t) =>
-                !t.isLive &&
-                !t.isDemoSynth &&
-                (t.availability === 'full' || t.availability === 'embed_only' || t.availability === 'preview')
-            );
-            const picked = playable.slice(0, 5);
-            if (picked.length === 0) return;
+      for (let i = 0; i < seeded.length; i += 2) {
+        if (isCancelled()) return;
+        const batch = seeded.slice(i, i + 2);
+        await Promise.allSettled(
+          batch.map(async ({ playlist, seedQuery }) => {
+            try {
+              const { status, data } = await searchCatalogue<Track>(seedQuery, 'tracks', 8, {
+                provider: 'all',
+                reason: 'playlist_seed',
+                allowYoutubeFallback: false,
+              });
+              if (isCancelled() || status >= 400) return;
+              const playable = (data.items ?? []).filter(
+                (t) =>
+                  !t.isLive &&
+                  !t.isDemoSynth &&
+                  (t.availability === 'full' || t.availability === 'embed_only' || t.availability === 'preview')
+              );
+              const picked = playable.slice(0, 5);
+              if (picked.length === 0) return;
 
-            picked.forEach(rememberTrack);
-            const nextIds = picked.map((t) => t.id);
+              picked.forEach(rememberTrack);
+              const nextIds = picked.map((t) => t.id);
 
-            setPlaylists((prev) =>
-              prev.map((p) =>
-                p.id === playlist.id && p.trackIds.length === 0
-                  ? { ...p, trackIds: nextIds, updatedAt: new Date().toISOString() }
-                  : p
-              )
-            );
+              setPlaylists((prev) =>
+                prev.map((p) =>
+                  p.id === playlist.id && p.trackIds.length === 0
+                    ? { ...p, trackIds: nextIds, updatedAt: new Date().toISOString() }
+                    : p
+                )
+              );
 
-            if (activeUid) {
-              await updateDoc(doc(db, 'users', activeUid, 'playlists', playlist.id), {
-                trackIds: nextIds,
-                updatedAt: serverTimestamp(),
-              }).catch(() => undefined);
+              if (activeUid) {
+                await updateDoc(doc(db, 'users', activeUid, 'playlists', playlist.id), {
+                  trackIds: nextIds,
+                  updatedAt: serverTimestamp(),
+                }).catch(() => undefined);
+              }
+            } catch {
+              // Keep empty playlist ready if search provider is offline
             }
-          } catch {
-            // Keep empty playlist ready if search provider is offline
-          }
-        })
-      );
+          })
+        );
+      }
     };
 
     if (!uid) {

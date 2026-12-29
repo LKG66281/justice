@@ -47,26 +47,39 @@ export function loadFirebaseServerConfig(): {
     // Ignore unreadable file and use env / public defaults
   }
 
+  const cleanEnv = (v?: string): string => {
+    const trimmed = (v || '').trim();
+    if (
+      !trimmed ||
+      trimmed.length <= 3 ||
+      ['t', 'true', 'false', 'null', 'undefined'].includes(trimmed.toLowerCase())
+    ) {
+      return '';
+    }
+    return trimmed;
+  };
+
   const projectId = (
-    fileCfg.projectId ||
-    process.env.FIREBASE_PROJECT_ID ||
-    process.env.VITE_FIREBASE_PROJECT_ID ||
+    fileCfg.projectId?.trim() ||
+    cleanEnv(process.env.FIREBASE_PROJECT_ID) ||
+    cleanEnv(process.env.VITE_FIREBASE_PROJECT_ID) ||
     DEFAULT_PROJECT_ID
   ).trim();
 
   const firestoreDatabaseId = (
-    fileCfg.firestoreDatabaseId ||
-    process.env.FIREBASE_DATABASE_ID ||
-    process.env.VITE_FIREBASE_DATABASE_ID ||
+    fileCfg.firestoreDatabaseId?.trim() ||
+    cleanEnv(process.env.FIREBASE_DATABASE_ID) ||
+    cleanEnv(process.env.VITE_FIREBASE_DATABASE_ID) ||
     DEFAULT_DATABASE_ID
   ).trim();
 
-  const apiKey = (
-    fileCfg.apiKey ||
-    process.env.FIREBASE_API_KEY ||
-    process.env.VITE_FIREBASE_API_KEY ||
-    ''
-  ).trim() || undefined;
+  const apiKey =
+    (
+      fileCfg.apiKey?.trim() ||
+      cleanEnv(process.env.FIREBASE_API_KEY) ||
+      cleanEnv(process.env.VITE_FIREBASE_API_KEY) ||
+      ''
+    ).trim() || undefined;
 
   return { projectId, firestoreDatabaseId, apiKey };
 }

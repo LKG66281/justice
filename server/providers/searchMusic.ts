@@ -42,7 +42,9 @@ import {
 import { normalizeSearchCacheKey, youtubeMusicCache } from './youtubeMusicCache.ts';
 import type { Album, Artist, Track } from '../../src/types/music.ts';
 
-const SUPABASE_TIMEOUT_MS = 5000;
+const SUPABASE_TIMEOUT_MS = 12000;
+const SUPABASE_MAX_CONCURRENT_READS = 3;
+const SUPABASE_QUERY_CACHE_TTL_MS = 90_000;
 const ACCENT_PALETTE = ['#e85d3f', '#b85c4e', '#c97b4a', '#7e8694', '#687e75'];
 const SEARCH_FILLER_WORDS = new Set([
   'song',
@@ -75,6 +77,47 @@ const SEARCH_FILLER_WORDS = new Set([
 // Temporary backoff flags so the server still works smoothly before running SQL migrations
 let searchTagsMissingUntil = 0;
 let extendedColsMissingUntil = 0;
+
+type QuerySupabaseResult = {
+  rows: SupabaseSongRow[];
+  configured: boolean;
+  matchMode?: 'exact' | 'tokens';
+  log?: string;
+};
+
+const supabaseQueryCache = new Map<string, { expiresAt: number; result: QuerySupabaseResult }>();
+const inFlightSupabaseQueries = new Map<string, Promise<QuerySupabaseResult>>();
+let activeSupabaseReads = 0;
+const supabaseReadWaiters: Array<() => void> = [];
+
+async function withSupabaseReadSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (activeSupabaseReads >= SUPABASE_MAX_CONCURRENT_READS) {
+    await new Promise<void>((resolve) => {
+      supabaseReadWaiters.push(resolve);
+    });
+  }
+  activeSupabaseReads += 1;
+  try {
+    return await task();
+  } finally {
+    activeSupabaseReads = Math.max(0, activeSupabaseReads - 1);
+    const next = supabaseReadWaiters.shift();
+    if (next) next();
+  }
+}
+
+function isTransientFetchError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  return (
+    err.name === 'AbortError' ||
+    err.name === 'TimeoutError' ||
+    msg.includes('aborted') ||
+    msg.includes('timeout') ||
+    msg.includes('fetch failed') ||
+    msg.includes('econnreset')
+  );
+}
 
 interface SupabaseSongRow {
   video_id: string;
@@ -316,34 +359,43 @@ async function fetchSupabaseSongs(
     limit: String(Math.min(Math.max(Math.trunc(limit), 1), 50)),
   });
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SUPABASE_TIMEOUT_MS);
-  try {
-    const res = await fetch(`${config.url}/rest/v1/songs?${params.toString()}`, {
-      method: 'GET',
-      headers: buildSupabaseHeaders(config.readKey),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      if (
-        flags.includeExtended &&
-        isMissingColumnError(res.status, errText, ['tags', 'is_remix', 'version', 'duration_sec', 'description'])
-      ) {
-        extendedColsMissingUntil = Date.now() + 60_000;
-        return { rows: [], missingExtended: true };
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SUPABASE_TIMEOUT_MS);
+    try {
+      const res = await fetch(`${config.url}/rest/v1/songs?${params.toString()}`, {
+        method: 'GET',
+        headers: buildSupabaseHeaders(config.readKey),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        if (
+          flags.includeExtended &&
+          isMissingColumnError(res.status, errText, ['tags', 'is_remix', 'version', 'duration_sec', 'description'])
+        ) {
+          extendedColsMissingUntil = Date.now() + 60_000;
+          return { rows: [], missingExtended: true };
+        }
+        if (flags.includeSearchTags && isMissingColumnError(res.status, errText, ['search_tags'])) {
+          searchTagsMissingUntil = Date.now() + 60_000;
+          return { rows: [], missingSearchTags: true };
+        }
+        return { rows: [], errorStatus: res.status, errorText: errText };
       }
-      if (flags.includeSearchTags && isMissingColumnError(res.status, errText, ['search_tags'])) {
-        searchTagsMissingUntil = Date.now() + 60_000;
-        return { rows: [], missingSearchTags: true };
+      const data = (await res.json()) as unknown;
+      return { rows: Array.isArray(data) ? (data as SupabaseSongRow[]) : [] };
+    } catch (err) {
+      if (attempt === 0 && isTransientFetchError(err)) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        continue;
       }
-      return { rows: [], errorStatus: res.status, errorText: errText };
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    const data = (await res.json()) as unknown;
-    return { rows: Array.isArray(data) ? (data as SupabaseSongRow[]) : [] };
-  } finally {
-    clearTimeout(timer);
   }
+  return { rows: [] };
 }
 
 function buildExactOrFilter(safeTerm: string, flags: FetchSongsFlags): string {
@@ -439,7 +491,7 @@ async function querySupabaseSongs(
   query: string,
   limit: number,
   config: SupabaseRuntimeConfig
-): Promise<{ rows: SupabaseSongRow[]; configured: boolean; matchMode?: 'exact' | 'tokens'; log?: string }> {
+): Promise<QuerySupabaseResult> {
   if (!config.url || !config.readKey) {
     return { rows: [], configured: false };
   }
@@ -448,63 +500,96 @@ async function querySupabaseSongs(
     return { rows: [], configured: true };
   }
 
+  const clampedLimit = Math.min(Math.max(Math.trunc(limit), 1), 25);
+  const cacheKey = `${safeTerm.toLowerCase()}::${clampedLimit}`;
+  const cached = supabaseQueryCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.result;
+  }
+
+  const pending = inFlightSupabaseQueries.get(cacheKey);
+  if (pending) {
+    return pending;
+  }
+
   const hints = parseSongQueryHints(query);
   const tokens = extractSearchTokens(safeTerm);
-  const flags: FetchSongsFlags = {
-    includeSearchTags: Date.now() >= searchTagsMissingUntil,
-    includeExtended: Date.now() >= extendedColsMissingUntil,
-  };
-  const clampedLimit = Math.min(Math.max(Math.trunc(limit), 1), 25);
 
-  const runWithSchemaFallback = async (buildFilter: (f: FetchSongsFlags) => string, fetchLimit: number) => {
-    let res = await fetchSupabaseSongs(buildFilter(flags), fetchLimit, config, flags);
-    if (res.missingExtended) {
-      flags.includeExtended = false;
-      res = await fetchSupabaseSongs(buildFilter(flags), fetchLimit, config, flags);
-    }
-    if (res.missingSearchTags) {
-      flags.includeSearchTags = false;
-      res = await fetchSupabaseSongs(buildFilter(flags), fetchLimit, config, flags);
-    }
-    return res;
-  };
+  const task = withSupabaseReadSlot(async (): Promise<QuerySupabaseResult> => {
+    const flags: FetchSongsFlags = {
+      includeSearchTags: Date.now() >= searchTagsMissingUntil,
+      includeExtended: Date.now() >= extendedColsMissingUntil,
+    };
 
-  try {
-    // Pass 1: exact phrase match across title, artist_name, mood, search_tags, and tags[]
-    const exactRes = await runWithSchemaFallback((f) => buildExactOrFilter(safeTerm, f), clampedLimit);
-    if (exactRes.errorStatus) {
-      const log = `[DB READ ERR] q="${sanitizeLogValue(query)}" status=${exactRes.errorStatus} error="${sanitizeLogValue(exactRes.errorText ?? '', 200)}"`;
+    const runWithSchemaFallback = async (buildFilter: (f: FetchSongsFlags) => string, fetchLimit: number) => {
+      let res = await fetchSupabaseSongs(buildFilter(flags), fetchLimit, config, flags);
+      if (res.missingExtended) {
+        flags.includeExtended = false;
+        res = await fetchSupabaseSongs(buildFilter(flags), fetchLimit, config, flags);
+      }
+      if (res.missingSearchTags) {
+        flags.includeSearchTags = false;
+        res = await fetchSupabaseSongs(buildFilter(flags), fetchLimit, config, flags);
+      }
+      return res;
+    };
+
+    try {
+      // Pass 1: exact phrase match across title, artist_name, mood, search_tags, and tags[]
+      const exactRes = await runWithSchemaFallback((f) => buildExactOrFilter(safeTerm, f), clampedLimit);
+      if (exactRes.errorStatus) {
+        const log = `[DB READ ERR] q="${sanitizeLogValue(query)}" status=${exactRes.errorStatus} error="${sanitizeLogValue(exactRes.errorText ?? '', 200)}"`;
+        console.warn(log);
+        return { rows: [], configured: true, log };
+      }
+      if (exactRes.rows.length > 0) {
+        const rankedExact = rankSupabaseCandidates(exactRes.rows, safeTerm, tokens, hints, clampedLimit, false);
+        const result: QuerySupabaseResult = { rows: rankedExact, configured: true, matchMode: 'exact' };
+        supabaseQueryCache.set(cacheKey, { expiresAt: Date.now() + SUPABASE_QUERY_CACHE_TTL_MS, result });
+        return result;
+      }
+
+      // Pass 2: multi-token fallback for queries split across title/artist/mood/tags
+      if (tokens.length < 2) {
+        const emptyResult: QuerySupabaseResult = { rows: [], configured: true };
+        supabaseQueryCache.set(cacheKey, { expiresAt: Date.now() + 20_000, result: emptyResult });
+        return emptyResult;
+      }
+
+      const tokenRes = await runWithSchemaFallback((f) => buildTokenOrFilter(tokens, f), 50);
+      if (tokenRes.errorStatus) {
+        const log = `[DB READ ERR] q="${sanitizeLogValue(query)}" status=${tokenRes.errorStatus} error="${sanitizeLogValue(tokenRes.errorText ?? '', 200)}"`;
+        console.warn(log);
+        return { rows: [], configured: true, log };
+      }
+
+      const rankedTokens = rankSupabaseCandidates(tokenRes.rows, safeTerm, tokens, hints, clampedLimit, true);
+      if (rankedTokens.length > 0) {
+        const result: QuerySupabaseResult = { rows: rankedTokens, configured: true, matchMode: 'tokens' };
+        supabaseQueryCache.set(cacheKey, { expiresAt: Date.now() + SUPABASE_QUERY_CACHE_TTL_MS, result });
+        return result;
+      }
+      const emptyResult: QuerySupabaseResult = { rows: [], configured: true };
+      supabaseQueryCache.set(cacheKey, { expiresAt: Date.now() + 20_000, result: emptyResult });
+      return emptyResult;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const log = `[DB READ ERR] q="${sanitizeLogValue(query)}" error="${sanitizeLogValue(message, 200)}"`;
       console.warn(log);
       return { rows: [], configured: true, log };
     }
-    if (exactRes.rows.length > 0) {
-      const rankedExact = rankSupabaseCandidates(exactRes.rows, safeTerm, tokens, hints, clampedLimit, false);
-      return { rows: rankedExact, configured: true, matchMode: 'exact' };
+  }).finally(() => {
+    inFlightSupabaseQueries.delete(cacheKey);
+    if (supabaseQueryCache.size > 150) {
+      const now = Date.now();
+      for (const [k, entry] of supabaseQueryCache.entries()) {
+        if (entry.expiresAt <= now) supabaseQueryCache.delete(k);
+      }
     }
+  });
 
-    // Pass 2: multi-token fallback for queries split across title/artist/mood/tags
-    if (tokens.length < 2) {
-      return { rows: [], configured: true };
-    }
-
-    const tokenRes = await runWithSchemaFallback((f) => buildTokenOrFilter(tokens, f), 50);
-    if (tokenRes.errorStatus) {
-      const log = `[DB READ ERR] q="${sanitizeLogValue(query)}" status=${tokenRes.errorStatus} error="${sanitizeLogValue(tokenRes.errorText ?? '', 200)}"`;
-      console.warn(log);
-      return { rows: [], configured: true, log };
-    }
-
-    const rankedTokens = rankSupabaseCandidates(tokenRes.rows, safeTerm, tokens, hints, clampedLimit, true);
-    if (rankedTokens.length > 0) {
-      return { rows: rankedTokens, configured: true, matchMode: 'tokens' };
-    }
-    return { rows: [], configured: true };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    const log = `[DB READ ERR] q="${sanitizeLogValue(query)}" error="${sanitizeLogValue(message, 200)}"`;
-    console.warn(log);
-    return { rows: [], configured: true, log };
-  }
+  inFlightSupabaseQueries.set(cacheKey, task);
+  return task;
 }
 
 async function postSupabaseUpsert(

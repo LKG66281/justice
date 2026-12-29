@@ -7,19 +7,43 @@ const localConfig =
     ? __LOCAL_FIREBASE_CONFIG__
     : {};
 
+function pickConfigValue(localVal?: string, envVal?: string): string {
+  const localTrimmed = typeof localVal === 'string' ? localVal.trim() : '';
+  if (localTrimmed) return localTrimmed;
+
+  const envTrimmed = typeof envVal === 'string' ? envVal.trim() : '';
+  if (
+    envTrimmed &&
+    envTrimmed.length > 3 &&
+    !['t', 'true', 'false', 'null', 'undefined'].includes(envTrimmed.toLowerCase())
+  ) {
+    return envTrimmed;
+  }
+  return '';
+}
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || localConfig.apiKey || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || localConfig.authDomain || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || localConfig.projectId || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || localConfig.storageBucket || '',
-  messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || localConfig.messagingSenderId || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || localConfig.appId || '',
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || localConfig.measurementId || '',
+  apiKey: pickConfigValue(localConfig.apiKey, import.meta.env.VITE_FIREBASE_API_KEY),
+  authDomain: pickConfigValue(localConfig.authDomain, import.meta.env.VITE_FIREBASE_AUTH_DOMAIN),
+  projectId: pickConfigValue(localConfig.projectId, import.meta.env.VITE_FIREBASE_PROJECT_ID),
+  storageBucket: pickConfigValue(
+    localConfig.storageBucket,
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET
+  ),
+  messagingSenderId: pickConfigValue(
+    localConfig.messagingSenderId,
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID
+  ),
+  appId: pickConfigValue(localConfig.appId, import.meta.env.VITE_FIREBASE_APP_ID),
+  measurementId: pickConfigValue(
+    localConfig.measurementId,
+    import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
+  ),
 };
 
 const firestoreDatabaseId =
-  import.meta.env.VITE_FIREBASE_DATABASE_ID || localConfig.firestoreDatabaseId || '(default)';
+  pickConfigValue(localConfig.firestoreDatabaseId, import.meta.env.VITE_FIREBASE_DATABASE_ID) ||
+  '(default)';
 
 const app = initializeApp(firebaseConfig);
 

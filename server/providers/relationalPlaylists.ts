@@ -31,7 +31,7 @@ import type { Track } from '../../src/types/music.ts';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const YT_PLAYLIST_ID_RE = /^[a-zA-Z0-9_-]{10,80}$/;
 const YT_API_BASE = 'https://www.googleapis.com/youtube/v3';
-const SUPABASE_TIMEOUT_MS = 6000;
+const SUPABASE_TIMEOUT_MS = 12000;
 const MAX_PLAYLIST_PAGES = 4; // Up to 200 items per sync to keep quota predictable
 const ACCENT_PALETTE = ['#e85d3f', '#b85c4e', '#c97b4a', '#7e8694', '#687e75'];
 
@@ -184,33 +184,50 @@ async function supabaseFetchJson<T>(
   options: { method?: string; body?: unknown; requireSecret?: boolean; prefer?: string } = {}
 ): Promise<T> {
   const { url, key } = getSupabaseCreds(Boolean(options.requireSecret));
+  const method = options.method ?? 'GET';
   const headers = buildSupabaseHeaders(key, {
     ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...(options.prefer ? { Prefer: options.prefer } : {}),
   });
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SUPABASE_TIMEOUT_MS);
-  try {
-    const res = await fetch(`${url}${pathWithQuery}`, {
-      method: options.method ?? 'GET',
-      headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw Object.assign(new Error(`Supabase request failed (${res.status}): ${errText.slice(0, 220)}`), {
-        statusCode: res.status >= 400 && res.status < 500 ? res.status : 502,
+  const maxAttempts = method === 'GET' ? 2 : 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SUPABASE_TIMEOUT_MS);
+    try {
+      const res = await fetch(`${url}${pathWithQuery}`, {
+        method,
+        headers,
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        signal: controller.signal,
       });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw Object.assign(new Error(`Supabase request failed (${res.status}): ${errText.slice(0, 220)}`), {
+          statusCode: res.status >= 400 && res.status < 500 ? res.status : 502,
+        });
+      }
+      if (res.status === 204) return undefined as T;
+      const text = await res.text();
+      if (!text) return undefined as T;
+      return JSON.parse(text) as T;
+    } catch (err) {
+      const isTransient =
+        err instanceof Error &&
+        (err.name === 'AbortError' ||
+          err.name === 'TimeoutError' ||
+          err.message.toLowerCase().includes('aborted') ||
+          err.message.toLowerCase().includes('fetch failed'));
+      if (attempt === 0 && maxAttempts > 1 && isTransient) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        continue;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    if (res.status === 204) return undefined as T;
-    const text = await res.text();
-    if (!text) return undefined as T;
-    return JSON.parse(text) as T;
-  } finally {
-    clearTimeout(timer);
   }
+  return undefined as T;
 }
 
 export function isValidUuid(id: string): boolean {
