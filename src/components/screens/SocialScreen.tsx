@@ -496,22 +496,22 @@ export function SocialScreen() {
     if (!user) return null;
     if (chatLoading) {
       return (
-        <div className="flex items-center justify-between border-b border-[#312B3E] px-4 py-3 text-xs text-[#B5ACBE]">
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3 text-xs text-[#A1A1AA]">
           <span>Loading your chat groups…</span>
         </div>
       );
     }
     if (groups.length === 0) {
       return (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#312B3E] px-4 py-3">
-          <div className="flex items-center gap-2 text-xs text-[#B5ACBE]">
-            <MessageSquare className="h-4 w-4 text-[#8B8296]" />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] px-4 py-3">
+          <div className="flex items-center gap-2 text-xs text-[#A1A1AA]">
+            <MessageSquare className="h-4 w-4 text-[#71717A]" />
             <span>No chat groups yet — create your first group to chat & share 2 private music rooms.</span>
           </div>
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[var(--accent-color)] px-3 py-1.5 text-xs font-semibold text-[#121016] hover:bg-[#E06C88]/90"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[var(--accent-color)] px-3 py-1.5 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90"
           >
             <Plus className="h-3.5 w-3.5" />
             Create group
@@ -545,7 +545,7 @@ export function SocialScreen() {
     });
 
     return (
-      <div className="space-y-3 border-b border-[#312B3E] p-3.5 sm:p-4">
+      <div className="space-y-3 border-b border-white/[0.08] p-3.5 sm:p-4">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           {/* Aligned Left/Right Arrow + Dropdown Group Switcher (desktop & mobile) */}
           <div
@@ -557,7 +557,7 @@ export function SocialScreen() {
                 type="button"
                 onClick={() => cycleGroup(-1)}
                 aria-label="Previous chat group"
-                className="hud-btn flex h-11 w-10 shrink-0 items-center justify-center border-2 border-[#312B3E] bg-[#121016] text-[#8B8296] transition-colors hover:border-[#E06C88] hover:text-[#E06C88]"
+                className="hud-btn flex h-11 w-10 shrink-0 items-center justify-center border-2 border-[#2C2C36] bg-[#0F0F12] text-[#7E7E90] transition-colors hover:border-[#FF2A3B] hover:text-[#FF2A3B]"
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -568,34 +568,34 @@ export function SocialScreen() {
               onClick={() => setGroupMenuOpen((prev) => !prev)}
               aria-expanded={groupMenuOpen}
               aria-label="Switch chat group"
-              className="hud-btn flex h-11 min-w-0 flex-1 items-center gap-2.5 overflow-hidden border-2 border-[#312B3E] bg-[#121016] px-3 text-left transition-colors hover:border-[#E06C88] sm:px-3.5"
+              className="hud-btn flex h-11 min-w-0 flex-1 items-center gap-2.5 overflow-hidden border-2 border-[#2C2C36] bg-[#0F0F12] px-3 text-left transition-colors hover:border-[#FF2A3B] sm:px-3.5"
             >
-              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center border border-[#312B3E] bg-[#191620] text-[#E06C88]">
+              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center border border-[#2C2C36] bg-[#16161C] text-[#FF2A3B]">
                 <Users className="h-3.5 w-3.5" aria-hidden="true" />
                 {groups.some((g) => g.id !== activeGroup.id && unreadGroupIds.has(g.id)) && (
                   <span
                     aria-label="Unread messages in another group"
-                    className="absolute -right-1 -top-1 h-2 w-2 bg-[#E06C88] ring-2 ring-[#121016]"
+                    className="absolute -right-1 -top-1 h-2 w-2 bg-[#FF2A3B] ring-2 ring-[#0F0F12]"
                   />
                 )}
               </div>
               <div className="min-w-0 flex-1 overflow-hidden">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate font-display text-xs font-bold text-[#EDE7EC] sm:text-sm">
+                  <span className="truncate font-display text-xs font-bold text-[#E6E6EE] sm:text-sm">
                     {activeGroup.name}
                   </span>
-                  <span className="shrink-0 font-mono text-[10px] text-[#8B8296] tabular-nums">
+                  <span className="shrink-0 font-mono text-[10px] text-[#7E7E90] tabular-nums">
                     {activeGroup.memberIds.length}
                   </span>
                 </div>
-                <p className="truncate font-mono text-[10px] text-[#8B8296]">
+                <p className="truncate font-mono text-[10px] text-[#7E7E90]">
                   {Object.values(activeGroup.memberUsernames)
                     .map((u) => `@${u}`)
                     .join(', ')}
                 </p>
               </div>
               <ChevronDown
-                className={`h-4 w-4 shrink-0 text-[#E8926A] transition-transform duration-150 ${
+                className={`h-4 w-4 shrink-0 text-[#FF5533] transition-transform duration-150 ${
                   groupMenuOpen ? 'rotate-180' : ''
                 }`}
                 aria-hidden="true"
@@ -607,7 +607,7 @@ export function SocialScreen() {
                 type="button"
                 onClick={() => cycleGroup(1)}
                 aria-label="Next chat group"
-                className="hud-btn flex h-11 w-10 shrink-0 items-center justify-center border-2 border-[#312B3E] bg-[#121016] text-[#8B8296] transition-colors hover:border-[#E06C88] hover:text-[#E06C88]"
+                className="hud-btn flex h-11 w-10 shrink-0 items-center justify-center border-2 border-[#2C2C36] bg-[#0F0F12] text-[#7E7E90] transition-colors hover:border-[#FF2A3B] hover:text-[#FF2A3B]"
               >
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -615,9 +615,9 @@ export function SocialScreen() {
 
             {/* Group Switcher Popover */}
             {groupMenuOpen && (
-              <div className="absolute left-0 top-[calc(100%+8px)] z-30 w-[min(340px,calc(100vw-40px))] overflow-hidden rounded-2xl border border-[#312B3E] bg-[#121016] shadow-[0_20px_60px_rgba(10, 8, 14, 0.58)]">
-                <div className="flex items-center justify-between border-b border-[#312B3E] px-3.5 py-2.5">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B5ACBE]">
+              <div className="absolute left-0 top-[calc(100%+8px)] z-30 w-[min(340px,calc(100vw-40px))] overflow-hidden rounded-2xl border border-white/[0.1] bg-[#09090C] shadow-[0_20px_60px_rgba(0,0,0,0.85)]">
+                <div className="flex items-center justify-between border-b border-white/[0.08] px-3.5 py-2.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
                     Your Chat Groups ({groups.length})
                   </span>
                   <button
@@ -626,7 +626,7 @@ export function SocialScreen() {
                       setGroupMenuOpen(false);
                       openCreateModal();
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#E06C88] px-2.5 py-1 text-[11px] font-semibold text-[#121016] hover:bg-[#E06C88]/90"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#E34855] px-2.5 py-1 text-[11px] font-semibold text-[#09090C] hover:bg-[#E34855]/90"
                   >
                     <Plus className="h-3 w-3" />
                     New
@@ -646,20 +646,20 @@ export function SocialScreen() {
                         }}
                         className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors ${
                           selected
-                            ? 'border border-[#E06C88]/40 bg-[#4B2233]/25 text-[#EDE7EC]'
-                            : 'border border-transparent text-[#B5ACBE] hover:bg-[#221E2B] hover:text-[#EDE7EC]'
+                            ? 'border border-[#E34855]/40 bg-[#761B2B]/25 text-[#F4F1F2]'
+                            : 'border border-transparent text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]'
                         }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             {selected && (
-                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#6EC4A7]" />
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
                             )}
-                            <p className={`truncate text-xs ${hasUnread ? 'font-bold text-[#EDE7EC]' : 'font-semibold'}`}>
+                            <p className={`truncate text-xs ${hasUnread ? 'font-bold text-[#F4F1F2]' : 'font-semibold'}`}>
                               {grp.name}
                             </p>
                           </div>
-                          <p className="mt-0.5 truncate text-[11px] text-[#8B8296]">
+                          <p className="mt-0.5 truncate text-[11px] text-[#71717A]">
                             {grp.lastMessageText || grp.description || 'No messages yet'}
                           </p>
                         </div>
@@ -667,10 +667,10 @@ export function SocialScreen() {
                           {hasUnread && (
                             <span
                               aria-label={`Unread messages in ${grp.name}`}
-                              className="h-2 w-2 rounded-full bg-[#E06C88] shadow-[0_0_8px_rgba(224, 108, 136, 0.42)]"
+                              className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.75)]"
                             />
                           )}
-                          <span className="font-mono text-[10px] text-[#B5ACBE] tabular-nums">
+                          <span className="font-mono text-[10px] text-[#A1A1AA] tabular-nums">
                             {grp.memberIds.length}
                           </span>
                         </div>
@@ -693,11 +693,11 @@ export function SocialScreen() {
                 }}
                 className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   inviteOpen
-                    ? 'border-[#E06C88]/60 bg-[#4B2233]/30 text-[#EDE7EC]'
-                    : 'border-[#312B3E] bg-[#221E2B] text-[#EDE7EC] hover:border-[#E06C88]/45'
+                    ? 'border-[#E34855]/60 bg-[#761B2B]/30 text-[#F4F1F2]'
+                    : 'border-white/[0.08] bg-[#19191F] text-[#F4F1F2] hover:border-[#E34855]/45'
                 }`}
               >
-                <UserPlus className="h-3.5 w-3.5 text-[#E06C88]" aria-hidden="true" />
+                <UserPlus className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
                 Add Friends
               </button>
             )}
@@ -710,11 +710,11 @@ export function SocialScreen() {
               }}
               className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 membersOpen
-                  ? 'border-[#E06C88]/60 bg-[#4B2233]/30 text-[#EDE7EC]'
-                  : 'border-[#312B3E] bg-[#221E2B] text-[#B5ACBE] hover:border-[#E06C88]/45 hover:text-[#EDE7EC]'
+                  ? 'border-[#E34855]/60 bg-[#761B2B]/30 text-[#F4F1F2]'
+                  : 'border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:border-[#E34855]/45 hover:text-[#F4F1F2]'
               }`}
             >
-              <Shield className="h-3.5 w-3.5 text-[#E06C88]" aria-hidden="true" />
+              <Shield className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
               Members &amp; Roles
             </button>
 
@@ -725,7 +725,7 @@ export function SocialScreen() {
                   onClick={() => setConfirmDelete(true)}
                   aria-label="Delete group"
                   title="Delete group"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#312B3E] text-[#B5ACBE] hover:border-[#E06C88]/45 hover:bg-[#4B2233]/25 hover:text-[#EDE7EC]"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] text-[#A1A1AA] hover:border-[#E34855]/45 hover:bg-[#761B2B]/25 hover:text-[#F4F1F2]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -733,7 +733,7 @@ export function SocialScreen() {
                 <button
                   type="button"
                   onClick={handleLeaveOrDelete}
-                  className="min-h-[36px] rounded-xl bg-[#E06C88] px-2.5 py-1.5 text-xs font-semibold text-[#121016] hover:bg-[#E06C88]/90"
+                  className="min-h-[36px] rounded-xl bg-[#E34855] px-2.5 py-1.5 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90"
                 >
                   Confirm
                 </button>
@@ -744,7 +744,7 @@ export function SocialScreen() {
                 onClick={handleLeaveOrDelete}
                 aria-label="Leave group"
                 title="Leave group"
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#312B3E] px-2.5 py-1.5 text-xs text-[#B5ACBE] hover:bg-[#221E2B] hover:text-[#EDE7EC]"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-white/[0.08] px-2.5 py-1.5 text-xs text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 Leave
@@ -755,36 +755,36 @@ export function SocialScreen() {
 
         {/* Add Friends Picker + Role & Permissions */}
         {inviteOpen && canInviteFriends && (
-          <div className="space-y-3 rounded-xl border border-[#312B3E] bg-[#121016] p-3.5">
+          <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#09090C] p-3.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-[#EDE7EC]">
+              <p className="text-xs font-semibold text-[#F4F1F2]">
                 Invite registered users
               </p>
               <button
                 type="button"
                 onClick={() => setInviteOpen(false)}
                 aria-label="Close invite picker"
-                className="text-[#B5ACBE] hover:text-[#EDE7EC]"
+                className="text-[#A1A1AA] hover:text-[#F4F1F2]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8B8296]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
               <input
                 type="text"
                 value={friendFilter}
                 onChange={(e) => setFriendFilter(e.target.value)}
                 placeholder="Filter friends by name or @username…"
-                className="h-10 w-full rounded-lg border border-[#312B3E] bg-[#191620] pl-8 pr-3 text-xs text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[#E06C88] focus:outline-none"
+                className="h-10 w-full rounded-lg border border-white/[0.08] bg-[#121217] pl-8 pr-3 text-xs text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
               />
             </div>
 
             {directoryLoading ? (
-              <p className="py-3 text-center text-xs text-[#B5ACBE]">Loading friends…</p>
+              <p className="py-3 text-center text-xs text-[#A1A1AA]">Loading friends…</p>
             ) : availableFriends.length === 0 ? (
-              <p className="py-3 text-center text-xs text-[#B5ACBE]">
+              <p className="py-3 text-center text-xs text-[#A1A1AA]">
                 No eligible users available to invite right now.
               </p>
             ) : (
@@ -798,8 +798,8 @@ export function SocialScreen() {
                       onClick={() => setSelectedFriend(chosen ? null : candidate)}
                       className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
                         chosen
-                          ? 'border-[#E06C88]/60 bg-[#4B2233]/25 text-[#EDE7EC]'
-                          : 'border-[#312B3E]/70 bg-[#191620] text-[#EDE7EC] hover:border-[#473F58]'
+                          ? 'border-[#E34855]/60 bg-[#761B2B]/25 text-[#F4F1F2]'
+                          : 'border-white/[0.06] bg-[#121217] text-[#F4F1F2] hover:border-white/20'
                       }`}
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -807,25 +807,25 @@ export function SocialScreen() {
                           <SafeImage
                             src={candidate.avatarUrl}
                             alt={candidate.displayName}
-                            className="h-8 w-8 shrink-0 rounded-full border border-[#312B3E]"
+                            className="h-8 w-8 shrink-0 rounded-full border border-white/[0.08]"
                           />
                         ) : (
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#312B3E] bg-[#221E2B] text-xs font-semibold text-[#B5ACBE]">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-[#19191F] text-xs font-semibold text-[#A1A1AA]">
                             {candidate.displayName.slice(0, 1).toUpperCase()}
                           </div>
                         )}
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-[#EDE7EC]">
+                          <p className="truncate text-xs font-semibold text-[#F4F1F2]">
                             {candidate.displayName}
                           </p>
-                          <p className="truncate font-mono text-[11px] text-[#B5ACBE]">
+                          <p className="truncate font-mono text-[11px] text-[#A1A1AA]">
                             @{candidate.username}
                           </p>
                         </div>
                       </div>
                       <span
                         className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium ${
-                          chosen ? 'bg-[#E06C88] text-[#121016]' : 'bg-[#221E2B] text-[#B5ACBE]'
+                          chosen ? 'bg-[#E34855] text-[#09090C]' : 'bg-[#19191F] text-[#A1A1AA]'
                         }`}
                       >
                         {chosen ? 'Selected' : 'Select'}
@@ -837,9 +837,9 @@ export function SocialScreen() {
             )}
 
             {selectedFriend && (
-              <div className="space-y-3 rounded-xl border border-[#E06C88]/30 bg-[#191620] p-3">
+              <div className="space-y-3 rounded-xl border border-[#E34855]/30 bg-[#121217] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#EDE7EC]">
+                  <span className="text-xs font-medium text-[#F4F1F2]">
                     Role for @{selectedFriend.username}
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -857,8 +857,8 @@ export function SocialScreen() {
                         }}
                         className={`rounded-lg px-2.5 py-1 text-xs font-semibold capitalize transition-colors ${
                           inviteRole === r
-                            ? 'bg-[#E06C88] text-[#121016]'
-                            : 'border border-[#312B3E] bg-[#221E2B] text-[#B5ACBE] hover:text-[#EDE7EC]'
+                            ? 'bg-[#E34855] text-[#09090C]'
+                            : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:text-[#F4F1F2]'
                         }`}
                       >
                         {r}
@@ -877,7 +877,7 @@ export function SocialScreen() {
                   ).map(([permKey, label]) => (
                     <label
                       key={permKey}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#312B3E]/70 bg-[#121016] px-2.5 py-2 text-[11px] text-[#EDE7EC]"
+                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/[0.06] bg-[#09090C] px-2.5 py-2 text-[11px] text-[#F4F1F2]"
                     >
                       <input
                         type="checkbox"
@@ -885,7 +885,7 @@ export function SocialScreen() {
                         onChange={(e) =>
                           setInvitePerms((prev) => ({ ...prev, [permKey]: e.target.checked }))
                         }
-                        className="accent-[#E06C88]"
+                        className="accent-[#E34855]"
                       />
                       <span>{label}</span>
                     </label>
@@ -897,7 +897,7 @@ export function SocialScreen() {
                     type="button"
                     onClick={handleSendInvite}
                     disabled={inviteBusy}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#E06C88] px-4 py-2 text-xs font-semibold text-[#121016] hover:bg-[#E06C88]/90 disabled:opacity-50 whitespace-nowrap"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#E34855] px-4 py-2 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50 whitespace-nowrap"
                   >
                     <Send className="h-3.5 w-3.5" />
                     {inviteBusy ? 'Sending…' : `Send Invite to @${selectedFriend.username}`}
@@ -910,16 +910,16 @@ export function SocialScreen() {
 
         {/* Members & Roles Panel */}
         {membersOpen && (
-          <div className="space-y-2.5 rounded-xl border border-[#312B3E] bg-[#121016] p-3.5">
+          <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#09090C] p-3.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-[#EDE7EC]">
+              <p className="text-xs font-semibold text-[#F4F1F2]">
                 Members &amp; Roles ({activeGroup.memberIds.length})
               </p>
               <button
                 type="button"
                 onClick={() => setMembersOpen(false)}
                 aria-label="Close members list"
-                className="text-[#B5ACBE] hover:text-[#EDE7EC]"
+                className="text-[#A1A1AA] hover:text-[#F4F1F2]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -936,21 +936,21 @@ export function SocialScreen() {
                 return (
                   <div
                     key={memberId}
-                    className="space-y-2 rounded-xl border border-[#312B3E]/70 bg-[#191620] px-3 py-2.5"
+                    className="space-y-2 rounded-xl border border-white/[0.06] bg-[#121217] px-3 py-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate font-mono text-xs font-semibold text-[#EDE7EC]">
+                        <span className="truncate font-mono text-xs font-semibold text-[#F4F1F2]">
                           @{username}
                         </span>
                         {memberId === user.uid && (
-                          <span className="text-[10px] text-[#B5ACBE]">(you)</span>
+                          <span className="text-[10px] text-[#A1A1AA]">(you)</span>
                         )}
                         <span
                           className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase ${
                             memberIsOwner || role === 'admin'
-                              ? 'border border-[#E06C88]/35 bg-[#4B2233]/30 text-[#EDE7EC]'
-                              : 'border border-[#312B3E] bg-[#221E2B] text-[#B5ACBE]'
+                              ? 'border border-[#E34855]/35 bg-[#761B2B]/30 text-[#F4F1F2]'
+                              : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA]'
                           }`}
                         >
                           {memberIsOwner ? 'Owner' : role}
@@ -970,7 +970,7 @@ export function SocialScreen() {
                                   : { ...DEFAULT_MEMBER_PERMISSIONS };
                               handleToggleMemberPermission(memberId, nextRole, nextPerms);
                             }}
-                            className="rounded-lg border border-[#312B3E] bg-[#221E2B] px-2.5 py-1 text-[11px] font-medium text-[#EDE7EC] hover:border-[#E06C88]/45 disabled:opacity-50"
+                            className="rounded-lg border border-white/[0.08] bg-[#19191F] px-2.5 py-1 text-[11px] font-medium text-[#F4F1F2] hover:border-[#E34855]/45 disabled:opacity-50"
                           >
                             {role === 'admin' ? 'Set Member' : 'Make Admin'}
                           </button>
@@ -979,7 +979,7 @@ export function SocialScreen() {
                             disabled={busy}
                             onClick={() => handleRemoveMember(memberId, username)}
                             aria-label={`Remove @${username}`}
-                            className="rounded-lg border border-[#312B3E] bg-[#221E2B] px-2 py-1 text-[11px] text-[#E06C88] hover:bg-[#4B2233]/25 disabled:opacity-50"
+                            className="rounded-lg border border-white/[0.08] bg-[#19191F] px-2 py-1 text-[11px] text-[#E34855] hover:bg-[#761B2B]/25 disabled:opacity-50"
                           >
                             Remove
                           </button>
@@ -988,7 +988,7 @@ export function SocialScreen() {
                     </div>
 
                     {!memberIsOwner && (
-                      <div className="flex flex-wrap gap-2 text-[11px] text-[#B5ACBE]">
+                      <div className="flex flex-wrap gap-2 text-[11px] text-[#A1A1AA]">
                         {(
                           [
                             ['canInvite', 'Invite'],
@@ -1008,13 +1008,13 @@ export function SocialScreen() {
                                     [key]: e.target.checked,
                                   })
                                 }
-                                className="accent-[#E06C88]"
+                                className="accent-[#E34855]"
                               />
                               <span>{label}</span>
                             </label>
                           ) : (
                             perms[key] && (
-                              <span key={key} className="text-[10px] text-[#8B8296]">
+                              <span key={key} className="text-[10px] text-[#71717A]">
                                 • {label}
                               </span>
                             )
@@ -1030,7 +1030,7 @@ export function SocialScreen() {
         )}
 
         {feedback && (
-          <p className={`text-xs ${feedback.type === 'ok' ? 'text-[#6EC4A7]' : 'text-[#E06C88]'}`}>
+          <p className={`text-xs ${feedback.type === 'ok' ? 'text-emerald-300' : 'text-[#E34855]'}`}>
             {feedback.text}
           </p>
         )}
@@ -1088,8 +1088,8 @@ export function SocialScreen() {
     <div className="min-w-0 max-w-full space-y-6 overflow-x-clip">
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <h1 className="font-display text-3xl font-bold tracking-tight text-[#EDE7EC]">Social & Groups</h1>
-          <p className="mt-1 max-w-2xl text-sm text-[#B5ACBE]">
+          <h1 className="font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">Social & Groups</h1>
+          <p className="mt-1 max-w-2xl text-sm text-[#A1A1AA]">
             Private chat groups with 2 synchronized music rooms each, plus public live rooms open to listeners worldwide.
           </p>
         </div>
@@ -1097,7 +1097,7 @@ export function SocialScreen() {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#E06C88] px-4 py-2.5 text-xs font-semibold text-[#121016] transition-colors hover:bg-[#E06C88]/90 whitespace-nowrap"
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#E34855] px-4 py-2.5 text-xs font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 whitespace-nowrap"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             New Group
@@ -1108,27 +1108,27 @@ export function SocialScreen() {
       {chatError && (
         <div
           role="alert"
-          className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-[#E06C88]/30 bg-[#4B2233]/25 px-4 py-3 text-xs text-[#EDE7EC]"
+          className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-[#E34855]/30 bg-[#761B2B]/25 px-4 py-3 text-xs text-[#F4F1F2]"
         >
           <div className="flex min-w-0 items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0 text-[#E06C88]" />
+            <AlertCircle className="h-4 w-4 shrink-0 text-[#E34855]" />
             <span className="min-w-0 break-words [overflow-wrap:anywhere]">{chatError}</span>
           </div>
-          <button type="button" onClick={clearChatError} className="shrink-0 font-medium text-[#B5ACBE] hover:text-[#EDE7EC]">
+          <button type="button" onClick={clearChatError} className="shrink-0 font-medium text-[#A1A1AA] hover:text-[#F4F1F2]">
             Dismiss
           </button>
         </div>
       )}
 
       {/* Primary Section Tabs */}
-      <div className="flex w-full max-w-full flex-wrap items-center gap-1 rounded-xl border border-[#312B3E] bg-[#191620] p-1 sm:w-fit">
+      <div className="flex w-full max-w-full flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-[#121217] p-1 sm:w-fit">
         <button
           type="button"
           onClick={() => setTab('groups')}
           className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:px-4 ${
             tab === 'groups'
-              ? 'border border-[#E06C88]/40 bg-[#4B2233]/30 text-[#EDE7EC]'
-              : 'border border-transparent text-[#B5ACBE] hover:text-[#EDE7EC]'
+              ? 'border border-[#E34855]/40 bg-[#761B2B]/30 text-[#F4F1F2]'
+              : 'border border-transparent text-[#A1A1AA] hover:text-[#F4F1F2]'
           }`}
         >
           <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1136,7 +1136,7 @@ export function SocialScreen() {
           {(hasUnreadChat || hasPendingInvites) && tab !== 'groups' && (
             <span
               aria-label="Unread messages or pending group invites"
-              className="h-2 w-2 rounded-full bg-[#E06C88] shadow-[0_0_8px_rgba(224, 108, 136, 0.42)]"
+              className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.75)]"
             />
           )}
         </button>
@@ -1146,14 +1146,14 @@ export function SocialScreen() {
           onClick={() => setTab('rooms')}
           className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:px-4 ${
             tab === 'rooms'
-              ? 'border border-[#E06C88]/40 bg-[#4B2233]/30 text-[#EDE7EC]'
-              : 'border border-transparent text-[#B5ACBE] hover:text-[#EDE7EC]'
+              ? 'border border-[#E34855]/40 bg-[#761B2B]/30 text-[#F4F1F2]'
+              : 'border border-transparent text-[#A1A1AA] hover:text-[#F4F1F2]'
           }`}
         >
           <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
           Listening Rooms
           {activeRoomSession?.kind === 'group' && (
-            <span className="h-1.5 w-1.5 rounded-full bg-[#6EC4A7]" aria-hidden="true" />
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
           )}
         </button>
 
@@ -1162,14 +1162,14 @@ export function SocialScreen() {
           onClick={() => setTab('live')}
           className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:px-4 ${
             tab === 'live'
-              ? 'border border-[#E06C88]/40 bg-[#4B2233]/30 text-[#EDE7EC]'
-              : 'border border-transparent text-[#B5ACBE] hover:text-[#EDE7EC]'
+              ? 'border border-[#E34855]/40 bg-[#761B2B]/30 text-[#F4F1F2]'
+              : 'border border-transparent text-[#A1A1AA] hover:text-[#F4F1F2]'
           }`}
         >
-          <Globe className="h-3.5 w-3.5 text-[#6EC4A7]" aria-hidden="true" />
+          <Globe className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
           Live Rooms
           {liveRooms.some((r) => r.isPlaying) && (
-            <span className="h-1.5 w-1.5 rounded-full bg-[#6EC4A7] animate-pulse" aria-hidden="true" />
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" aria-hidden="true" />
           )}
         </button>
       </div>
@@ -1178,12 +1178,12 @@ export function SocialScreen() {
       {user && tab === 'groups' && pendingInvites.length > 0 && (
         <section
           aria-label="Pending group invitations"
-          className="space-y-2.5 rounded-2xl border border-[#E06C88]/35 bg-[#4B2233]/15 p-4"
+          className="space-y-2.5 rounded-2xl border border-[#E34855]/35 bg-[#761B2B]/15 p-4"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[#E06C88] shadow-[0_0_8px_rgba(224, 108, 136, 0.42)]" />
-              <h2 className="font-display text-sm font-bold text-[#EDE7EC]">
+              <span className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]" />
+              <h2 className="font-display text-sm font-bold text-[#F4F1F2]">
                 Group Invitations ({pendingInvites.length})
               </h2>
             </div>
@@ -1202,18 +1202,18 @@ export function SocialScreen() {
               return (
                 <div
                   key={inv.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#312B3E] bg-[#191620] px-3.5 py-2.5"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#121217] px-3.5 py-2.5"
                 >
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-xs font-semibold text-[#EDE7EC]">
+                      <span className="truncate text-xs font-semibold text-[#F4F1F2]">
                         {inv.groupName}
                       </span>
-                      <span className="rounded-md border border-[#E06C88]/30 bg-[#4B2233]/25 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#EDE7EC]">
+                      <span className="rounded-md border border-[#E34855]/30 bg-[#761B2B]/25 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#F4F1F2]">
                         {inv.role}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#B5ACBE]">
+                    <p className="text-[11px] text-[#A1A1AA]">
                       Invited by @{inv.fromUsername}
                       {permSummary ? ` · ${permSummary}` : ' · Chat & listen'}
                     </p>
@@ -1224,7 +1224,7 @@ export function SocialScreen() {
                       type="button"
                       disabled={busy}
                       onClick={() => handleRespondInvite(inv.id, false)}
-                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#312B3E] bg-[#221E2B] px-3 py-1.5 text-xs font-medium text-[#B5ACBE] hover:text-[#EDE7EC] disabled:opacity-50"
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F1F2] disabled:opacity-50"
                     >
                       <X className="h-3.5 w-3.5" />
                       Decline
@@ -1233,7 +1233,7 @@ export function SocialScreen() {
                       type="button"
                       disabled={busy}
                       onClick={() => handleRespondInvite(inv.id, true)}
-                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E06C88] px-3 py-1.5 text-xs font-semibold text-[#121016] hover:bg-[#E06C88]/90 disabled:opacity-50"
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E34855] px-3 py-1.5 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50"
                     >
                       <Check className="h-3.5 w-3.5" />
                       {busy ? 'Joining…' : 'Accept'}
@@ -1249,14 +1249,14 @@ export function SocialScreen() {
       {/* TAB 1: PRIVATE CHAT GROUPS + 2 MUSIC ROOMS PER GROUP */}
       {tab === 'groups' && (
         !user ? (
-          <section className="flex flex-col gap-5 rounded-2xl border border-[#312B3E] bg-[#191620] p-6 sm:flex-row sm:items-center sm:justify-between">
+          <section className="flex flex-col gap-5 rounded-2xl border border-white/[0.08] bg-[#121217] p-6 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-[#E06C88]">
+              <div className="flex items-center gap-2 text-[#E34855]">
                 <Users className="h-4.5 w-4.5" aria-hidden="true" />
                 <span className="text-xs font-semibold uppercase tracking-wider">Private Chat Groups</span>
               </div>
-              <h2 className="text-base font-semibold text-[#EDE7EC]">Log in to chat &amp; join private rooms</h2>
-              <p className="max-w-xl text-sm leading-relaxed text-[#B5ACBE]">
+              <h2 className="text-base font-semibold text-[#F4F1F2]">Log in to chat &amp; join private rooms</h2>
+              <p className="max-w-xl text-sm leading-relaxed text-[#A1A1AA]">
                 You can browse Public Live Rooms freely anytime. Sign in with Google when you want a unique @username for private chat groups and private music rooms.
               </p>
             </div>
@@ -1264,36 +1264,36 @@ export function SocialScreen() {
               type="button"
               onClick={() => signInWithGoogle().catch(() => undefined)}
               disabled={authBusy}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#E06C88] px-5 py-3 text-sm font-semibold text-[#121016] transition-colors hover:bg-[#E06C88]/90 disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#E34855] px-5 py-3 text-sm font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-50 whitespace-nowrap"
             >
               <LogIn className="h-4 w-4" aria-hidden="true" />
               {authBusy ? 'Signing in…' : 'Log in / Sign up'}
             </button>
           </section>
         ) : (
-          <section className="flex min-h-[540px] min-w-0 max-w-full flex-col overflow-visible border-2 border-[#312B3E] bg-[#191620]">
+          <section className="flex min-h-[540px] min-w-0 max-w-full flex-col overflow-visible border-2 border-[#2C2C36] bg-[#16161C]">
             {renderGroupSwitcherHeader()}
 
             {!activeGroup ? (
               <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-                <Users className="h-8 w-8 text-[#8B8296]" aria-hidden="true" />
-                <p className="mt-3 text-sm font-medium text-[#EDE7EC]">Create a chat group to start</p>
-                <p className="mt-1 max-w-sm text-xs text-[#B5ACBE]">
+                <Users className="h-8 w-8 text-[#71717A]" aria-hidden="true" />
+                <p className="mt-3 text-sm font-medium text-[#F4F1F2]">Create a chat group to start</p>
+                <p className="mt-1 max-w-sm text-xs text-[#A1A1AA]">
                   Every group includes private real-time chat plus 2 dedicated Music Rooms you can join anytime.
                 </p>
               </div>
             ) : (
               <>
                 {/* Group Chat & 2-Slot Music Rooms Navigation Strip */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#312B3E] bg-[#121016]/70 px-4 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#09090C]/70 px-4 py-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setGroupPaneView('chat')}
                       className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                         groupPaneView === 'chat'
-                          ? 'bg-[#E06C88] font-semibold text-[#121016]'
-                          : 'border border-[#312B3E] bg-[#221E2B] text-[#B5ACBE] hover:text-[#EDE7EC]'
+                          ? 'bg-[#E34855] font-semibold text-[#09090C]'
+                          : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:text-[#F4F1F2]'
                       }`}
                     >
                       <MessageSquare className="h-3.5 w-3.5" />
@@ -1301,7 +1301,7 @@ export function SocialScreen() {
                       {unreadGroupIds.has(activeGroup.id) && groupPaneView !== 'chat' && (
                         <span
                           aria-label="Unread messages in this group"
-                          className="h-2 w-2 rounded-full bg-[#E06C88] shadow-[0_0_8px_rgba(224, 108, 136, 0.42)]"
+                          className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.75)]"
                         />
                       )}
                     </button>
@@ -1324,22 +1324,22 @@ export function SocialScreen() {
                           }}
                           className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                             groupPaneView === roomKey
-                              ? 'border border-emerald-500/50 bg-[#6EC4A7]/14 text-[#6EC4A7]'
+                              ? 'border border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
                               : isSynced
-                              ? 'border border-[#6EC4A7]/35 bg-[#221E2B] text-[#6EC4A7]'
-                              : 'border border-[#312B3E] bg-[#221E2B] text-[#B5ACBE] hover:border-[#E06C88]/45 hover:text-[#EDE7EC]'
+                              ? 'border border-emerald-500/35 bg-[#19191F] text-emerald-300'
+                              : 'border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:border-[#E34855]/45 hover:text-[#F4F1F2]'
                           }`}
                         >
                           <span
                             className={`h-2 w-2 rounded-full ${
-                              isSynced || isLive ? 'bg-[#6EC4A7]' : 'bg-[#8B8296]'
+                              isSynced || isLive ? 'bg-emerald-400' : 'bg-[#71717A]'
                             }`}
                           />
                           <span className="truncate max-w-[140px]">
                             {r?.name || `Music Room ${slot}`}
                           </span>
                           {r?.currentTrack && (
-                            <span className="hidden truncate text-[10px] text-[#B5ACBE] md:inline max-w-[110px]">
+                            <span className="hidden truncate text-[10px] text-[#A1A1AA] md:inline max-w-[110px]">
                               · {r.currentTrack.title}
                             </span>
                           )}
@@ -1348,7 +1348,7 @@ export function SocialScreen() {
                     })}
                   </div>
 
-                  <span className="text-[11px] text-[#8B8296]">
+                  <span className="text-[11px] text-[#71717A]">
                     2 private music rooms synced for members
                   </span>
                 </div>
@@ -1358,9 +1358,9 @@ export function SocialScreen() {
                     {/* Chat Messages Stream */}
                     <div className="flex-1 max-h-[54vh] space-y-3 overflow-y-auto p-4">
                       {messagesLoading ? (
-                        <p className="py-8 text-center text-xs text-[#B5ACBE]">Loading messages…</p>
+                        <p className="py-8 text-center text-xs text-[#A1A1AA]">Loading messages…</p>
                       ) : messages.length === 0 ? (
-                        <p className="py-10 text-center text-xs text-[#B5ACBE]">
+                        <p className="py-10 text-center text-xs text-[#A1A1AA]">
                           No messages yet. Say hello, share a song, or hop into Music Room 1 or 2 above!
                         </p>
                       ) : (
@@ -1371,7 +1371,7 @@ export function SocialScreen() {
                               key={msg.id}
                               className={`flex min-w-0 max-w-full flex-col ${mine ? 'items-end' : 'items-start'}`}
                             >
-                              <p className="mb-1 max-w-full truncate px-1 text-[10px] text-[#B5ACBE]">
+                              <p className="mb-1 max-w-full truncate px-1 text-[10px] text-[#A1A1AA]">
                                 {mine
                                   ? 'You'
                                   : `${msg.senderName} (@${activeGroup?.memberUsernames?.[msg.senderId] || msg.senderUsername})`}
@@ -1379,8 +1379,8 @@ export function SocialScreen() {
                               <div
                                 className={`min-w-0 max-w-[88%] space-y-2 overflow-hidden rounded-2xl px-3.5 py-2.5 text-sm sm:max-w-[82%] ${
                                   mine
-                                    ? 'border border-[#E06C88]/35 bg-[#4B2233]/35 text-[#EDE7EC]'
-                                    : 'border border-[#312B3E] bg-[#221E2B] text-[#EDE7EC]'
+                                    ? 'border border-[#E34855]/35 bg-[#761B2B]/35 text-[#F4F1F2]'
+                                    : 'border border-white/[0.08] bg-[#19191F] text-[#F4F1F2]'
                                 }`}
                               >
                                 {msg.text && (
@@ -1391,10 +1391,10 @@ export function SocialScreen() {
                                   <button
                                     type="button"
                                     onClick={() => playTrack(sharedTrackToTrack(msg.sharedTrack!))}
-                                    className={`flex w-full items-center gap-3 rounded-xl border border-[#312B3E] p-2 text-left transition-colors ${
+                                    className={`flex w-full items-center gap-3 rounded-xl border border-white/[0.08] p-2 text-left transition-colors ${
                                       mine
-                                        ? 'bg-[#121016]/60 hover:bg-[#121016]/85'
-                                        : 'bg-[#191620] hover:bg-[#121016]'
+                                        ? 'bg-[#09090C]/60 hover:bg-[#09090C]/85'
+                                        : 'bg-[#121217] hover:bg-[#09090C]'
                                     }`}
                                   >
                                     {msg.sharedTrack.artworkUrl ? (
@@ -1404,19 +1404,19 @@ export function SocialScreen() {
                                         className="h-10 w-10 shrink-0 rounded-lg"
                                       />
                                     ) : (
-                                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#221E2B] text-[#E06C88]">
+                                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#19191F] text-[#E34855]">
                                         <Music2 className="h-4 w-4" />
                                       </div>
                                     )}
                                     <div className="min-w-0 flex-1">
-                                      <p className="truncate text-xs font-semibold text-[#EDE7EC]">
+                                      <p className="truncate text-xs font-semibold text-[#F4F1F2]">
                                         {msg.sharedTrack.title}
                                       </p>
-                                      <p className="truncate text-[11px] text-[#B5ACBE]">
+                                      <p className="truncate text-[11px] text-[#A1A1AA]">
                                         {msg.sharedTrack.artist}
                                       </p>
                                     </div>
-                                    <Play className="h-4 w-4 shrink-0 text-[#E06C88]" aria-hidden="true" />
+                                    <Play className="h-4 w-4 shrink-0 text-[#E34855]" aria-hidden="true" />
                                   </button>
                                 )}
                               </div>
@@ -1430,7 +1430,7 @@ export function SocialScreen() {
                     {/* Composer */}
                     <form
                       onSubmit={(e) => handleSend(e)}
-                      className="flex items-center gap-2 border-t border-[#312B3E] bg-[#121016] p-3"
+                      className="flex items-center gap-2 border-t border-white/[0.08] bg-[#09090C] p-3"
                     >
                       {canSharePersonal && currentTrack && (
                         <button
@@ -1439,9 +1439,9 @@ export function SocialScreen() {
                           disabled={sending}
                           title={`Share "${currentTrack.title}"`}
                           aria-label={`Share ${currentTrack.title}`}
-                          className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[#312B3E] bg-[#191620] px-3 text-xs font-medium text-[#EDE7EC] transition-colors hover:border-[#E06C88]/45 hover:bg-[#221E2B] disabled:opacity-40 whitespace-nowrap"
+                          className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] px-3 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 hover:bg-[#19191F] disabled:opacity-40 whitespace-nowrap"
                         >
-                          <Music2 className="h-3.5 w-3.5 text-[#E06C88]" aria-hidden="true" />
+                          <Music2 className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
                           <span className="hidden sm:inline">Share song</span>
                         </button>
                       )}
@@ -1452,13 +1452,13 @@ export function SocialScreen() {
                         onChange={(e) => setMessageInput(e.target.value)}
                         maxLength={1000}
                         placeholder="Write a message…"
-                        className="h-11 min-w-0 flex-1 rounded-xl border border-[#312B3E] bg-[#191620] px-3.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[#E06C88] focus:outline-none"
+                        className="h-11 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#121217] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
                       />
                       <button
                         type="submit"
                         disabled={sending || !messageInput.trim()}
                         aria-label="Send message"
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E06C88] text-[#121016] transition-colors hover:bg-[#E06C88]/90 disabled:opacity-40"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-40"
                       >
                         <Send className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -1478,14 +1478,14 @@ export function SocialScreen() {
       {/* TAB 2: DEDICATED GROUP LISTENING ROOMS HUB (2 PRIVATE ROOMS PER GROUP) */}
       {tab === 'rooms' && (
         !user ? (
-          <section className="flex flex-col gap-5 rounded-2xl border border-[#312B3E] bg-[#191620] p-6 sm:flex-row sm:items-center sm:justify-between">
+          <section className="flex flex-col gap-5 rounded-2xl border border-white/[0.08] bg-[#121217] p-6 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-[#E06C88]">
+              <div className="flex items-center gap-2 text-[#E34855]">
                 <Radio className="h-4.5 w-4.5" aria-hidden="true" />
                 <span className="text-xs font-semibold uppercase tracking-wider">Private Listening Rooms</span>
               </div>
-              <h2 className="text-base font-semibold text-[#EDE7EC]">Log in to use group music rooms</h2>
-              <p className="max-w-xl text-sm leading-relaxed text-[#B5ACBE]">
+              <h2 className="text-base font-semibold text-[#F4F1F2]">Log in to use group music rooms</h2>
+              <p className="max-w-xl text-sm leading-relaxed text-[#A1A1AA]">
                 Every private chat group includes 2 synchronized music rooms where members can queue tracks and listen together.
               </p>
             </div>
@@ -1493,14 +1493,14 @@ export function SocialScreen() {
               type="button"
               onClick={() => signInWithGoogle().catch(() => undefined)}
               disabled={authBusy}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#E06C88] px-5 py-3 text-sm font-semibold text-[#121016] transition-colors hover:bg-[#E06C88]/90 disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#E34855] px-5 py-3 text-sm font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-50 whitespace-nowrap"
             >
               <LogIn className="h-4 w-4" aria-hidden="true" />
               {authBusy ? 'Signing in…' : 'Log in / Sign up'}
             </button>
           </section>
         ) : (
-          <section className="min-w-0 max-w-full overflow-visible border-2 border-[#312B3E] bg-[#191620]">
+          <section className="min-w-0 max-w-full overflow-visible border-2 border-[#2C2C36] bg-[#16161C]">
             {renderGroupSwitcherHeader()}
 
             {activeGroup && (
@@ -1522,8 +1522,8 @@ export function SocialScreen() {
                         onClick={() => setRoomsTabSlot(slot)}
                         className={`min-w-0 w-full cursor-pointer overflow-hidden rounded-2xl border p-4 transition-colors ${
                           isFocused
-                            ? 'border-[#E06C88]/60 bg-[#121016]'
-                            : 'border-[#312B3E] bg-[#121016]/60 hover:border-[#473F58]'
+                            ? 'border-[#E34855]/60 bg-[#09090C]'
+                            : 'border-white/[0.08] bg-[#09090C]/60 hover:border-white/20'
                         }`}
                       >
                         <div className="flex min-w-0 items-start justify-between gap-2">
@@ -1531,17 +1531,17 @@ export function SocialScreen() {
                             <div className="flex min-w-0 items-center gap-2">
                               <span
                                 className={`h-2 w-2 shrink-0 rounded-full ${
-                                  r?.isPlaying || isJoined ? 'bg-[#6EC4A7]' : 'bg-[#8B8296]'
+                                  r?.isPlaying || isJoined ? 'bg-emerald-400' : 'bg-[#71717A]'
                                 }`}
                               />
-                              <p className="truncate font-display text-sm font-bold text-[#EDE7EC]">
+                              <p className="truncate font-display text-sm font-bold text-[#F4F1F2]">
                                 {r?.name || `Music Room ${slot}`}
                               </p>
-                              <span className="shrink-0 font-mono text-[10px] text-[#8B8296]">
+                              <span className="shrink-0 font-mono text-[10px] text-[#71717A]">
                                 #{slot}/2
                               </span>
                             </div>
-                            <p className="mt-1 truncate text-xs text-[#B5ACBE]">
+                            <p className="mt-1 truncate text-xs text-[#A1A1AA]">
                               {r?.currentTrack
                                 ? `${r.currentTrack.title} — ${r.currentTrack.artist}`
                                 : 'Idle · pick or queue a track below'}
@@ -1561,15 +1561,15 @@ export function SocialScreen() {
                             }}
                             className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                               isJoined
-                                ? 'border border-[#6EC4A7]/40 bg-[#6EC4A7]/14 text-[#6EC4A7]'
-                                : 'bg-[#E06C88] text-[#121016] hover:bg-[#E06C88]/90'
+                                ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                : 'bg-[#E34855] text-[#09090C] hover:bg-[#E34855]/90'
                             }`}
                           >
                             {isJoined ? 'Listening' : 'Join'}
                           </button>
                         </div>
 
-                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8B8296]">
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#71717A]">
                           <span className="truncate">
                             {listenerCount > 0
                               ? `${listenerCount} listening · ${r?.queue.length ?? 0} queued`
@@ -1596,18 +1596,18 @@ export function SocialScreen() {
       {tab === 'live' && (
         <div className="min-w-0 max-w-full space-y-5 overflow-visible">
           {/* Header & Start Public Room CTA */}
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#312B3E] bg-[#191620] p-4">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#121217] p-4">
             <div className="min-w-0 flex-1 space-y-0.5">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#6EC4A7] animate-pulse" />
-                <h2 className="font-display text-base font-bold text-[#EDE7EC]">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400 animate-pulse" />
+                <h2 className="font-display text-base font-bold text-[#F4F1F2]">
                   Worldwide Live Rooms
                 </h2>
-                <span className="shrink-0 rounded-md border border-[#6EC4A7]/30 bg-[#6EC4A7]/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#6EC4A7]">
+                <span className="shrink-0 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
                   {liveRooms.length} PUBLIC
                 </span>
               </div>
-              <p className="text-xs text-[#B5ACBE] break-words">
+              <p className="text-xs text-[#A1A1AA] break-words">
                 Anyone can tune in live and chat worldwide. Room admins control the queue, and admin automatically hands over if the host leaves.
               </p>
             </div>
@@ -1616,7 +1616,7 @@ export function SocialScreen() {
               <button
                 type="button"
                 onClick={() => setCreateLiveOpen((prev) => !prev)}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#E06C88] px-4 py-2 text-xs font-semibold text-[#121016] transition-colors hover:bg-[#E06C88]/90 whitespace-nowrap"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#E34855] px-4 py-2 text-xs font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 whitespace-nowrap"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {createLiveOpen ? 'Cancel' : 'Start Live Room'}
@@ -1626,7 +1626,7 @@ export function SocialScreen() {
                 type="button"
                 onClick={() => signInWithGoogle().catch(() => undefined)}
                 disabled={authBusy}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#E06C88] px-4 py-2 text-xs font-semibold text-[#121016] hover:bg-[#E06C88]/90 disabled:opacity-50"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#E34855] px-4 py-2 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 Sign in to Host or Chat
@@ -1635,7 +1635,7 @@ export function SocialScreen() {
           </div>
 
           {liveFeedback && (
-            <p role="alert" className="text-xs text-[#E06C88] break-words [overflow-wrap:anywhere]">
+            <p role="alert" className="text-xs text-[#E34855] break-words [overflow-wrap:anywhere]">
               {liveFeedback}
             </p>
           )}
@@ -1644,13 +1644,13 @@ export function SocialScreen() {
           {createLiveOpen && user && (
             <form
               onSubmit={handleCreateLiveRoom}
-              className="min-w-0 max-w-full space-y-4 overflow-hidden rounded-2xl border border-[#E06C88]/35 bg-[#191620] p-4 sm:p-5"
+              className="min-w-0 max-w-full space-y-4 overflow-hidden rounded-2xl border border-[#E34855]/35 bg-[#121217] p-4 sm:p-5"
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-display text-sm font-bold text-[#EDE7EC]">
+                <h3 className="font-display text-sm font-bold text-[#F4F1F2]">
                   Launch a Public Live Room
                 </h3>
-                <span className="shrink-0 text-[11px] text-[#B5ACBE]">Open worldwide</span>
+                <span className="shrink-0 text-[11px] text-[#A1A1AA]">Open worldwide</span>
               </div>
 
               <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -1661,7 +1661,7 @@ export function SocialScreen() {
                   maxLength={60}
                   required
                   placeholder="Room title (e.g. Midnight Hindi Lofi)"
-                  className="h-11 w-full min-w-0 rounded-xl border border-[#312B3E] bg-[#121016] px-3.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[#E06C88] focus:outline-none"
+                  className="h-11 w-full min-w-0 rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
                 />
                 <input
                   type="text"
@@ -1669,21 +1669,21 @@ export function SocialScreen() {
                   onChange={(e) => setLiveDescInput(e.target.value)}
                   maxLength={200}
                   placeholder="Vibe / note (optional)"
-                  className="h-11 w-full min-w-0 rounded-xl border border-[#312B3E] bg-[#121016] px-3.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[#E06C88] focus:outline-none"
+                  className="h-11 w-full min-w-0 rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
                 />
               </div>
 
               {/* Optional starter song search */}
-              <div className="min-w-0 space-y-2 overflow-hidden rounded-xl border border-[#312B3E] bg-[#121016] p-3">
+              <div className="min-w-0 space-y-2 overflow-hidden rounded-xl border border-white/[0.08] bg-[#09090C] p-3">
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#B5ACBE]">
+                  <span className="text-xs font-medium text-[#A1A1AA]">
                     Starter song (optional — or pick after opening)
                   </span>
                   {starterSelected && (
                     <button
                       type="button"
                       onClick={() => setStarterSelected(null)}
-                      className="max-w-full truncate text-[11px] text-[#E06C88] hover:underline"
+                      className="max-w-full truncate text-[11px] text-[#E34855] hover:underline"
                     >
                       Clear: {starterSelected.title}
                     </button>
@@ -1691,7 +1691,7 @@ export function SocialScreen() {
                 </div>
                 <div className="flex min-w-0 gap-2">
                   <div className="relative min-w-0 flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8B8296]" />
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
                     <input
                       type="text"
                       value={starterQuery}
@@ -1703,14 +1703,14 @@ export function SocialScreen() {
                         }
                       }}
                       placeholder="Search first song to spin…"
-                      className="h-10 w-full min-w-0 rounded-lg border border-[#312B3E] bg-[#191620] pl-8 pr-3 text-xs text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[#E06C88] focus:outline-none"
+                      className="h-10 w-full min-w-0 rounded-lg border border-white/[0.08] bg-[#121217] pl-8 pr-3 text-xs text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={handleStarterSearch}
                     disabled={starterSearching || !starterQuery.trim()}
-                    className="h-10 shrink-0 rounded-lg border border-[#312B3E] bg-[#221E2B] px-3 text-xs font-medium text-[#EDE7EC] hover:border-[#E06C88]/45 disabled:opacity-40"
+                    className="h-10 shrink-0 rounded-lg border border-white/[0.08] bg-[#19191F] px-3 text-xs font-medium text-[#F4F1F2] hover:border-[#E34855]/45 disabled:opacity-40"
                   >
                     {starterSearching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Search'}
                   </button>
@@ -1726,14 +1726,14 @@ export function SocialScreen() {
                           onClick={() => setStarterSelected(tr)}
                           className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs ${
                             picked
-                              ? 'border border-[#6EC4A7]/40 bg-[#6EC4A7]/12 text-[#9CDAC5]'
-                              : 'border border-transparent hover:bg-[#221E2B] text-[#EDE7EC]'
+                              ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                              : 'border border-transparent hover:bg-[#19191F] text-[#F4F1F2]'
                           }`}
                         >
                           <span className="truncate font-medium">
                             {tr.title} — {tr.artist}
                           </span>
-                          <span className="shrink-0 text-[10px] text-[#B5ACBE]">
+                          <span className="shrink-0 text-[10px] text-[#A1A1AA]">
                             {picked ? 'Selected' : 'Pick'}
                           </span>
                         </button>
@@ -1747,7 +1747,7 @@ export function SocialScreen() {
                 <button
                   type="submit"
                   disabled={creatingLive || !liveTitleInput.trim()}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#E06C88] px-5 py-2 text-xs font-semibold text-[#121016] hover:bg-[#E06C88]/90 disabled:opacity-50"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#E34855] px-5 py-2 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50"
                 >
                   <Radio className="h-4 w-4" />
                   {creatingLive ? 'Launching…' : 'Go Live'}
@@ -1758,14 +1758,14 @@ export function SocialScreen() {
 
           {/* Directory of Public Live Rooms */}
           {liveRoomsLoading ? (
-            <div className="rounded-2xl border border-[#312B3E] bg-[#191620] px-6 py-10 text-center text-xs text-[#B5ACBE]">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#121217] px-6 py-10 text-center text-xs text-[#A1A1AA]">
               Scanning active public rooms…
             </div>
           ) : liveRooms.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#473F58]/75 bg-[#191620] px-6 py-12 text-center">
-              <Globe className="mx-auto h-7 w-7 text-[#8B8296]" aria-hidden="true" />
-              <p className="mt-3 text-sm font-semibold text-[#EDE7EC]">No public live rooms active right now</p>
-              <p className="mx-auto mt-1 max-w-md text-xs text-[#B5ACBE]">
+            <div className="rounded-2xl border border-dashed border-white/[0.12] bg-[#121217] px-6 py-12 text-center">
+              <Globe className="mx-auto h-7 w-7 text-[#71717A]" aria-hidden="true" />
+              <p className="mt-3 text-sm font-semibold text-[#F4F1F2]">No public live rooms active right now</p>
+              <p className="mx-auto mt-1 max-w-md text-xs text-[#A1A1AA]">
                 Be the first to start a global room! Listeners everywhere can tune in to your queue and chat below.
               </p>
             </div>
@@ -1783,8 +1783,8 @@ export function SocialScreen() {
                     onClick={() => handleSelectLiveRoom(room.id)}
                     className={`flex min-w-0 w-full flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left transition-colors ${
                       isSelected
-                        ? 'border-[#E06C88]/60 bg-[#221E2B]'
-                        : 'border-[#312B3E] bg-[#191620] hover:border-[#473F58] hover:bg-[#221E2B]/70'
+                        ? 'border-[#E34855]/60 bg-[#19191F]'
+                        : 'border-white/[0.08] bg-[#121217] hover:border-white/20 hover:bg-[#19191F]/70'
                     }`}
                   >
                     <div className="min-w-0 w-full space-y-1.5">
@@ -1792,27 +1792,27 @@ export function SocialScreen() {
                         <div className="flex min-w-0 flex-1 items-center gap-2">
                           <span
                             className={`h-2 w-2 shrink-0 rounded-full ${
-                              room.isPlaying ? 'bg-[#6EC4A7]' : 'bg-[#8B8296]'
+                              room.isPlaying ? 'bg-emerald-400' : 'bg-[#71717A]'
                             }`}
                           />
-                          <p className="truncate font-display text-sm font-bold text-[#EDE7EC]">
+                          <p className="truncate font-display text-sm font-bold text-[#F4F1F2]">
                             {room.title}
                           </p>
                         </div>
                         {isSynced && (
-                          <span className="shrink-0 rounded-md border border-[#6EC4A7]/35 bg-[#6EC4A7]/14 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#6EC4A7]">
+                          <span className="shrink-0 rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
                             TUNED IN
                           </span>
                         )}
                       </div>
-                      <p className="truncate text-xs text-[#B5ACBE]">
+                      <p className="truncate text-xs text-[#A1A1AA]">
                         {room.currentTrack
                           ? `${room.currentTrack.title} — ${room.currentTrack.artist}`
                           : room.description || `Admin: @${room.hostUsername}`}
                       </p>
                     </div>
 
-                    <div className="mt-3 flex min-w-0 w-full items-center justify-between gap-2 border-t border-[#312B3E]/70 pt-2.5 text-[11px] text-[#8B8296]">
+                    <div className="mt-3 flex min-w-0 w-full items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5 text-[11px] text-[#71717A]">
                       <span className="min-w-0 truncate">Admin: @{room.hostUsername}</span>
                       <span className="shrink-0">
                         {listenerCount > 0
@@ -1872,24 +1872,24 @@ export function SocialScreen() {
               />
 
               {/* Community Chat Below */}
-              <section className="flex min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-[#312B3E] bg-[#191620]">
-                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[#312B3E] px-4 py-3">
+              <section className="flex min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217]">
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
                   <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <MessageSquare className="h-4 w-4 shrink-0 text-[#6EC4A7]" aria-hidden="true" />
-                    <h3 className="truncate text-xs font-semibold text-[#EDE7EC]">
+                    <MessageSquare className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                    <h3 className="truncate text-xs font-semibold text-[#F4F1F2]">
                       Room Chat · {selectedLiveRoom.title}
                     </h3>
                   </div>
-                  <span className="shrink-0 text-[11px] text-[#8B8296]">
+                  <span className="shrink-0 text-[11px] text-[#71717A]">
                     Public stream chat
                   </span>
                 </div>
 
                 <div className="max-h-72 min-h-[180px] min-w-0 space-y-2.5 overflow-x-hidden overflow-y-auto p-3.5 sm:p-4">
                   {activeLiveMessagesLoading ? (
-                    <p className="py-6 text-center text-xs text-[#B5ACBE]">Loading room chat…</p>
+                    <p className="py-6 text-center text-xs text-[#A1A1AA]">Loading room chat…</p>
                   ) : activeLiveRoomMessages.length === 0 ? (
-                    <p className="py-8 text-center text-xs text-[#B5ACBE]">
+                    <p className="py-8 text-center text-xs text-[#A1A1AA]">
                       No chat messages in this live room yet. Say hi to fellow listeners!
                     </p>
                   ) : (
@@ -1900,14 +1900,14 @@ export function SocialScreen() {
                           key={msg.id}
                           className={`flex min-w-0 max-w-full flex-col ${mine ? 'items-end' : 'items-start'}`}
                         >
-                          <p className="mb-0.5 max-w-full truncate px-1 text-[10px] text-[#B5ACBE]">
+                          <p className="mb-0.5 max-w-full truncate px-1 text-[10px] text-[#A1A1AA]">
                             {mine ? 'You' : `${msg.senderName} (@${msg.senderUsername})`}
                           </p>
                           <div
                             className={`min-w-0 max-w-[88%] space-y-1.5 overflow-hidden rounded-2xl px-3.5 py-2 text-xs sm:max-w-[82%] sm:text-sm ${
                               mine
-                                ? 'border border-[#E06C88]/35 bg-[#4B2233]/35 text-[#EDE7EC]'
-                                : 'border border-[#312B3E] bg-[#221E2B] text-[#EDE7EC]'
+                                ? 'border border-[#E34855]/35 bg-[#761B2B]/35 text-[#F4F1F2]'
+                                : 'border border-white/[0.08] bg-[#19191F] text-[#F4F1F2]'
                             }`}
                           >
                             {msg.text && (
@@ -1917,18 +1917,18 @@ export function SocialScreen() {
                               <button
                                 type="button"
                                 onClick={() => playTrack(sharedTrackToTrack(msg.sharedTrack!))}
-                                className="flex w-full items-center gap-2.5 rounded-xl border border-[#312B3E] bg-[#121016]/70 p-2 text-left hover:bg-[#121016]"
+                                className="flex w-full items-center gap-2.5 rounded-xl border border-white/[0.08] bg-[#09090C]/70 p-2 text-left hover:bg-[#09090C]"
                               >
-                                <Music2 className="h-4 w-4 shrink-0 text-[#E06C88]" />
+                                <Music2 className="h-4 w-4 shrink-0 text-[#E34855]" />
                                 <div className="min-w-0 flex-1">
-                                  <p className="truncate text-xs font-semibold text-[#EDE7EC]">
+                                  <p className="truncate text-xs font-semibold text-[#F4F1F2]">
                                     {msg.sharedTrack.title}
                                   </p>
-                                  <p className="truncate text-[10px] text-[#B5ACBE]">
+                                  <p className="truncate text-[10px] text-[#A1A1AA]">
                                     {msg.sharedTrack.artist}
                                   </p>
                                 </div>
-                                <Play className="h-3.5 w-3.5 shrink-0 text-[#E06C88]" />
+                                <Play className="h-3.5 w-3.5 shrink-0 text-[#E34855]" />
                               </button>
                             )}
                           </div>
@@ -1942,7 +1942,7 @@ export function SocialScreen() {
                 {user ? (
                   <form
                     onSubmit={(e) => handleSendLiveChat(e)}
-                    className="flex items-center gap-2 border-t border-[#312B3E] bg-[#121016] p-3"
+                    className="flex items-center gap-2 border-t border-white/[0.08] bg-[#09090C] p-3"
                   >
                     {canSharePersonal && currentTrack && (
                       <button
@@ -1950,9 +1950,9 @@ export function SocialScreen() {
                         onClick={() => handleSendLiveChat(undefined, currentTrack)}
                         disabled={sendingLiveChat}
                         title={`Share "${currentTrack.title}"`}
-                        className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[#312B3E] bg-[#191620] px-3 text-xs font-medium text-[#EDE7EC] hover:border-[#E06C88]/45 whitespace-nowrap"
+                        className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#121217] px-3 text-xs font-medium text-[#F4F1F2] hover:border-[#E34855]/45 whitespace-nowrap"
                       >
-                        <Music2 className="h-3.5 w-3.5 text-[#E06C88]" />
+                        <Music2 className="h-3.5 w-3.5 text-[#E34855]" />
                         <span className="hidden sm:inline">Share song</span>
                       </button>
                     )}
@@ -1963,27 +1963,27 @@ export function SocialScreen() {
                       onChange={(e) => setLiveChatInput(e.target.value)}
                       maxLength={1000}
                       placeholder={`Chat inside ${selectedLiveRoom.title}…`}
-                      className="h-11 min-w-0 flex-1 rounded-xl border border-[#312B3E] bg-[#191620] px-3.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[#E06C88] focus:outline-none"
+                      className="h-11 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#121217] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none"
                     />
                     <button
                       type="submit"
                       disabled={sendingLiveChat || !liveChatInput.trim()}
                       aria-label="Send live room chat message"
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E06C88] text-[#121016] transition-colors hover:bg-[#E06C88]/90 disabled:opacity-40"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-40"
                     >
                       <Send className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </form>
                 ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#312B3E] bg-[#121016] px-4 py-3 text-xs">
-                    <span className="text-[#B5ACBE]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#09090C] px-4 py-3 text-xs">
+                    <span className="text-[#A1A1AA]">
                       Listening as guest. Sign in to chat or host your own Live Room.
                     </span>
                     <button
                       type="button"
                       onClick={() => signInWithGoogle().catch(() => undefined)}
                       disabled={authBusy}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#E06C88] px-3 py-1.5 text-xs font-semibold text-[#121016]"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#E34855] px-3 py-1.5 text-xs font-semibold text-[#09090C]"
                     >
                       <LogIn className="h-3.5 w-3.5" />
                       Sign in

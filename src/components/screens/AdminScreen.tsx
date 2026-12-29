@@ -31,9 +31,9 @@ import {
 } from '../admin/AnalyticsCharts';
 
 const SOURCE_COLORS: Record<string, string> = {
-  youtube: '#E8926A',
-  manual: '#7DA6D6',
-  ai: '#6EC4A7',
+  youtube: '#e85d3f',
+  manual: '#38bdf8',
+  ai: '#10b981',
 };
 
 export function AdminScreen() {
@@ -122,7 +122,7 @@ export function AdminScreen() {
 
   if (!authReady) {
     return (
-      <div className="flex items-center justify-center py-20 text-sm text-[#B5ACBE]">
+      <div className="flex items-center justify-center py-20 text-sm text-[#A1A1AA]">
         <Loader2 className="mr-2 h-5 w-5 animate-spin text-[var(--accent-color)]" />
         Checking account permissions…
       </div>
@@ -133,9 +133,9 @@ export function AdminScreen() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <ShieldCheck className="h-12 w-12 text-[var(--accent-color)]" aria-hidden="true" />
-        <h1 className="mt-4 font-display text-2xl font-bold text-[#EDE7EC]">Sign In Required</h1>
-        <p className="mt-2 max-w-md text-sm text-[#B5ACBE]">
-          Please sign in from the Profile tab with an authorized administrator account (<span className="font-mono text-[#EDE7EC]">admin</span> or <span className="font-mono text-[#EDE7EC]">lkg</span>) to view analytics.
+        <h1 className="mt-4 font-display text-2xl font-bold text-[#F4F1F2]">Sign In Required</h1>
+        <p className="mt-2 max-w-md text-sm text-[#A1A1AA]">
+          Please sign in from the Profile tab with an authorized administrator account (<span className="font-mono text-[#F4F1F2]">admin</span> or <span className="font-mono text-[#F4F1F2]">lkg</span>) to view analytics.
         </p>
       </div>
     );
@@ -145,9 +145,9 @@ export function AdminScreen() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <ShieldCheck className="h-12 w-12 text-[var(--accent-color)]" aria-hidden="true" />
-        <h1 className="mt-4 font-display text-2xl font-bold text-[#EDE7EC]">Restricted Access</h1>
-        <p className="mt-2 max-w-md text-sm text-[#B5ACBE]">
-          Signed in as <span className="font-mono text-[#EDE7EC]">@{profile?.username || 'unknown'}</span>. The Analytics Admin Panel is restricted strictly to <span className="font-mono text-[#EDE7EC]">admin</span> and <span className="font-mono text-[#EDE7EC]">lkg</span> accounts.
+        <h1 className="mt-4 font-display text-2xl font-bold text-[#F4F1F2]">Restricted Access</h1>
+        <p className="mt-2 max-w-md text-sm text-[#A1A1AA]">
+          Signed in as <span className="font-mono text-[#F4F1F2]">@{profile?.username || 'unknown'}</span>. The Analytics Admin Panel is restricted strictly to <span className="font-mono text-[#F4F1F2]">admin</span> and <span className="font-mono text-[#F4F1F2]">lkg</span> accounts.
         </p>
       </div>
     );
@@ -173,7 +173,7 @@ export function AdminScreen() {
         .map(([label, value]) => ({
           label,
           value,
-          color: SOURCE_COLORS[label] ?? '#B5ACBE',
+          color: SOURCE_COLORS[label] ?? '#a1a1aa',
         }))
         .sort((a, b) => b.value - a.value)
     : [];
@@ -189,10 +189,10 @@ export function AdminScreen() {
               ADMIN ANALYTICS &amp; CATALOG HEALTH
             </span>
           </div>
-          <h1 className="mt-1 font-display text-3xl font-bold tracking-tight text-[#EDE7EC]">
+          <h1 className="mt-1 font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">
             System Analytics Dashboard
           </h1>
-          <p className="mt-1 text-sm text-[#B5ACBE]">
+          <p className="mt-1 text-sm text-[#A1A1AA]">
             Verified as @{summary?.verifiedAs || profile?.username} · Live Postgres storage, YouTube quota, deduplication, and listening graphs.
           </p>
         </div>
@@ -202,7 +202,7 @@ export function AdminScreen() {
             type="button"
             onClick={() => void handleRunDedupe()}
             disabled={deduping || loading}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[var(--accent-color)] px-4 py-2 text-xs font-semibold text-[#121016] transition-opacity hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[var(--accent-color)] px-4 py-2 text-xs font-semibold text-[#09090C] transition-opacity hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
           >
             <GitMerge className={`h-3.5 w-3.5 ${deduping ? 'animate-spin' : ''}`} aria-hidden="true" />
             {deduping ? 'Merging…' : 'Merge & Dedupe Now'}
@@ -211,7 +211,7 @@ export function AdminScreen() {
             type="button"
             onClick={() => void loadData(true)}
             disabled={refreshing}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#312B3E] bg-[#191620] px-4 py-2 text-xs font-semibold text-[#EDE7EC] transition-colors hover:border-[var(--accent-color)]/45 disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-white/[0.08] bg-[#121217] px-4 py-2 text-xs font-semibold text-[#F4F1F2] transition-colors hover:border-[var(--accent-color)]/45 disabled:opacity-50 whitespace-nowrap"
           >
             <RefreshCw className={`h-3.5 w-3.5 text-[var(--accent-color)] ${refreshing ? 'animate-spin' : ''}`} />
             {refreshing ? 'Refreshing…' : 'Refresh'}
@@ -220,24 +220,24 @@ export function AdminScreen() {
       </div>
 
       {error && (
-        <div role="alert" className="rounded-2xl border border-[#E8926A]/40 bg-[#191620] p-4 text-xs text-[#EDE7EC]">
+        <div role="alert" className="rounded-2xl border border-[#F18A48]/40 bg-[#121217] p-4 text-xs text-[#F4F1F2]">
           {error}
         </div>
       )}
 
       {dedupeResult && (
-        <div className="rounded-2xl border border-[#6EC4A7]/35 bg-[#191620] p-4 text-xs text-[#EDE7EC]">
-          <p className="font-semibold text-[#6EC4A7]">
+        <div className="rounded-2xl border border-emerald-500/35 bg-[#121217] p-4 text-xs text-[#F4F1F2]">
+          <p className="font-semibold text-emerald-400">
             Merge &amp; Dedupe complete: {dedupeResult.merged_songs} songs merged · {dedupeResult.unioned_tags} tag updates · {dedupeResult.removed_playlists} duplicate playlists removed · {dedupeResult.migrated_items} junction arrows migrated · {dedupeResult.migrated_aliases} aliases moved.
           </p>
           {dedupeResult.notice && (
-            <p className="mt-1 text-[#B5ACBE]">{dedupeResult.notice}</p>
+            <p className="mt-1 text-[#A1A1AA]">{dedupeResult.notice}</p>
           )}
         </div>
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-sm text-[#B5ACBE]">
+        <div className="flex items-center justify-center py-20 text-sm text-[#A1A1AA]">
           <Loader2 className="mr-2 h-5 w-5 animate-spin text-[var(--accent-color)]" />
           Loading visual analytics…
         </div>
@@ -245,54 +245,54 @@ export function AdminScreen() {
         <>
           {/* Primary KPI Strip */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-[#312B3E] bg-[#191620] p-5">
-              <div className="flex items-center justify-between text-[#B5ACBE]">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-5">
+              <div className="flex items-center justify-between text-[#A1A1AA]">
                 <span className="text-xs font-medium">Catalog Songs</span>
                 <Database className="h-4.5 w-4.5 text-[var(--accent-color)]" />
               </div>
-              <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-[#EDE7EC] tabular-nums">
+              <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-[#F4F1F2] tabular-nums">
                 {catalog?.counts.songs ?? 0}
               </p>
-              <p className="mt-1 text-[11px] text-[#B5ACBE]">
+              <p className="mt-1 text-[11px] text-[#A1A1AA]">
                 {catalog?.counts.playlists ?? 0} playlists · {catalog?.counts.playlist_items ?? 0} arrows
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#312B3E] bg-[#191620] p-5">
-              <div className="flex items-center justify-between text-[#B5ACBE]">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-5">
+              <div className="flex items-center justify-between text-[#A1A1AA]">
                 <span className="text-xs font-medium">Total Users</span>
-                <Users className="h-4.5 w-4.5 text-[#7DA6D6]" />
+                <Users className="h-4.5 w-4.5 text-[#38bdf8]" />
               </div>
-              <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-[#EDE7EC] tabular-nums">
+              <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-[#F4F1F2] tabular-nums">
                 {firestoreCounts?.users ?? kpis?.totalTrackedUsers ?? 0}
               </p>
-              <p className="mt-1 text-[11px] text-[#B5ACBE]">
+              <p className="mt-1 text-[11px] text-[#A1A1AA]">
                 {kpis?.dauToday ?? 0} DAU today · +{kpis?.signups7d ?? 0} this week
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#312B3E] bg-[#191620] p-5">
-              <div className="flex items-center justify-between text-[#B5ACBE]">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-5">
+              <div className="flex items-center justify-between text-[#A1A1AA]">
                 <span className="text-xs font-medium">Cache Hit Rate</span>
-                <Activity className="h-4.5 w-4.5 text-[#6EC4A7]" />
+                <Activity className="h-4.5 w-4.5 text-emerald-400" />
               </div>
-              <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-[#6EC4A7] tabular-nums">
+              <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-emerald-400 tabular-nums">
                 {cacheHitRate}%
               </p>
-              <p className="mt-1 text-[11px] text-[#B5ACBE]">
+              <p className="mt-1 text-[11px] text-[#A1A1AA]">
                 {hitCount} DB/playlist hits · {missCount} YT fallbacks
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#312B3E] bg-[#191620] p-5">
-              <div className="flex items-center justify-between text-[#B5ACBE]">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-5">
+              <div className="flex items-center justify-between text-[#A1A1AA]">
                 <span className="text-xs font-medium">Total Plays</span>
                 <Headphones className="h-4.5 w-4.5 text-[var(--accent-color)]" />
               </div>
-              <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-[#EDE7EC] tabular-nums">
+              <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-[#F4F1F2] tabular-nums">
                 {kpis?.totalPlays ?? 0}
               </p>
-              <p className="mt-1 text-[11px] text-[#B5ACBE]">
+              <p className="mt-1 text-[11px] text-[#A1A1AA]">
                 {kpis?.playsToday ?? 0} today · {Math.round(((kpis?.listenMinutesAllTime ?? 0) / 60) * 10) / 10}h total
               </p>
             </div>
@@ -301,13 +301,13 @@ export function AdminScreen() {
           {/* Storage Meter & YouTube Quota Tracker */}
           <div className="grid gap-6 lg:grid-cols-2">
             {/* Database Storage Meter */}
-            <div className="space-y-4 rounded-2xl border border-[#312B3E] bg-[#191620] p-6">
+            <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-6">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <HardDrive className="h-4.5 w-4.5 text-[var(--accent-color)]" />
-                  <h2 className="text-base font-semibold text-[#EDE7EC]">Database Storage Meter (500 MB Free)</h2>
+                  <h2 className="text-base font-semibold text-[#F4F1F2]">Database Storage Meter (500 MB Free)</h2>
                 </div>
-                <span className="font-mono text-[11px] text-[#B5ACBE]">
+                <span className="font-mono text-[11px] text-[#A1A1AA]">
                   {catalog?.counts.user_playlists ?? 0} custom aliases
                 </span>
               </div>
@@ -328,33 +328,33 @@ export function AdminScreen() {
             </div>
 
             {/* YouTube API Quota Tracker */}
-            <div className="space-y-4 rounded-2xl border border-[#312B3E] bg-[#191620] p-6">
+            <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Youtube className="h-4.5 w-4.5 text-[var(--accent-color)]" />
-                  <h2 className="text-base font-semibold text-[#EDE7EC]">YouTube API Quota Tracker</h2>
+                  <h2 className="text-base font-semibold text-[#F4F1F2]">YouTube API Quota Tracker</h2>
                 </div>
-                <span className="font-mono text-[11px] text-[#B5ACBE]">
+                <span className="font-mono text-[11px] text-[#A1A1AA]">
                   UTC {quota?.dayUtc || '—'} · PT {quota?.dayPt || '—'}
                 </span>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-[#312B3E]/70 bg-[#121016] p-3">
-                  <p className="text-[11px] text-[#B5ACBE]">Used Today</p>
-                  <p className="mt-0.5 font-mono text-lg font-bold text-[#EDE7EC] tabular-nums">
+                <div className="rounded-xl border border-white/[0.06] bg-[#09090C] p-3">
+                  <p className="text-[11px] text-[#A1A1AA]">Used Today</p>
+                  <p className="mt-0.5 font-mono text-lg font-bold text-[#F4F1F2] tabular-nums">
                     {ytUsed.toLocaleString()} u
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#312B3E]/70 bg-[#121016] p-3">
-                  <p className="text-[11px] text-[#B5ACBE]">Remaining / 10k</p>
-                  <p className="mt-0.5 font-mono text-lg font-bold text-[#6EC4A7] tabular-nums">
+                <div className="rounded-xl border border-white/[0.06] bg-[#09090C] p-3">
+                  <p className="text-[11px] text-[#A1A1AA]">Remaining / 10k</p>
+                  <p className="mt-0.5 font-mono text-lg font-bold text-emerald-400 tabular-nums">
                     {ytRemaining.toLocaleString()} u
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#312B3E]/70 bg-[#121016] p-3">
-                  <p className="text-[11px] text-[#B5ACBE]">App Safety Cap</p>
-                  <p className="mt-0.5 font-mono text-lg font-bold text-[#7DA6D6] tabular-nums">
+                <div className="rounded-xl border border-white/[0.06] bg-[#09090C] p-3">
+                  <p className="text-[11px] text-[#A1A1AA]">App Safety Cap</p>
+                  <p className="mt-0.5 font-mono text-lg font-bold text-[#38bdf8] tabular-nums">
                     {(quota?.dailyCap ?? 8000).toLocaleString()} u
                   </p>
                 </div>
@@ -367,13 +367,13 @@ export function AdminScreen() {
                   y="0"
                   width={Math.max(ytUsed > 0 ? 1 : 0, ytPct)}
                   height="4"
-                  fill={ytPct >= 80 ? '#E8926A' : '#E8926A'}
+                  fill={ytPct >= 80 ? '#f59e0b' : '#e85d3f'}
                 />
               </svg>
 
               <YouTubeQuotaChart quotaDaily={catalog?.quotaDaily ?? []} dailyLimit={ytDailyLimit} />
 
-              <p className="text-[11px] leading-relaxed text-[#B5ACBE]">
+              <p className="text-[11px] leading-relaxed text-[#A1A1AA]">
                 YouTube Data API v3 does not provide a live remaining-quota endpoint, so these counts are tracked from every server-side call (`search.list`, `playlistItems.list`, `videos.list`, `playlists.list`) stored in `youtube_quota_logs`.
               </p>
             </div>
@@ -381,42 +381,42 @@ export function AdminScreen() {
 
           {/* Catalog Growth Graph & Playlists by Source */}
           <div className="grid gap-6 lg:grid-cols-3">
-            <div className="space-y-4 rounded-2xl border border-[#312B3E] bg-[#191620] p-6 lg:col-span-2">
+            <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-6 lg:col-span-2">
               <div className="flex items-center gap-2">
                 <BarChart3 className="h-4.5 w-4.5 text-[var(--accent-color)]" />
-                <h2 className="text-base font-semibold text-[#EDE7EC]">Catalog Growth (14 Days)</h2>
+                <h2 className="text-base font-semibold text-[#F4F1F2]">Catalog Growth (14 Days)</h2>
               </div>
               <CatalogGrowthChart data={catalog?.growthDaily ?? []} />
             </div>
 
-            <div className="space-y-4 rounded-2xl border border-[#312B3E] bg-[#191620] p-6">
+            <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-6">
               <div className="flex items-center gap-2">
-                <Database className="h-4.5 w-4.5 text-[#7DA6D6]" />
-                <h2 className="text-base font-semibold text-[#EDE7EC]">Playlists by Source</h2>
+                <Database className="h-4.5 w-4.5 text-[#38bdf8]" />
+                <h2 className="text-base font-semibold text-[#F4F1F2]">Playlists by Source</h2>
               </div>
               <HorizontalBarChart
                 items={sourceBars}
                 emptyText="No playlists stored yet."
                 unitLabel="playlists"
               />
-              <div className="border-t border-[#312B3E] pt-3 text-xs">
-                <p className="font-semibold text-[#EDE7EC]">Deduplication Totals</p>
+              <div className="border-t border-white/[0.08] pt-3 text-xs">
+                <p className="font-semibold text-[#F4F1F2]">Deduplication Totals</p>
                 <div className="mt-2 grid grid-cols-3 gap-2 text-center font-mono">
-                  <div className="rounded-lg bg-[#121016] p-2">
-                    <p className="text-sm font-bold text-[#EDE7EC]">{catalog?.maintenance.totalMergedSongs ?? 0}</p>
-                    <p className="text-[10px] text-[#B5ACBE]">Merged</p>
+                  <div className="rounded-lg bg-[#09090C] p-2">
+                    <p className="text-sm font-bold text-[#F4F1F2]">{catalog?.maintenance.totalMergedSongs ?? 0}</p>
+                    <p className="text-[10px] text-[#A1A1AA]">Merged</p>
                   </div>
-                  <div className="rounded-lg bg-[#121016] p-2">
-                    <p className="text-sm font-bold text-[#6EC4A7]">{catalog?.maintenance.totalUnionedTags ?? 0}</p>
-                    <p className="text-[10px] text-[#B5ACBE]">Tags</p>
+                  <div className="rounded-lg bg-[#09090C] p-2">
+                    <p className="text-sm font-bold text-emerald-400">{catalog?.maintenance.totalUnionedTags ?? 0}</p>
+                    <p className="text-[10px] text-[#A1A1AA]">Tags</p>
                   </div>
-                  <div className="rounded-lg bg-[#121016] p-2">
-                    <p className="text-sm font-bold text-[#7DA6D6]">{catalog?.maintenance.totalRemovedPlaylists ?? 0}</p>
-                    <p className="text-[10px] text-[#B5ACBE]">Removed</p>
+                  <div className="rounded-lg bg-[#09090C] p-2">
+                    <p className="text-sm font-bold text-[#38bdf8]">{catalog?.maintenance.totalRemovedPlaylists ?? 0}</p>
+                    <p className="text-[10px] text-[#A1A1AA]">Removed</p>
                   </div>
                 </div>
                 {catalog?.maintenance.lastRun && (
-                  <p className="mt-2 text-[11px] text-[#B5ACBE]">
+                  <p className="mt-2 text-[11px] text-[#A1A1AA]">
                     Last run {formatRelativeTime(catalog.maintenance.lastRun.ran_at)}
                   </p>
                 )}
@@ -426,37 +426,37 @@ export function AdminScreen() {
 
           {/* Tag Distribution & 7-Day Listening Activity */}
           <div className="grid gap-6 lg:grid-cols-2">
-            <div className="space-y-4 rounded-2xl border border-[#312B3E] bg-[#191620] p-6">
+            <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-6">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4.5 w-4.5 text-[var(--accent-color)]" />
-                <h2 className="text-base font-semibold text-[#EDE7EC]">Top Tags / Genres Distribution</h2>
+                <h2 className="text-base font-semibold text-[#F4F1F2]">Top Tags / Genres Distribution</h2>
               </div>
               <HorizontalBarChart
                 items={(catalog?.topTags ?? []).map((t) => ({ label: t.tag, value: t.count }))}
-                accentColor="#E8926A"
+                accentColor="#e85d3f"
                 emptyText="Import playlists to populate song tags."
                 unitLabel="songs"
               />
             </div>
 
-            <div className="space-y-4 rounded-2xl border border-[#312B3E] bg-[#191620] p-6">
+            <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-6">
               <div className="flex items-center gap-2">
                 <Clock className="h-4.5 w-4.5 text-[var(--accent-color)]" />
-                <h2 className="text-base font-semibold text-[#EDE7EC]">Listening &amp; Session Activity</h2>
+                <h2 className="text-base font-semibold text-[#F4F1F2]">Listening &amp; Session Activity</h2>
               </div>
               <SessionActivityChart dailySeries={summary?.dailySeries ?? []} />
-              <div className="grid grid-cols-3 gap-3 border-t border-[#312B3E] pt-3 text-xs">
-                <div className="rounded-xl bg-[#121016] p-3">
-                  <p className="text-[#B5ACBE]">PWA Installs</p>
-                  <p className="mt-0.5 font-mono text-base font-bold text-[#EDE7EC]">{kpis?.pwaInstalls ?? 0}</p>
+              <div className="grid grid-cols-3 gap-3 border-t border-white/[0.08] pt-3 text-xs">
+                <div className="rounded-xl bg-[#09090C] p-3">
+                  <p className="text-[#A1A1AA]">PWA Installs</p>
+                  <p className="mt-0.5 font-mono text-base font-bold text-[#F4F1F2]">{kpis?.pwaInstalls ?? 0}</p>
                 </div>
-                <div className="rounded-xl bg-[#121016] p-3">
-                  <p className="text-[#B5ACBE]">Chat Groups</p>
-                  <p className="mt-0.5 font-mono text-base font-bold text-[#EDE7EC]">{firestoreCounts?.groups ?? 0}</p>
+                <div className="rounded-xl bg-[#09090C] p-3">
+                  <p className="text-[#A1A1AA]">Chat Groups</p>
+                  <p className="mt-0.5 font-mono text-base font-bold text-[#F4F1F2]">{firestoreCounts?.groups ?? 0}</p>
                 </div>
-                <div className="rounded-xl bg-[#121016] p-3">
-                  <p className="text-[#B5ACBE]">Live Rooms</p>
-                  <p className="mt-0.5 font-mono text-base font-bold text-[#EDE7EC]">{firestoreCounts?.liveRooms ?? 0}</p>
+                <div className="rounded-xl bg-[#09090C] p-3">
+                  <p className="text-[#A1A1AA]">Live Rooms</p>
+                  <p className="mt-0.5 font-mono text-base font-bold text-[#F4F1F2]">{firestoreCounts?.liveRooms ?? 0}</p>
                 </div>
               </div>
             </div>
@@ -464,25 +464,25 @@ export function AdminScreen() {
 
           {/* Top Tracks & Reliability */}
           <div className="grid gap-6 lg:grid-cols-2">
-            <div className="space-y-4 rounded-2xl border border-[#312B3E] bg-[#191620] p-6">
+            <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-6">
               <div className="flex items-center gap-2">
                 <Headphones className="h-4.5 w-4.5 text-[var(--accent-color)]" />
-                <h2 className="text-base font-semibold text-[#EDE7EC]">Top Played Tracks</h2>
+                <h2 className="text-base font-semibold text-[#F4F1F2]">Top Played Tracks</h2>
               </div>
               {!content?.topTracks || content.topTracks.length === 0 ? (
-                <p className="py-6 text-center text-xs text-[#B5ACBE]">No track play telemetry recorded yet.</p>
+                <p className="py-6 text-center text-xs text-[#A1A1AA]">No track play telemetry recorded yet.</p>
               ) : (
                 <div className="space-y-2">
                   {content.topTracks.slice(0, 8).map((tr, idx) => (
                     <div
                       key={tr.trackId || idx}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-[#312B3E]/70 bg-[#121016] px-3.5 py-2.5"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#09090C] px-3.5 py-2.5"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="w-5 font-mono text-xs text-[#B5ACBE] tabular-nums">#{idx + 1}</span>
+                        <span className="w-5 font-mono text-xs text-[#A1A1AA] tabular-nums">#{idx + 1}</span>
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-[#EDE7EC]">{tr.title}</p>
-                          <p className="truncate text-[11px] text-[#B5ACBE]">
+                          <p className="truncate text-xs font-semibold text-[#F4F1F2]">{tr.title}</p>
+                          <p className="truncate text-[11px] text-[#A1A1AA]">
                             {tr.artist} · {tr.providerId}
                           </p>
                         </div>
@@ -496,43 +496,43 @@ export function AdminScreen() {
               )}
             </div>
 
-            <div className="space-y-4 rounded-2xl border border-[#312B3E] bg-[#191620] p-6">
+            <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-6">
               <div className="flex items-center gap-2">
                 <Smartphone className="h-4.5 w-4.5 text-[var(--accent-color)]" />
-                <h2 className="text-base font-semibold text-[#EDE7EC]">Voice &amp; Reliability</h2>
+                <h2 className="text-base font-semibold text-[#F4F1F2]">Voice &amp; Reliability</h2>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#312B3E]/70 bg-[#121016] p-4">
-                  <div className="flex items-center gap-1.5 text-xs text-[#B5ACBE]">
+                <div className="rounded-xl border border-white/[0.06] bg-[#09090C] p-4">
+                  <div className="flex items-center gap-1.5 text-xs text-[#A1A1AA]">
                     <Volume2 className="h-3.5 w-3.5" />
                     Song Commands
                   </div>
-                  <p className="mt-1 font-mono text-2xl font-bold text-[#EDE7EC] tabular-nums">
+                  <p className="mt-1 font-mono text-2xl font-bold text-[#F4F1F2] tabular-nums">
                     {assistant?.aiSongCommands ?? 0}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#312B3E]/70 bg-[#121016] p-4">
-                  <p className="text-xs text-[#B5ACBE]">Non-Playback Queries</p>
-                  <p className="mt-1 font-mono text-2xl font-bold text-[#EDE7EC] tabular-nums">
+                <div className="rounded-xl border border-white/[0.06] bg-[#09090C] p-4">
+                  <p className="text-xs text-[#A1A1AA]">Non-Playback Queries</p>
+                  <p className="mt-1 font-mono text-2xl font-bold text-[#F4F1F2] tabular-nums">
                     {assistant?.aiNonPlaybackQueries ?? 0}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#312B3E]/70 bg-[#121016] p-4">
-                  <p className="text-xs text-[#B5ACBE]">Audio Errors</p>
-                  <p className="mt-1 font-mono text-2xl font-bold text-[#EDE7EC] tabular-nums">
+                <div className="rounded-xl border border-white/[0.06] bg-[#09090C] p-4">
+                  <p className="text-xs text-[#A1A1AA]">Audio Errors</p>
+                  <p className="mt-1 font-mono text-2xl font-bold text-[#F4F1F2] tabular-nums">
                     {assistant?.audioErrors ?? 0}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#312B3E]/70 bg-[#121016] p-4">
-                  <p className="text-xs text-[#B5ACBE]">Mic / Voice Errors</p>
-                  <p className="mt-1 font-mono text-2xl font-bold text-[#EDE7EC] tabular-nums">
+                <div className="rounded-xl border border-white/[0.06] bg-[#09090C] p-4">
+                  <p className="text-xs text-[#A1A1AA]">Mic / Voice Errors</p>
+                  <p className="mt-1 font-mono text-2xl font-bold text-[#F4F1F2] tabular-nums">
                     {assistant?.micErrors ?? 0}
                   </p>
                 </div>
               </div>
               <HorizontalBarChart
                 items={(content?.topMoods ?? []).slice(0, 5).map((m) => ({ label: m.name, value: m.count }))}
-                accentColor="#7DA6D6"
+                accentColor="#38bdf8"
                 emptyText="No mood signals recorded yet."
                 unitLabel="signals"
               />

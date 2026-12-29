@@ -176,211 +176,185 @@ function getMoodBirdDurationMs(mood: RobotMood): number {
   return 17000 + Math.round(Math.random() * 9000); // 17–26s swift flight
 }
 
-/** 1. Pixel-Art Slate-Indigo Crow */
+/** 1. Pixel-Art Shadow Crow */
 function PixelCrowSprite({ flap }: { flap: boolean }) {
   return (
-    <svg viewBox="0 0 24 18" width="78" height="58" className="pixelated drop-shadow-[0_6px_10px_rgba(12,10,16,0.45)]" shapeRendering="crispEdges" aria-hidden="true">
+    <svg viewBox="0 0 24 18" width="78" height="58" className="pixelated drop-shadow-[0_6px_12px_rgba(0,0,0,0.85)]" shapeRendering="crispEdges" aria-hidden="true">
       {flap ? (
         <>
-          <rect x="1" y="1" width="7" height="3" fill="#4A5270" />
-          <rect x="1" y="1" width="7" height="1" fill="#8A96BD" opacity="0.65" />
-          <rect x="3" y="3" width="6" height="4" fill="#687396" />
-          <rect x="1" y="4" width="2" height="2" fill="#E06C88" />
-          <rect x="16" y="1" width="7" height="3" fill="#4A5270" />
-          <rect x="16" y="1" width="7" height="1" fill="#8A96BD" opacity="0.65" />
-          <rect x="15" y="3" width="6" height="4" fill="#687396" />
-          <rect x="21" y="4" width="2" height="2" fill="#E06C88" />
+          <rect x="1" y="1" width="7" height="3" fill="#16161C" />
+          <rect x="3" y="3" width="6" height="4" fill="#2C2C36" />
+          <rect x="1" y="4" width="2" height="2" fill="#FF2A3B" />
+          <rect x="16" y="1" width="7" height="3" fill="#16161C" />
+          <rect x="15" y="3" width="6" height="4" fill="#2C2C36" />
+          <rect x="21" y="4" width="2" height="2" fill="#FF2A3B" />
         </>
       ) : (
         <>
-          <rect x="0" y="9" width="8" height="3" fill="#4A5270" />
-          <rect x="0" y="9" width="8" height="1" fill="#8A96BD" opacity="0.6" />
-          <rect x="3" y="7" width="6" height="3" fill="#687396" />
-          <rect x="16" y="9" width="8" height="3" fill="#4A5270" />
-          <rect x="16" y="9" width="8" height="1" fill="#8A96BD" opacity="0.6" />
-          <rect x="15" y="7" width="6" height="3" fill="#687396" />
+          <rect x="0" y="9" width="8" height="3" fill="#16161C" />
+          <rect x="3" y="7" width="6" height="3" fill="#2C2C36" />
+          <rect x="16" y="9" width="8" height="3" fill="#16161C" />
+          <rect x="15" y="7" width="6" height="3" fill="#2C2C36" />
         </>
       )}
-      <rect x="8" y="6" width="8" height="7" fill="#4A5270" />
-      <rect x="9" y="7" width="6" height="5" fill="#687396" />
-      <rect x="9" y="7" width="6" height="1" fill="#8A96BD" opacity="0.55" />
-      <rect x="11" y="4" width="5" height="4" fill="#586285" />
-      <rect x="11" y="4" width="5" height="1" fill="#9AA6CC" opacity="0.65" />
-      <rect x="16" y="5" width="5" height="2" fill="#E8926A" />
-      <rect x="19" y="7" width="2" height="1" fill="#F4DFC8" />
-      <rect x="13" y="5" width="2" height="2" fill="#E06C88" />
-      <rect x="4" y="11" width="4" height="2" fill="#4A5270" />
-      <rect x="2" y="12" width="3" height="2" fill="#E8926A" />
+      <rect x="8" y="6" width="8" height="7" fill="#16161C" />
+      <rect x="9" y="7" width="6" height="5" fill="#2C2C36" />
+      <rect x="11" y="4" width="5" height="4" fill="#16161C" />
+      <rect x="16" y="5" width="5" height="2" fill="#FF5533" />
+      <rect x="19" y="7" width="2" height="1" fill="#FF7B54" />
+      <rect x="13" y="5" width="2" height="2" fill="#FF2A3B" />
+      <rect x="4" y="11" width="4" height="2" fill="#16161C" />
+      <rect x="2" y="12" width="3" height="2" fill="#4A0E16" />
     </svg>
   );
 }
 
-/** 2. Towering Sage-Teal T-Rex Pixel Boss */
+/** 2. Towering Cyber T-Rex Pixel Boss */
 function PixelTRexSprite({ step, jawOpen, charging }: { step: boolean; jawOpen?: boolean; charging?: boolean }) {
   return (
-    <svg viewBox="0 0 36 30" width="132" height="110" className="pixelated drop-shadow-[0_8px_14px_rgba(12,10,16,0.48)]" shapeRendering="crispEdges" aria-hidden="true">
-      {/* Tail */}
-      <rect x="0" y="15" width="5" height="4" fill="#48756E" />
-      <rect x="0" y="15" width="5" height="1" fill="#8EC4B8" opacity="0.65" />
-      <rect x="4" y="13" width="6" height="6" fill="#5E9188" />
-      <rect x="2" y="13" width="2" height="2" fill="#E06C88" />
-      <rect x="6" y="11" width="2" height="2" fill="#E8926A" />
-      {/* Torso with warm cream belly */}
-      <rect x="9" y="11" width="12" height="11" fill="#48756E" />
-      <rect x="11" y="13" width="8" height="8" fill="#63998F" />
-      <rect x="13" y="15" width="5" height="6" fill="#DFCAAE" />
-      <rect x="15" y="16" width="3" height="3" fill={charging ? '#F4DFC8' : '#E06C88'} />
-      {/* Back ridge spikes */}
-      <rect x="10" y="8" width="2" height="3" fill="#8EC4B8" />
-      <rect x="13" y="7" width="2" height="4" fill="#E8926A" />
-      <rect x="16" y="6" width="2" height="5" fill="#8EC4B8" />
-      {/* Little arms */}
-      <rect x="20" y="15" width="4" height="2" fill="#77B0A5" />
-      <rect x="23" y="16" width="2" height="2" fill="#F4DFC8" />
-      {/* Head & ridge highlight */}
-      <rect x="19" y="3" width="13" height="6" fill="#48756E" />
-      <rect x="19" y="3" width="13" height="1" fill="#9FD0C4" opacity="0.7" />
-      <rect x="20" y="4" width="11" height="4" fill="#63998F" />
-      <rect x="22" y="1" width="2" height="2" fill="#E06C88" />
-      <rect x="26" y="4" width="3" height="2" fill="#E06C88" />
-      <rect x="27" y="4" width="1" height="1" fill="#F4DFC8" />
-      <rect x="23" y="9" width="1" height="2" fill="#F4DFC8" />
-      <rect x="26" y="9" width="1" height="2" fill="#F4DFC8" />
-      <rect x="29" y="9" width="1" height="2" fill="#F4DFC8" />
+    <svg viewBox="0 0 36 30" width="132" height="110" className="pixelated drop-shadow-[0_10px_18px_rgba(0,0,0,0.9)]" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="0" y="15" width="5" height="4" fill="#1A1A23" />
+      <rect x="4" y="13" width="6" height="6" fill="#23232F" />
+      <rect x="2" y="13" width="2" height="2" fill="#FF2A3B" />
+      <rect x="6" y="11" width="2" height="2" fill="#FF5533" />
+      <rect x="9" y="11" width="12" height="11" fill="#1C1C26" />
+      <rect x="11" y="13" width="8" height="8" fill="#2C2C3A" />
+      <rect x="13" y="15" width="5" height="5" fill="#4A0E16" />
+      <rect x="15" y="16" width="3" height="3" fill={charging ? '#FF7B54' : '#FF2A3B'} />
+      <rect x="10" y="8" width="2" height="3" fill="#FF2A3B" />
+      <rect x="13" y="7" width="2" height="4" fill="#FF5533" />
+      <rect x="16" y="6" width="2" height="5" fill="#FF2A3B" />
+      <rect x="20" y="15" width="4" height="2" fill="#47475A" />
+      <rect x="23" y="16" width="2" height="2" fill="#FF5533" />
+      <rect x="19" y="3" width="13" height="6" fill="#1C1C26" />
+      <rect x="20" y="4" width="11" height="4" fill="#2C2C3A" />
+      <rect x="22" y="1" width="2" height="2" fill="#FF2A3B" />
+      <rect x="26" y="4" width="3" height="2" fill="#FF2A3B" />
+      <rect x="27" y="4" width="1" height="1" fill="#FF7B54" />
+      <rect x="23" y="9" width="1" height="2" fill="#E6E6EE" />
+      <rect x="26" y="9" width="1" height="2" fill="#E6E6EE" />
+      <rect x="29" y="9" width="1" height="2" fill="#E6E6EE" />
       <g transform={jawOpen ? 'translate(0, 3)' : 'translate(0, 0)'}>
-        <rect x="21" y="10" width="11" height="3" fill="#4E7D75" />
-        <rect x="24" y="9" width="1" height="1" fill="#F4DFC8" />
-        <rect x="28" y="9" width="1" height="1" fill="#F4DFC8" />
+        <rect x="21" y="10" width="11" height="3" fill="#16161C" />
+        <rect x="24" y="9" width="1" height="1" fill="#E6E6EE" />
+        <rect x="28" y="9" width="1" height="1" fill="#E6E6EE" />
       </g>
       {(jawOpen || charging) && (
         <>
-          <rect x="29" y="9" width="5" height="4" fill="#E8926A" />
-          <rect x="31" y="10" width="4" height="3" fill="#F0A890" />
-          <rect x="32" y="10" width="2" height="2" fill="#F4DFC8" />
+          <rect x="29" y="9" width="5" height="4" fill="#FF5533" />
+          <rect x="31" y="10" width="4" height="3" fill="#FF7B54" />
+          <rect x="32" y="10" width="2" height="2" fill="#FFF1B8" />
         </>
       )}
-      <rect x="10" y={step ? '21' : '22'} width="4" height="7" fill="#48756E" />
-      <rect x="10" y={step ? '27' : '28'} width="5" height="2" fill="#E8926A" />
-      <rect x="16" y={step ? '22' : '21'} width="4" height="7" fill="#5E9188" />
-      <rect x="16" y={step ? '28' : '27'} width="5" height="2" fill="#E8926A" />
+      <rect x="10" y={step ? '21' : '22'} width="4" height="7" fill="#16161C" />
+      <rect x="10" y={step ? '27' : '28'} width="5" height="2" fill="#FF2A3B" />
+      <rect x="16" y={step ? '22' : '21'} width="4" height="7" fill="#23232F" />
+      <rect x="16" y={step ? '28' : '27'} width="5" height="2" fill="#FF2A3B" />
     </svg>
   );
 }
 
-/** 3. Giant Enemy Boss Robot with Katana (gunmetal-lavender armor) */
+/** 3. Giant Enemy Boss Robot with Katana */
 function PixelBossRobotSprite({ swinging, hitFlash }: { swinging?: boolean; hitFlash?: boolean }) {
   return (
     <svg
       viewBox="0 0 36 38"
       width="124"
       height="132"
-      className={`pixelated drop-shadow-[0_8px_14px_rgba(12,10,16,0.5)] ${hitFlash ? 'brightness-110' : ''}`}
+      className={`pixelated drop-shadow-[0_10px_20px_rgba(0,0,0,0.9)] ${hitFlash ? 'brightness-150' : ''}`}
       shapeRendering="crispEdges"
       aria-hidden="true"
     >
-      <rect x="9" y="1" width="3" height="4" fill="#E8926A" />
-      <rect x="24" y="1" width="3" height="4" fill="#E8926A" />
-      {/* Head */}
-      <rect x="11" y="4" width="14" height="9" fill="#4E4A63" />
-      <rect x="11" y="4" width="14" height="1" fill="#A198BF" opacity="0.7" />
-      <rect x="10" y="6" width="16" height="5" fill="#6D6687" />
-      <rect x="12" y="7" width="12" height="4" fill="#231F30" />
-      <rect x="13" y="8" width="4" height="2" fill="#E8926A" />
-      <rect x="19" y="8" width="4" height="2" fill="#E8926A" />
-      {/* Shoulders */}
-      <rect x="4" y="13" width="6" height="6" fill="#6D6687" />
-      <rect x="4" y="13" width="6" height="1" fill="#A198BF" opacity="0.65" />
-      <rect x="26" y="13" width="6" height="6" fill="#6D6687" />
-      <rect x="26" y="13" width="6" height="1" fill="#A198BF" opacity="0.65" />
-      <rect x="5" y="12" width="3" height="2" fill="#E06C88" />
-      <rect x="28" y="12" width="3" height="2" fill="#E06C88" />
-      {/* Torso */}
-      <rect x="10" y="13" width="16" height="12" fill="#4E4A63" />
-      <rect x="12" y="15" width="12" height="8" fill="#615A79" />
-      <rect x="15" y="17" width="6" height="4" fill="#E06C88" />
-      <rect x="17" y="18" width="2" height="2" fill="#F4DFC8" />
-      {/* Legs */}
-      <rect x="10" y="25" width="5" height="10" fill="#595370" />
-      <rect x="21" y="25" width="5" height="10" fill="#595370" />
-      <rect x="9" y="34" width="6" height="3" fill="#E06C88" />
-      <rect x="21" y="34" width="6" height="3" fill="#E06C88" />
-      {/* Katana */}
+      <rect x="9" y="1" width="3" height="4" fill="#FF5533" />
+      <rect x="24" y="1" width="3" height="4" fill="#FF5533" />
+      <rect x="11" y="4" width="14" height="9" fill="#181822" />
+      <rect x="10" y="6" width="16" height="5" fill="#252534" />
+      <rect x="12" y="7" width="12" height="4" fill="#0F0F12" />
+      <rect x="13" y="8" width="4" height="2" fill="#FF5533" />
+      <rect x="19" y="8" width="4" height="2" fill="#FF5533" />
+      <rect x="4" y="13" width="6" height="6" fill="#2C2C36" />
+      <rect x="26" y="13" width="6" height="6" fill="#2C2C36" />
+      <rect x="5" y="12" width="3" height="2" fill="#FF2A3B" />
+      <rect x="28" y="12" width="3" height="2" fill="#FF2A3B" />
+      <rect x="10" y="13" width="16" height="12" fill="#1D1D28" />
+      <rect x="12" y="15" width="12" height="8" fill="#121218" />
+      <rect x="15" y="17" width="6" height="4" fill="#FF5533" />
+      <rect x="17" y="18" width="2" height="2" fill="#FFF1B8" />
+      <rect x="10" y="25" width="5" height="10" fill="#252534" />
+      <rect x="21" y="25" width="5" height="10" fill="#252534" />
+      <rect x="9" y="34" width="6" height="3" fill="#FF2A3B" />
+      <rect x="21" y="34" width="6" height="3" fill="#FF2A3B" />
       <g transform={swinging ? 'translate(28, 16) rotate(42 0 0)' : 'translate(28, 14) rotate(-25 0 0)'}>
-        <rect x="0" y="0" width="3" height="5" fill="#7D7599" />
-        <rect x="-1" y="0" width="5" height="2" fill="#E8926A" />
-        <rect x="1" y="-14" width="2" height="14" fill="#E06C88" />
-        <rect x="2" y="-14" width="1" height="14" fill="#F4DFC8" />
+        <rect x="0" y="0" width="3" height="5" fill="#47475A" />
+        <rect x="-1" y="0" width="5" height="2" fill="#FF7B54" />
+        <rect x="1" y="-14" width="2" height="14" fill="#FF2A3B" />
+        <rect x="2" y="-14" width="1" height="14" fill="#FFF1B8" />
       </g>
     </svg>
   );
 }
 
-/** 4. Armored Dusty-Mauve Elephant Boss */
+/** 4. Armored Cyber-Elephant Boss */
 function PixelElephantSprite({ step, charging }: { step: boolean; charging?: boolean }) {
   return (
-    <svg viewBox="0 0 36 28" width="132" height="102" className="pixelated drop-shadow-[0_8px_14px_rgba(12,10,16,0.48)]" shapeRendering="crispEdges" aria-hidden="true">
-      <rect x="4" y="6" width="19" height="13" fill="#7C7288" />
-      <rect x="4" y="6" width="19" height="1" fill="#C2B6CF" opacity="0.65" />
-      <rect x="6" y="8" width="15" height="9" fill="#9B90A8" />
-      <rect x="9" y="5" width="8" height="3" fill="#E06C88" />
-      <rect x="12" y="10" width="4" height="4" fill={charging ? '#F4DFC8' : '#E06C88'} />
-      <rect x="1" y="10" width="3" height="2" fill="#7C7288" />
-      <rect x="0" y="12" width="2" height="3" fill="#E8926A" />
-      <rect x="18" y="4" width="10" height="11" fill="#7C7288" />
-      <rect x="18" y="4" width="10" height="1" fill="#C2B6CF" opacity="0.65" />
-      <rect x="15" y="5" width="5" height="9" fill="#4B2233" />
-      <rect x="16" y="6" width="3" height="7" fill="#9B90A8" />
-      <rect x="24" y="7" width="3" height="2" fill="#E06C88" />
-      {/* Soft ivory tusks */}
-      <rect x="25" y="13" width="6" height="2" fill="#F4DFC8" />
-      <rect x="30" y="11" width="3" height="2" fill="#E8926A" />
-      <rect x="28" y="8" width="4" height="7" fill="#8D829C" />
-      <rect x="31" y={charging ? '5' : '7'} width="4" height="3" fill="#B3A7C2" />
-      {charging && <rect x="34" y="4" width="3" height="4" fill="#E8926A" />}
-      <rect x="5" y={step ? '19' : '20'} width="4" height="7" fill="#7C7288" />
-      <rect x="5" y="25" width="4" height="2" fill="#E06C88" />
-      <rect x="11" y={step ? '20' : '19'} width="4" height="7" fill="#9B90A8" />
-      <rect x="11" y="25" width="4" height="2" fill="#E06C88" />
-      <rect x="18" y={step ? '19' : '20'} width="4" height="7" fill="#7C7288" />
-      <rect x="18" y="25" width="4" height="2" fill="#E06C88" />
-      <rect x="23" y={step ? '20' : '19'} width="4" height="7" fill="#9B90A8" />
-      <rect x="23" y="25" width="4" height="2" fill="#E06C88" />
+    <svg viewBox="0 0 36 28" width="132" height="102" className="pixelated drop-shadow-[0_10px_18px_rgba(0,0,0,0.9)]" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="4" y="6" width="19" height="13" fill="#232330" />
+      <rect x="6" y="8" width="15" height="9" fill="#313142" />
+      <rect x="9" y="5" width="8" height="3" fill="#FF2A3B" />
+      <rect x="12" y="10" width="4" height="4" fill={charging ? '#FF7B54' : '#FF2A3B'} />
+      <rect x="1" y="10" width="3" height="2" fill="#16161C" />
+      <rect x="0" y="12" width="2" height="3" fill="#FF5533" />
+      <rect x="18" y="4" width="10" height="11" fill="#1A1A24" />
+      <rect x="15" y="5" width="5" height="9" fill="#4A0E16" />
+      <rect x="16" y="6" width="3" height="7" fill="#2C2C36" />
+      <rect x="24" y="7" width="3" height="2" fill="#FF2A3B" />
+      <rect x="25" y="13" width="6" height="2" fill="#E6E6EE" />
+      <rect x="30" y="11" width="3" height="2" fill="#FF7B54" />
+      <rect x="28" y="8" width="4" height="7" fill="#2C2C36" />
+      <rect x="31" y={charging ? '5' : '7'} width="4" height="3" fill="#3E3E4D" />
+      {charging && <rect x="34" y="4" width="3" height="4" fill="#FF5533" />}
+      <rect x="5" y={step ? '19' : '20'} width="4" height="7" fill="#16161C" />
+      <rect x="5" y="25" width="4" height="2" fill="#FF2A3B" />
+      <rect x="11" y={step ? '20' : '19'} width="4" height="7" fill="#252532" />
+      <rect x="11" y="25" width="4" height="2" fill="#FF2A3B" />
+      <rect x="18" y={step ? '19' : '20'} width="4" height="7" fill="#16161C" />
+      <rect x="18" y="25" width="4" height="2" fill="#FF2A3B" />
+      <rect x="23" y={step ? '20' : '19'} width="4" height="7" fill="#252532" />
+      <rect x="23" y="25" width="4" height="2" fill="#FF2A3B" />
     </svg>
   );
 }
 
-/** 5. Plum-Steel & Rose Bird Transformation Sprite */
+/** 5. Crimson Phoenix / Falcon Bird Transformation Sprite */
 function PixelBirdFormSprite({ flap }: { flap: boolean }) {
   return (
-    <svg viewBox="0 0 32 22" width="90" height="62" className="pixelated drop-shadow-[0_6px_12px_rgba(224,108,136,0.32)]" shapeRendering="crispEdges" aria-hidden="true">
+    <svg viewBox="0 0 32 22" width="90" height="62" className="pixelated drop-shadow-[0_8px_16px_rgba(255,42,59,0.55)]" shapeRendering="crispEdges" aria-hidden="true">
       {flap ? (
         <>
-          <rect x="3" y="1" width="12" height="3" fill="#E06C88" />
-          <rect x="6" y="4" width="10" height="4" fill="#46405A" />
-          <rect x="1" y="3" width="4" height="2" fill="#F4DFC8" />
-          <rect x="16" y="1" width="10" height="3" fill="#E06C88" />
-          <rect x="15" y="4" width="8" height="4" fill="#665E80" />
+          <rect x="3" y="1" width="12" height="3" fill="#FF2A3B" />
+          <rect x="6" y="4" width="10" height="4" fill="#16161C" />
+          <rect x="1" y="3" width="4" height="2" fill="#FF7B54" />
+          <rect x="16" y="1" width="10" height="3" fill="#FF2A3B" />
+          <rect x="15" y="4" width="8" height="4" fill="#2C2C36" />
         </>
       ) : (
         <>
-          <rect x="4" y="12" width="11" height="4" fill="#46405A" />
-          <rect x="2" y="15" width="9" height="3" fill="#E06C88" />
-          <rect x="16" y="12" width="9" height="4" fill="#665E80" />
-          <rect x="18" y="15" width="7" height="2" fill="#E8926A" />
+          <rect x="4" y="12" width="11" height="4" fill="#16161C" />
+          <rect x="2" y="15" width="9" height="3" fill="#FF2A3B" />
+          <rect x="16" y="12" width="9" height="4" fill="#2C2C36" />
+          <rect x="18" y="15" width="7" height="2" fill="#FF5533" />
         </>
       )}
-      <rect x="0" y="9" width="7" height="3" fill="#E8926A" />
-      <rect x="2" y="11" width="6" height="2" fill="#F4DFC8" />
-      <rect x="9" y="8" width="13" height="6" fill="#46405A" />
-      <rect x="9" y="8" width="13" height="1" fill="#9D94B8" opacity="0.65" />
-      <rect x="11" y="9" width="9" height="4" fill="#665E80" />
-      <rect x="14" y="10" width="4" height="2" fill="#E06C88" />
-      <rect x="20" y="5" width="7" height="6" fill="#46405A" />
-      <rect x="20" y="5" width="7" height="1" fill="#9D94B8" opacity="0.65" />
-      <rect x="19" y="3" width="3" height="2" fill="#E06C88" />
-      <rect x="24" y="7" width="2" height="2" fill="#F4DFC8" />
-      <rect x="27" y="7" width="5" height="3" fill="#E8926A" />
-      <rect x="30" y="10" width="2" height="1" fill="#F4DFC8" />
+      <rect x="0" y="9" width="7" height="3" fill="#FF5533" />
+      <rect x="2" y="11" width="6" height="2" fill="#FF7B54" />
+      <rect x="9" y="8" width="13" height="6" fill="#16161C" />
+      <rect x="11" y="9" width="9" height="4" fill="#2C2C36" />
+      <rect x="14" y="10" width="4" height="2" fill="#FF2A3B" />
+      <rect x="20" y="5" width="7" height="6" fill="#16161C" />
+      <rect x="19" y="3" width="3" height="2" fill="#FF2A3B" />
+      <rect x="24" y="7" width="2" height="2" fill="#FF7B54" />
+      <rect x="27" y="7" width="5" height="3" fill="#FF5533" />
+      <rect x="30" y="10" width="2" height="1" fill="#FFF1B8" />
     </svg>
   );
 }
@@ -392,61 +366,62 @@ function PixelCoffeeTableSprite({ sipPhase }: { sipPhase: number }) {
     <div className="relative flex flex-col items-center">
       {/* Pixel Steam wisps floating over table */}
       <div className="pointer-events-none mb-0.5 flex gap-10">
-        <span className="animate-coffee-steam h-2 w-1.5 bg-[#EDE7EC]/65" />
-        <span className="animate-coffee-steam h-2 w-1.5 bg-[#F4DFC8]/70 [animation-delay:650ms]" />
+        <span className="animate-coffee-steam h-2 w-1.5 bg-[#E6E6EE]/70" />
+        <span className="animate-coffee-steam h-2 w-1.5 bg-[#FF7B54]/75 [animation-delay:650ms]" />
       </div>
       <svg
         viewBox="0 0 38 22"
         width="114"
         height="66"
-        className="pixelated drop-shadow-[0_6px_12px_rgba(12,10,16,0.45)]"
+        className="pixelated drop-shadow-[0_10px_18px_rgba(0,0,0,0.85)]"
         shapeRendering="crispEdges"
         aria-hidden="true"
       >
         {/* Left & Right Cafe Stools */}
-        <rect x="1" y="14" width="6" height="2" fill="#E06C88" />
-        <rect x="2" y="16" width="4" height="1" fill="#665E80" />
-        <rect x="3" y="17" width="2" height="4" fill="#46405A" />
-        <rect x="2" y="21" width="4" height="1" fill="#8B8296" />
+        <rect x="1" y="14" width="6" height="2" fill="#FF2A3B" />
+        <rect x="2" y="16" width="4" height="1" fill="#2C2C36" />
+        <rect x="3" y="17" width="2" height="4" fill="#1C1C24" />
+        <rect x="2" y="21" width="4" height="1" fill="#47475A" />
 
-        <rect x="31" y="14" width="6" height="2" fill="#D9779B" />
-        <rect x="32" y="16" width="4" height="1" fill="#665E80" />
-        <rect x="33" y="17" width="2" height="4" fill="#46405A" />
-        <rect x="32" y="21" width="4" height="1" fill="#8B8296" />
+        <rect x="31" y="14" width="6" height="2" fill="#FF4D8D" />
+        <rect x="32" y="16" width="4" height="1" fill="#2C2C36" />
+        <rect x="33" y="17" width="2" height="4" fill="#1C1C24" />
+        <rect x="32" y="21" width="4" height="1" fill="#47475A" />
 
-        {/* Coffee Mugs resting on table */}
-        <rect x="10" y="6" width="5" height="1" fill="#B5ACBE" />
-        <rect x="11" y="3" width="3" height="3" fill="#EDE7EC" />
-        <rect x="12" y="4" width="2" height="1" fill="#E8926A" />
-        <rect x="10" y="4" width="1" height="1" fill="#EDE7EC" />
-        <rect x="12" y={steamOffset === 0 ? '1' : '0'} width="1" height="1" fill="#EDE7EC" opacity="0.75" />
+        {/* Coffee Mugs resting on table (plus subtle coaster plates) */}
+        <rect x="10" y="6" width="5" height="1" fill="#7E7E90" />
+        <rect x="11" y="3" width="3" height="3" fill="#E6E6EE" />
+        <rect x="12" y="4" width="2" height="1" fill="#FF5533" />
+        <rect x="10" y="4" width="1" height="1" fill="#E6E6EE" />
+        {/* Warm Steam dots */}
+        <rect x="12" y={steamOffset === 0 ? '1' : '0'} width="1" height="1" fill="#E6E6EE" opacity="0.8" />
 
-        <rect x="23" y="6" width="5" height="1" fill="#B5ACBE" />
-        <rect x="24" y="3" width="3" height="3" fill="#E8926A" />
-        <rect x="24" y="4" width="2" height="1" fill="#F4DFC8" />
-        <rect x="27" y="4" width="1" height="1" fill="#E8926A" />
-        <rect x="25" y={steamOffset === 0 ? '0' : '1'} width="1" height="1" fill="#F4DFC8" opacity="0.75" />
+        <rect x="23" y="6" width="5" height="1" fill="#7E7E90" />
+        <rect x="24" y="3" width="3" height="3" fill="#FF7B54" />
+        <rect x="24" y="4" width="2" height="1" fill="#FFF1B8" />
+        <rect x="27" y="4" width="1" height="1" fill="#FF7B54" />
+        <rect x="25" y={steamOffset === 0 ? '0' : '1'} width="1" height="1" fill="#FFF1B8" opacity="0.8" />
 
         {/* Center Dessert / Cyber-Croissant Plate */}
-        <rect x="17" y="5" width="4" height="2" fill="#8B8296" />
-        <rect x="18" y="4" width="2" height="1" fill="#F4DFC8" />
+        <rect x="17" y="5" width="4" height="2" fill="#47475A" />
+        <rect x="18" y="4" width="2" height="1" fill="#FF7B54" />
 
         {/* Tabletop */}
-        <rect x="7" y="7" width="24" height="2" fill="#6E6482" />
-        <rect x="8" y="9" width="22" height="2" fill="#4C445C" />
-        <rect x="9" y="8" width="20" height="1" fill="#E8926A" opacity="0.45" />
+        <rect x="7" y="7" width="24" height="2" fill="#3E3E4D" />
+        <rect x="8" y="9" width="22" height="2" fill="#1C1C24" />
+        <rect x="9" y="8" width="20" height="1" fill="#FF5533" opacity="0.45" />
 
         {/* Pedestal & Weighted Base */}
-        <rect x="18" y="11" width="2" height="9" fill="#665E80" />
-        <rect x="17" y="12" width="4" height="2" fill="#46405A" />
-        <rect x="13" y="20" width="12" height="2" fill="#46405A" />
-        <rect x="14" y="21" width="10" height="1" fill="#E06C88" />
+        <rect x="18" y="11" width="2" height="9" fill="#2C2C36" />
+        <rect x="17" y="12" width="4" height="2" fill="#16161C" />
+        <rect x="13" y="20" width="12" height="2" fill="#16161C" />
+        <rect x="14" y="21" width="10" height="1" fill="#FF2A3B" />
       </svg>
     </div>
   );
 }
 
-/** 7. Companion Cyber Girl Robot Sprite (berry-rose + cream + lavender armor trim) */
+/** 7. Companion Cyber Girl Robot Sprite (obsidian + coral-rose + pigtails + visor) */
 function PixelGirlRobotSprite({
   expr,
   isDancing,
@@ -476,148 +451,152 @@ function PixelGirlRobotSprite({
       viewBox="-10 -4 48 34"
       width={GIRL_WIDTH}
       height="74"
-      className="pixelated overflow-visible drop-shadow-[0_6px_12px_rgba(12,10,16,0.45)]"
+      className="pixelated overflow-visible drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)]"
       shapeRendering="crispEdges"
       aria-hidden="true"
     >
       {/* Sleek Cyber Fairy-Thruster Wings */}
       <g transform={`translate(0, ${wingY})`}>
-        <rect x="-5" y="7" width="8" height="3" fill="#665E80" />
-        <rect x="-7" y="8" width="5" height="2" fill="#D9779B" />
-        <rect x="-5" y="11" width="6" height="2" fill="#F4DFC8" opacity="0.82" />
-        <rect x="25" y="7" width="8" height="3" fill="#665E80" />
-        <rect x="30" y="8" width="5" height="2" fill="#D9779B" />
-        <rect x="27" y="11" width="6" height="2" fill="#F4DFC8" opacity="0.82" />
+        <rect x="-5" y="7" width="8" height="3" fill="#23232F" />
+        <rect x="-7" y="8" width="5" height="2" fill="#FF4D8D" />
+        <rect x="-5" y="11" width="6" height="2" fill="#FF7B54" opacity="0.85" />
+        <rect x="25" y="7" width="8" height="3" fill="#23232F" />
+        <rect x="30" y="8" width="5" height="2" fill="#FF4D8D" />
+        <rect x="27" y="11" width="6" height="2" fill="#FF7B54" opacity="0.85" />
       </g>
 
       {/* Twin Cyber Pigtails & Cat-Ear / Headphone Crest */}
-      <rect x="6" y="0" width="2" height="3" fill="#D9779B" />
-      <rect x="8" y="2" width="2" height="2" fill="#F4DFC8" />
-      <rect x="20" y="0" width="2" height="3" fill="#D9779B" />
-      <rect x="18" y="2" width="2" height="2" fill="#F4DFC8" />
+      <rect x="6" y="0" width="2" height="3" fill="#FF4D8D" />
+      <rect x="8" y="2" width="2" height="2" fill="#FF7B54" />
+      <rect x="20" y="0" width="2" height="3" fill="#FF4D8D" />
+      <rect x="18" y="2" width="2" height="2" fill="#FF7B54" />
 
       {/* Side Twin Pigtails */}
-      <rect x="2" y="7" width="3" height="6" fill="#665E80" />
-      <rect x="1" y="12" width="3" height="5" fill="#D9779B" />
-      <rect x="2" y="17" width="2" height="2" fill="#F4DFC8" />
+      <rect x="2" y="7" width="3" height="6" fill="#252534" />
+      <rect x="1" y="12" width="3" height="5" fill="#FF4D8D" />
+      <rect x="2" y="17" width="2" height="2" fill="#FF7B54" />
 
-      <rect x="23" y="7" width="3" height="6" fill="#665E80" />
-      <rect x="24" y="12" width="3" height="5" fill="#D9779B" />
-      <rect x="24" y="17" width="2" height="2" fill="#F4DFC8" />
+      <rect x="23" y="7" width="3" height="6" fill="#252534" />
+      <rect x="24" y="12" width="3" height="5" fill="#FF4D8D" />
+      <rect x="24" y="17" width="2" height="2" fill="#FF7B54" />
 
       {/* Head Armor & Heart/Star Crest */}
-      <rect x="7" y="4" width="14" height="2" fill="#9E94BA" />
-      <rect x="5" y="6" width="18" height="9" fill="#5D5475" />
-      <rect x="5" y="6" width="18" height="1" fill="#EDE7EC" opacity="0.35" />
-      <rect x="13" y="4" width="2" height="2" fill="#D9779B" />
+      <rect x="7" y="4" width="14" height="2" fill="#47475A" />
+      <rect x="5" y="6" width="18" height="9" fill="#16161C" />
+      <rect x="13" y="4" width="2" height="2" fill="#FF4D8D" />
 
       {/* Visor */}
-      <rect x="7" y="7" width="14" height="7" fill="#231F30" />
+      <rect x="7" y="7" width="14" height="7" fill="#0F0F12" />
 
       {/* Expressions */}
       {isDancing || expr === 'happy' ? (
         <>
-          <rect x="9" y="9" width="1" height="1" fill="#F4DFC8" />
-          <rect x="10" y="8" width="1" height="1" fill="#D9779B" />
-          <rect x="11" y="9" width="1" height="1" fill="#F4DFC8" />
-          <rect x="16" y="9" width="1" height="1" fill="#F4DFC8" />
-          <rect x="17" y="8" width="1" height="1" fill="#D9779B" />
-          <rect x="18" y="9" width="1" height="1" fill="#F4DFC8" />
-          <rect x="8" y="11" width="2" height="1" fill="#D9779B" opacity="0.7" />
-          <rect x="18" y="11" width="2" height="1" fill="#D9779B" opacity="0.7" />
-          <rect x="12" y="12" width="4" height="1" fill="#F4DFC8" />
+          {/* Joyful curved eyes ^_^ */}
+          <rect x="9" y="9" width="1" height="1" fill="#FF7B54" />
+          <rect x="10" y="8" width="1" height="1" fill="#FF4D8D" />
+          <rect x="11" y="9" width="1" height="1" fill="#FF7B54" />
+          <rect x="16" y="9" width="1" height="1" fill="#FF7B54" />
+          <rect x="17" y="8" width="1" height="1" fill="#FF4D8D" />
+          <rect x="18" y="9" width="1" height="1" fill="#FF7B54" />
+          {/* Rosy blush */}
+          <rect x="8" y="11" width="2" height="1" fill="#FF4D8D" opacity="0.7" />
+          <rect x="18" y="11" width="2" height="1" fill="#FF4D8D" opacity="0.7" />
+          <rect x="12" y="12" width="4" height="1" fill="#FF7B54" />
         </>
       ) : expr === 'fight' || isAssistFight ? (
         <>
-          <rect x="9" y="9" width="3" height="2" fill="#E06C88" />
-          <rect x="16" y="9" width="3" height="2" fill="#E06C88" />
-          <rect x="12" y="12" width="4" height="1" fill="#E8926A" />
+          <rect x="9" y="9" width="3" height="2" fill="#FF2A3B" />
+          <rect x="16" y="9" width="3" height="2" fill="#FF2A3B" />
+          <rect x="12" y="12" width="4" height="1" fill="#FF5533" />
         </>
       ) : expr === 'sip' || isDrinkingCoffee ? (
         <>
-          <rect x="9" y="10" width="3" height="1" fill="#F4DFC8" />
-          <rect x="16" y="10" width="3" height="1" fill="#F4DFC8" />
-          <rect x="8" y="11" width="2" height="1" fill="#D9779B" opacity="0.78" />
-          <rect x="18" y="11" width="2" height="1" fill="#D9779B" opacity="0.78" />
-          <rect x="13" y="12" width="2" height="1" fill="#F4DFC8" />
+          {/* Cozy happy sipping eyes */}
+          <rect x="9" y="10" width="3" height="1" fill="#FF7B54" />
+          <rect x="16" y="10" width="3" height="1" fill="#FF7B54" />
+          <rect x="8" y="11" width="2" height="1" fill="#FF4D8D" opacity="0.8" />
+          <rect x="18" y="11" width="2" height="1" fill="#FF4D8D" opacity="0.8" />
+          <rect x="13" y="12" width="2" height="1" fill="#FFF1B8" />
         </>
       ) : (
         <>
           {blink ? (
             <>
-              <rect x="9" y="10" width="3" height="1" fill="#D9779B" />
-              <rect x="16" y="10" width="3" height="1" fill="#D9779B" />
+              <rect x="9" y="10" width="3" height="1" fill="#FF4D8D" />
+              <rect x="16" y="10" width="3" height="1" fill="#FF4D8D" />
             </>
           ) : (
             <>
-              <rect x="9" y="8" width="3" height="3" fill="#D9779B" />
-              <rect x="10" y="8" width="1" height="1" fill="#F4DFC8" />
-              <rect x="16" y="8" width="3" height="3" fill="#D9779B" />
-              <rect x="17" y="8" width="1" height="1" fill="#F4DFC8" />
+              <rect x="9" y="8" width="3" height="3" fill="#FF4D8D" />
+              <rect x="10" y="8" width="1" height="1" fill="#FFF1B8" />
+              <rect x="16" y="8" width="3" height="3" fill="#FF4D8D" />
+              <rect x="17" y="8" width="1" height="1" fill="#FFF1B8" />
             </>
           )}
-          <rect x="8" y="11" width="2" height="1" fill="#E8926A" opacity="0.6" />
-          <rect x="18" y="11" width="2" height="1" fill="#E8926A" opacity="0.6" />
-          <rect x="12" y="12" width="4" height="1" fill="#F4DFC8" />
+          <rect x="8" y="11" width="2" height="1" fill="#FF7B54" opacity="0.6" />
+          <rect x="18" y="11" width="2" height="1" fill="#FF7B54" opacity="0.6" />
+          <rect x="12" y="12" width="4" height="1" fill="#FF7B54" />
         </>
       )}
 
-      {/* Berry-rose jacket & cream/lavender trim */}
-      <rect x="8" y="15" width="12" height="7" fill="#665E80" />
-      <rect x="10" y="16" width="8" height="5" fill="#524A6B" />
-      <rect x="12" y="17" width="4" height="3" fill="#D9779B" />
-      <rect x="13" y="18" width="2" height="1" fill="#F4DFC8" />
+      {/* Sleek Cyber Jacket & Glowing Heart Core */}
+      <rect x="8" y="15" width="12" height="7" fill="#23232D" />
+      <rect x="10" y="16" width="8" height="5" fill="#16161C" />
+      <rect x="12" y="17" width="4" height="3" fill="#FF4D8D" />
+      <rect x="13" y="18" width="2" height="1" fill="#FFF1B8" />
 
-      {/* Flared skirt trim */}
-      <rect x="7" y="21" width="14" height="2" fill="#D9779B" />
+      {/* Stylish flared skirt trim */}
+      <rect x="7" y="21" width="14" height="2" fill="#FF4D8D" opacity="0.9" />
 
       {/* Arms tailored by Activity or Dance Step */}
       {isDrinkingCoffee ? (
         <g transform={facing === -1 ? 'translate(0, 0)' : 'translate(22, 0)'}>
-          <rect x={facing === -1 ? '3' : '0'} y={isSipping ? '13' : '16'} width="3" height="3" fill="#E8926A" />
-          <rect x={facing === -1 ? '2' : '1'} y={isSipping ? '14' : '17'} width="2" height="2" fill="#F4DFC8" />
+          <rect x={facing === -1 ? '3' : '0'} y={isSipping ? '13' : '16'} width="3" height="3" fill="#FF7B54" />
+          <rect x={facing === -1 ? '2' : '1'} y={isSipping ? '14' : '17'} width="2" height="2" fill="#FFF1B8" />
         </g>
       ) : isAssistFight ? (
         <g transform={facing === 1 ? 'translate(20, 16)' : 'translate(-2, 16)'}>
-          <rect x="0" y="0" width="7" height="2" fill="#D9779B" />
-          <rect x={facing === 1 ? '6' : '-2'} y="-1" width="3" height="4" fill="#F4DFC8" />
+          <rect x="0" y="0" width="7" height="2" fill="#FF4D8D" />
+          <rect x={facing === 1 ? '6' : '-2'} y="-1" width="3" height="4" fill="#FFF1B8" />
         </g>
       ) : isDancing ? (
         <>
+          {/* Dynamic partner dance arm poses across 5 steps */}
           <rect
             x="4"
             y={pose === 0 || pose === 2 ? '11' : pose === 1 ? '14' : pose === 3 ? '17' : '13'}
             width="3"
             height="4"
-            fill="#D9779B"
+            fill="#FF4D8D"
           />
           <rect
             x="21"
             y={pose === 0 || pose === 4 ? '11' : pose === 1 ? '17' : pose === 2 ? '12' : '15'}
             width="3"
             height="4"
-            fill="#F4DFC8"
+            fill="#FF7B54"
           />
-          <rect x="24" y="0" width="2" height="4" fill="#D9779B" />
-          <rect x="23" y="3" width="2" height="2" fill="#F4DFC8" />
+          {/* Floating Pixel Note */}
+          <rect x="24" y="0" width="2" height="4" fill="#FF4D8D" />
+          <rect x="23" y="3" width="2" height="2" fill="#FFF1B8" />
         </>
       ) : (
         <>
-          <rect x="5" y="16" width="3" height="4" fill="#8A7FA3" />
-          <rect x="20" y="16" width="3" height="4" fill="#8A7FA3" />
+          <rect x="5" y="16" width="3" height="4" fill="#2C2C36" />
+          <rect x="20" y="16" width="3" height="4" fill="#2C2C36" />
         </>
       )}
 
-      {/* Boots */}
-      <rect x="10" y="23" width="3" height="4" fill="#7D7399" />
-      <rect x="15" y="23" width="3" height="4" fill="#7D7399" />
-      <rect x="9" y="27" width="4" height="2" fill="#D9779B" />
-      <rect x="15" y="27" width="4" height="2" fill="#D9779B" />
+      {/* Cyber Legs & Boots */}
+      <rect x="10" y="23" width="3" height="4" fill="#2C2C36" />
+      <rect x="15" y="23" width="3" height="4" fill="#2C2C36" />
+      <rect x="9" y="27" width="4" height="2" fill="#FF4D8D" />
+      <rect x="15" y="27" width="4" height="2" fill="#FF4D8D" />
     </svg>
   );
 }
 
-/** 8. Main Demon Robot Pixel Sprite (plum-steel armor + soft rose/ember/cool accents) */
+/** 8. Main Demon Robot Pixel Sprite with Wings, Katana, Coffee Mug & 5-Step Dance Poses */
 function DemonRobotPixelSprite({
   mood,
   voiceMode,
@@ -672,12 +651,12 @@ function DemonRobotPixelSprite({
     isListening || isDancing || isCharging || isVictory || isOverdrive || mood === 'intense';
   const eyeColor =
     isListening || isCharging || isOverdrive
-      ? '#E06C88'
+      ? '#FF2A3B'
       : mood === 'sad'
-      ? '#7DA6D6'
+      ? '#7FA8D9'
       : mood === 'chill' || mood === 'happy' || isVictory || isDrinkingCoffee
-      ? '#E8926A'
-      : '#E06C88';
+      ? '#FF7B54'
+      : '#FF2A3B';
 
   const wingY = wingFrame === 0 ? -2 : 1;
   const wingSpread = isOverdrive || isCharging || isDancing || isVictory ? 1 : 0;
@@ -688,111 +667,108 @@ function DemonRobotPixelSprite({
       viewBox="-14 -3 56 34"
       width="94"
       height="80"
-      className="pixelated overflow-visible drop-shadow-[0_6px_12px_rgba(12,10,16,0.45)]"
+      className="pixelated overflow-visible drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)]"
       shapeRendering="crispEdges"
       aria-hidden="true"
     >
       {isBlocking && (
-        <rect x="2" y="2" width="24" height="26" fill="none" stroke="#E8926A" strokeWidth="1.5" opacity="0.8" />
+        <rect x="2" y="2" width="24" height="26" fill="none" stroke="#FF7B54" strokeWidth="1.5" opacity="0.85" />
       )}
       {isOverdrive && (
-        <rect x="-2" y="0" width="32" height="29" fill="none" stroke="#E06C88" strokeWidth="1.5" opacity="0.6" />
+        <rect x="-2" y="0" width="32" height="29" fill="none" stroke="#FF2A3B" strokeWidth="1.5" opacity="0.7" />
       )}
 
-      {/* Layered Cute-Demon Bat Wings (plum-steel with muted rose tips) */}
+      {/* HUGE Layered Cyber-Demon Bat Wings */}
       <g transform={`translate(${wingSpread ? -1 : 0}, ${wingY})`}>
-        <rect x="-12" y="4" width="6" height="2" fill="#E06C88" />
-        <rect x="-13" y="6" width="5" height="2" fill="#E8926A" />
-        <rect x="-9" y="6" width="14" height="3" fill="#46405A" />
-        <rect x="-9" y="6" width="14" height="1" fill="#EDE7EC" opacity="0.28" />
-        <rect x="-12" y="8" width="16" height="4" fill="#665E80" />
-        <rect x="-9" y="12" width="12" height="3" fill="#4B2233" />
-        <rect x="-13" y="10" width="4" height="3" fill="#E06C88" opacity={hornGlow || isPlaying ? 0.92 : 0.65} />
-        <rect x="-6" y="15" width="4" height="2" fill="#E8926A" opacity={hornGlow || isPlaying ? 0.88 : 0.55} />
-        <rect x="-1" y="16" width="3" height="2" fill="#7C7399" />
+        <rect x="-12" y="4" width="6" height="2" fill="#FF2A3B" />
+        <rect x="-13" y="6" width="5" height="2" fill="#FF5533" />
+        <rect x="-9" y="6" width="14" height="3" fill="#16161C" />
+        <rect x="-12" y="8" width="16" height="4" fill="#23232F" />
+        <rect x="-9" y="12" width="12" height="3" fill="#4A0E16" />
+        <rect x="-13" y="10" width="4" height="3" fill="#FF2A3B" opacity={hornGlow || isPlaying ? 0.95 : 0.65} />
+        <rect x="-6" y="15" width="4" height="2" fill="#FF5533" opacity={hornGlow || isPlaying ? 0.9 : 0.5} />
+        <rect x="-1" y="16" width="3" height="2" fill="#2C2C36" />
       </g>
       <g transform={`translate(${wingSpread ? 1 : 0}, ${wingY})`}>
-        <rect x="34" y="4" width="6" height="2" fill="#E06C88" />
-        <rect x="36" y="6" width="5" height="2" fill="#E8926A" />
-        <rect x="23" y="6" width="14" height="3" fill="#46405A" />
-        <rect x="23" y="6" width="14" height="1" fill="#EDE7EC" opacity="0.28" />
-        <rect x="24" y="8" width="16" height="4" fill="#665E80" />
-        <rect x="25" y="12" width="12" height="3" fill="#4B2233" />
-        <rect x="37" y="10" width="4" height="3" fill="#E06C88" opacity={hornGlow || isPlaying ? 0.92 : 0.65} />
-        <rect x="30" y="15" width="4" height="2" fill="#E8926A" opacity={hornGlow || isPlaying ? 0.88 : 0.55} />
-        <rect x="26" y="16" width="3" height="2" fill="#7C7399" />
+        <rect x="34" y="4" width="6" height="2" fill="#FF2A3B" />
+        <rect x="36" y="6" width="5" height="2" fill="#FF5533" />
+        <rect x="23" y="6" width="14" height="3" fill="#16161C" />
+        <rect x="24" y="8" width="16" height="4" fill="#23232F" />
+        <rect x="25" y="12" width="12" height="3" fill="#4A0E16" />
+        <rect x="37" y="10" width="4" height="3" fill="#FF2A3B" opacity={hornGlow || isPlaying ? 0.95 : 0.65} />
+        <rect x="30" y="15" width="4" height="2" fill="#FF5533" opacity={hornGlow || isPlaying ? 0.9 : 0.5} />
+        <rect x="26" y="16" width="3" height="2" fill="#2C2C36" />
       </g>
 
-      {/* Curved twin demon horns */}
-      <rect x="6" y="-1" width="2" height="3" fill="#F4DFC8" />
-      <rect x="7" y="2" width="2" height="3" fill="#E06C88" />
-      <rect x="9" y="4" width="2" height="3" fill={hornGlow ? '#E06C88' : '#7D3B56'} />
+      {/* Sharp curved twin demon horns */}
+      <rect x="6" y="-1" width="2" height="3" fill="#FF7B54" />
+      <rect x="7" y="2" width="2" height="3" fill="#FF2A3B" />
+      <rect x="9" y="4" width="2" height="3" fill={hornGlow ? '#FF2A3B' : '#4A0E16'} />
 
-      <rect x="20" y="-1" width="2" height="3" fill="#F4DFC8" />
-      <rect x="19" y="2" width="2" height="3" fill="#E06C88" />
-      <rect x="17" y="4" width="2" height="3" fill={hornGlow ? '#E06C88' : '#7D3B56'} />
+      <rect x="20" y="-1" width="2" height="3" fill="#FF7B54" />
+      <rect x="19" y="2" width="2" height="3" fill="#FF2A3B" />
+      <rect x="17" y="4" width="2" height="3" fill={hornGlow ? '#FF2A3B' : '#4A0E16'} />
 
-      {/* Head armor outer frame (mid-tone plum-steel + soft cream rim) */}
-      <rect x="6" y="5" width="16" height="2" fill="#8C83A8" />
-      <rect x="5" y="7" width="18" height="9" fill="#524A6B" />
-      <rect x="5" y="7" width="18" height="1" fill="#EDE7EC" opacity="0.35" />
-      <rect x="4" y="9" width="1" height="5" fill="#665E80" />
-      <rect x="23" y="9" width="1" height="5" fill="#665E80" />
-      <rect x="13" y="5" width="2" height="2" fill={hornGlow ? '#F4DFC8' : '#E06C88'} />
-      <rect x="6" y="7" width="1" height="1" fill="#EDE7EC" opacity="0.65" />
-      <rect x="21" y="7" width="1" height="1" fill="#EDE7EC" opacity="0.65" />
+      {/* Head armor outer frame */}
+      <rect x="6" y="5" width="16" height="2" fill="#47475A" />
+      <rect x="5" y="7" width="18" height="9" fill="#16161C" />
+      <rect x="4" y="9" width="1" height="5" fill="#2C2C36" />
+      <rect x="23" y="9" width="1" height="5" fill="#2C2C36" />
+      <rect x="13" y="5" width="2" height="2" fill={hornGlow ? '#FF7B54' : '#FF2A3B'} />
+      <rect x="6" y="7" width="1" height="1" fill="#7E7E90" />
+      <rect x="21" y="7" width="1" height="1" fill="#7E7E90" />
 
-      {/* Recessed Visor */}
-      <rect x="7" y="8" width="14" height="7" fill="#231F30" />
+      {/* Recessed Obsidian Visor */}
+      <rect x="7" y="8" width="14" height="7" fill="#0F0F12" />
 
       {/* Visor Expression Matrix */}
       {isLagged ? (
         <>
-          <rect x="8" y="9" width="1" height="1" fill="#7DA6D6" />
-          <rect x="10" y="9" width="1" height="1" fill="#7DA6D6" />
-          <rect x="9" y="10" width="1" height="1" fill="#E06C88" />
-          <rect x="8" y="11" width="1" height="1" fill="#7DA6D6" />
-          <rect x="10" y="11" width="1" height="1" fill="#7DA6D6" />
+          <rect x="8" y="9" width="1" height="1" fill="#00E5FF" />
+          <rect x="10" y="9" width="1" height="1" fill="#00E5FF" />
+          <rect x="9" y="10" width="1" height="1" fill="#FF2A3B" />
+          <rect x="8" y="11" width="1" height="1" fill="#00E5FF" />
+          <rect x="10" y="11" width="1" height="1" fill="#00E5FF" />
 
-          <rect x="17" y="9" width="1" height="1" fill="#7DA6D6" />
-          <rect x="19" y="9" width="1" height="1" fill="#7DA6D6" />
-          <rect x="18" y="10" width="1" height="1" fill="#E06C88" />
-          <rect x="17" y="11" width="1" height="1" fill="#7DA6D6" />
-          <rect x="19" y="11" width="1" height="1" fill="#7DA6D6" />
+          <rect x="17" y="9" width="1" height="1" fill="#00E5FF" />
+          <rect x="19" y="9" width="1" height="1" fill="#00E5FF" />
+          <rect x="18" y="10" width="1" height="1" fill="#FF2A3B" />
+          <rect x="17" y="11" width="1" height="1" fill="#00E5FF" />
+          <rect x="19" y="11" width="1" height="1" fill="#00E5FF" />
 
-          <rect x="11" y="13" width="6" height="1" fill="#7DA6D6" />
-          <rect x="2" y="7" width="2" height="1" fill="#7DA6D6" />
-          <rect x="24" y="12" width="2" height="1" fill="#F4DFC8" />
+          <rect x="11" y="13" width="6" height="1" fill="#00E5FF" />
+          <rect x="2" y="7" width="2" height="1" fill="#00E5FF" />
+          <rect x="24" y="12" width="2" height="1" fill="#FFF1B8" />
         </>
       ) : isListening ? (
         <>
-          <rect x="13" y="9" width="2" height="4" fill="#E06C88" />
-          <rect x="11" y="11" width="1" height="2" fill="#E8926A" />
-          <rect x="16" y="11" width="1" height="2" fill="#E8926A" />
-          <rect x="12" y="13" width="4" height="1" fill="#F4DFC8" />
+          <rect x="13" y="9" width="2" height="4" fill="#FF2A3B" />
+          <rect x="11" y="11" width="1" height="2" fill="#FF5533" />
+          <rect x="16" y="11" width="1" height="2" fill="#FF5533" />
+          <rect x="12" y="13" width="4" height="1" fill="#FF7B54" />
         </>
       ) : isBounced ? (
         <>
-          <rect x="9" y="10" width="1" height="1" fill="#E06C88" />
-          <rect x="10" y="11" width="1" height="1" fill="#F4DFC8" />
-          <rect x="9" y="12" width="1" height="1" fill="#E06C88" />
-          <rect x="18" y="10" width="1" height="1" fill="#E06C88" />
-          <rect x="17" y="11" width="1" height="1" fill="#F4DFC8" />
-          <rect x="18" y="12" width="1" height="1" fill="#E06C88" />
+          <rect x="9" y="10" width="1" height="1" fill="#FF2A3B" />
+          <rect x="10" y="11" width="1" height="1" fill="#FF7B54" />
+          <rect x="9" y="12" width="1" height="1" fill="#FF2A3B" />
+          <rect x="18" y="10" width="1" height="1" fill="#FF2A3B" />
+          <rect x="17" y="11" width="1" height="1" fill="#FF7B54" />
+          <rect x="18" y="12" width="1" height="1" fill="#FF2A3B" />
         </>
       ) : isThrown ? (
         <>
-          <rect x="9" y="9" width="3" height="3" fill="#E06C88" />
-          <rect x="10" y="10" width="1" height="1" fill="#231F30" />
-          <rect x="16" y="9" width="3" height="3" fill="#E06C88" />
-          <rect x="17" y="10" width="1" height="1" fill="#231F30" />
-          <rect x="13" y="13" width="2" height="1" fill="#E8926A" />
+          <rect x="9" y="9" width="3" height="3" fill="#FF2A3B" />
+          <rect x="10" y="10" width="1" height="1" fill="#0F0F12" />
+          <rect x="16" y="9" width="3" height="3" fill="#FF2A3B" />
+          <rect x="17" y="10" width="1" height="1" fill="#0F0F12" />
+          <rect x="13" y="13" width="2" height="1" fill="#FF5533" />
         </>
       ) : isSearching || isThinking || mood === 'focused' ? (
         <>
-          <rect x="8" y="11" width="12" height="1" fill="#46405A" />
-          <rect x={8 + scanOffset} y="10" width="3" height="3" fill="#E06C88" />
-          <rect x={9 + scanOffset} y="11" width="1" height="1" fill="#F4DFC8" />
+          <rect x="8" y="11" width="12" height="1" fill="#2C2C36" />
+          <rect x={8 + scanOffset} y="10" width="3" height="3" fill="#FF2A3B" />
+          <rect x={9 + scanOffset} y="11" width="1" height="1" fill="#FF7B54" />
         </>
       ) : isSpeaking ? (
         <>
@@ -805,48 +781,48 @@ function DemonRobotPixelSprite({
                 y={14 - h}
                 width="1"
                 height={h}
-                fill={i === 2 ? '#F4DFC8' : '#E06C88'}
+                fill={i === 2 ? '#FF7B54' : '#FF2A3B'}
               />
             );
           })}
         </>
       ) : isDancing || isVictory || isDrinkingCoffee || mood === 'happy' ? (
         <>
-          <rect x="9" y="10" width="1" height="1" fill="#E8926A" />
-          <rect x="10" y="9" width="1" height="1" fill="#E8926A" />
-          <rect x="11" y="10" width="1" height="1" fill="#E8926A" />
-          <rect x="16" y="10" width="1" height="1" fill="#E8926A" />
-          <rect x="17" y="9" width="1" height="1" fill="#E8926A" />
-          <rect x="18" y="10" width="1" height="1" fill="#E8926A" />
-          <rect x="11" y="12" width="1" height="1" fill="#E06C88" />
-          <rect x="12" y="13" width="4" height="1" fill="#F4DFC8" />
-          <rect x="16" y="12" width="1" height="1" fill="#E06C88" />
+          <rect x="9" y="10" width="1" height="1" fill="#FF7B54" />
+          <rect x="10" y="9" width="1" height="1" fill="#FF7B54" />
+          <rect x="11" y="10" width="1" height="1" fill="#FF7B54" />
+          <rect x="16" y="10" width="1" height="1" fill="#FF7B54" />
+          <rect x="17" y="9" width="1" height="1" fill="#FF7B54" />
+          <rect x="18" y="10" width="1" height="1" fill="#FF7B54" />
+          <rect x="11" y="12" width="1" height="1" fill="#FF5533" />
+          <rect x="12" y="13" width="4" height="1" fill="#FF7B54" />
+          <rect x="16" y="12" width="1" height="1" fill="#FF5533" />
         </>
       ) : mood === 'intense' || isCharging || isOverdrive ? (
         <>
-          <rect x="8" y="9" width="2" height="1" fill="#E06C88" />
-          <rect x="9" y="10" width="3" height="1" fill="#E06C88" />
-          <rect x="10" y="11" width="2" height="1" fill="#F4DFC8" />
-          <rect x="18" y="9" width="2" height="1" fill="#E06C88" />
-          <rect x="16" y="10" width="3" height="1" fill="#E06C88" />
-          <rect x="16" y="11" width="2" height="1" fill="#F4DFC8" />
-          <rect x="10" y="13" width="8" height="1" fill="#E8926A" />
+          <rect x="8" y="9" width="2" height="1" fill="#FF2A3B" />
+          <rect x="9" y="10" width="3" height="1" fill="#FF2A3B" />
+          <rect x="10" y="11" width="2" height="1" fill="#FF7B54" />
+          <rect x="18" y="9" width="2" height="1" fill="#FF2A3B" />
+          <rect x="16" y="10" width="3" height="1" fill="#FF2A3B" />
+          <rect x="16" y="11" width="2" height="1" fill="#FF7B54" />
+          <rect x="10" y="13" width="8" height="1" fill="#FF5533" />
         </>
       ) : mood === 'chill' ? (
         <>
-          <rect x="8" y="10" width="4" height="1" fill="#E8926A" />
-          <rect x="9" y="11" width="2" height="1" fill="#F4DFC8" opacity={0.6 + eqPulse * 0.35} />
-          <rect x="16" y="10" width="4" height="1" fill="#E8926A" />
-          <rect x="17" y="11" width="2" height="1" fill="#F4DFC8" opacity={0.6 + eqPulse * 0.35} />
-          <rect x="12" y="13" width="4" height="1" fill="#B5ACBE" />
+          <rect x="8" y="10" width="4" height="1" fill="#FF5533" />
+          <rect x="9" y="11" width="2" height="1" fill="#FF7B54" opacity={0.6 + eqPulse * 0.4} />
+          <rect x="16" y="10" width="4" height="1" fill="#FF5533" />
+          <rect x="17" y="11" width="2" height="1" fill="#FF7B54" opacity={0.6 + eqPulse * 0.4} />
+          <rect x="12" y="13" width="4" height="1" fill="#7E7E90" />
         </>
       ) : mood === 'sad' ? (
         <>
-          <rect x="9" y="10" width="2" height="1" fill="#7DA6D6" />
-          <rect x="8" y="11" width="2" height="1" fill="#7DA6D6" />
-          <rect x="17" y="10" width="2" height="1" fill="#7DA6D6" />
-          <rect x="18" y="11" width="2" height="1" fill="#7DA6D6" />
-          <rect x="12" y="13" width="4" height="1" fill="#7DA6D6" opacity="0.7" />
+          <rect x="9" y="10" width="2" height="1" fill="#6F95C4" />
+          <rect x="8" y="11" width="2" height="1" fill="#6F95C4" />
+          <rect x="17" y="10" width="2" height="1" fill="#6F95C4" />
+          <rect x="18" y="11" width="2" height="1" fill="#6F95C4" />
+          <rect x="12" y="13" width="4" height="1" fill="#5A6C85" />
         </>
       ) : (
         <>
@@ -858,25 +834,25 @@ function DemonRobotPixelSprite({
           ) : (
             <>
               <rect x="9" y="9" width="3" height="3" fill={eyeColor} />
-              <rect x="10" y="9" width="1" height="1" fill="#F4DFC8" />
+              <rect x="10" y="9" width="1" height="1" fill="#FF7B54" />
               <rect x="16" y="9" width="3" height="3" fill={eyeColor} />
-              <rect x="17" y="9" width="1" height="1" fill="#F4DFC8" />
+              <rect x="17" y="9" width="1" height="1" fill="#FF7B54" />
             </>
           )}
-          <rect x="12" y="13" width="4" height="1" fill="#4B2233" />
-          <rect x="13" y="13" width="2" height="1" fill="#E8926A" />
+          <rect x="12" y="13" width="4" height="1" fill="#4A0E16" />
+          <rect x="13" y="13" width="2" height="1" fill="#FF5533" />
         </>
       )}
 
-      {/* Torso armor chestplate (mid-tone plum-steel) */}
-      <rect x="8" y="16" width="12" height="7" fill="#5D5475" />
-      <rect x="10" y="17" width="8" height="5" fill="#46405A" />
-      <rect x="12" y="18" width="4" height="3" fill={isLagged ? '#7DA6D6' : isCharging || isOverdrive ? '#E8926A' : '#E06C88'} />
-      <rect x="13" y="19" width="2" height="1" fill="#F4DFC8" opacity="0.88" />
-      <rect x="5" y="16" width="3" height="4" fill="#665E80" />
-      <rect x="20" y="16" width="3" height="4" fill="#665E80" />
-      <rect x="5" y="16" width="1" height="1" fill="#E06C88" />
-      <rect x="22" y="16" width="1" height="1" fill="#E06C88" />
+      {/* Torso armor chestplate */}
+      <rect x="8" y="16" width="12" height="7" fill="#23232D" />
+      <rect x="10" y="17" width="8" height="5" fill="#16161C" />
+      <rect x="12" y="18" width="4" height="3" fill={isLagged ? '#00E5FF' : isCharging || isOverdrive ? '#FF7B54' : '#FF2A3B'} />
+      <rect x="13" y="19" width="2" height="1" fill="#E6E6EE" opacity="0.8" />
+      <rect x="5" y="16" width="3" height="4" fill="#2C2C36" />
+      <rect x="20" y="16" width="3" height="4" fill="#2C2C36" />
+      <rect x="5" y="16" width="1" height="1" fill="#FF2A3B" />
+      <rect x="22" y="16" width="1" height="1" fill="#FF2A3B" />
 
       {/* Dance pose arms & pixel music note */}
       {isDancing && (
@@ -886,58 +862,58 @@ function DemonRobotPixelSprite({
             y={pose === 0 || pose === 2 ? '11' : pose === 1 ? '14' : pose === 3 ? '18' : '12'}
             width="3"
             height="4"
-            fill="#E8926A"
+            fill="#FF5533"
           />
           <rect
             x="23"
             y={pose === 0 || pose === 4 ? '11' : pose === 1 ? '18' : pose === 2 ? '12' : '15'}
             width="3"
             height="4"
-            fill="#F4DFC8"
+            fill="#FF7B54"
           />
-          <rect x="25" y="-1" width="2" height="4" fill="#E06C88" />
-          <rect x="24" y="2" width="2" height="2" fill="#F4DFC8" />
+          <rect x="25" y="-1" width="2" height="4" fill="#FF2A3B" />
+          <rect x="24" y="2" width="2" height="2" fill="#FFF1B8" />
         </>
       )}
 
       {/* Holding Steaming Coffee Cup during Coffee Break */}
       {isDrinkingCoffee && (
         <g transform={facing === 1 ? 'translate(22, 0)' : 'translate(2, 0)'}>
-          <rect x="0" y={isSipping ? '13' : '16'} width="3" height="3" fill="#EDE7EC" />
-          <rect x="0.5" y={isSipping ? '13' : '16'} width="2" height="1" fill="#E8926A" />
-          <rect x="3" y={isSipping ? '14' : '17'} width="1" height="1" fill="#EDE7EC" />
+          <rect x="0" y={isSipping ? '13' : '16'} width="3" height="3" fill="#E6E6EE" />
+          <rect x="0.5" y={isSipping ? '13' : '16'} width="2" height="1" fill="#FF5533" />
+          <rect x="3" y={isSipping ? '14' : '17'} width="1" height="1" fill="#E6E6EE" />
         </g>
       )}
 
-      {/* Soft Rose Energy Katana when dueling Boss Robot */}
+      {/* Crimson Energy Katana when dueling Boss Robot */}
       {hasKatana && (
         <g transform={facing === 1 ? 'translate(22, 16) rotate(18 0 0)' : 'translate(4, 16) rotate(-18 0 0)'}>
-          <rect x="0" y="0" width="2" height="4" fill="#8C83A8" />
-          <rect x="-1" y="0" width="4" height="1.5" fill="#E8926A" />
-          <rect x="0" y="-12" width="2" height="12" fill="#E06C88" />
-          <rect x="0.5" y="-12" width="1" height="12" fill="#F4DFC8" />
+          <rect x="0" y="0" width="2" height="4" fill="#47475A" />
+          <rect x="-1" y="0" width="4" height="1.5" fill="#FF7B54" />
+          <rect x="0" y="-12" width="2" height="12" fill="#FF2A3B" />
+          <rect x="0.5" y="-12" width="1" height="12" fill="#FFF1B8" />
         </g>
       )}
 
       {/* Pixel Arm Cannon during Dynamic combat */}
       {showCannon && !hasKatana && (
         <g transform={facing === 1 ? 'translate(22, 18)' : 'translate(-2, 18)'}>
-          <rect x="0" y="1" width="7" height="3" fill="#665E80" />
-          <rect x="1" y="0" width="5" height="1" fill="#8C83A8" />
-          <rect x={facing === 1 ? '5' : '0'} y="1" width="2" height="3" fill={isCharging ? '#F4DFC8' : '#E06C88'} />
+          <rect x="0" y="1" width="7" height="3" fill="#2C2C36" />
+          <rect x="1" y="0" width="5" height="1" fill="#47475A" />
+          <rect x={facing === 1 ? '5' : '0'} y="1" width="2" height="3" fill={isCharging ? '#FF7B54' : '#FF2A3B'} />
           {isCharging && (
-            <rect x={facing === 1 ? '7' : '-3'} y="0" width="3" height="5" fill="#E8926A" opacity="0.88" />
+            <rect x={facing === 1 ? '7' : '-3'} y="0" width="3" height="5" fill="#FF5533" opacity="0.9" />
           )}
         </g>
       )}
 
-      {/* Armored legs & rose boots */}
-      <rect x="9" y="23" width="3" height="4" fill="#665E80" />
-      <rect x="16" y="23" width="3" height="4" fill="#665E80" />
-      <rect x="8" y="27" width="5" height="2" fill="#46405A" />
-      <rect x="15" y="27" width="5" height="2" fill="#46405A" />
-      <rect x="8" y="28" width="5" height="1" fill="#E06C88" />
-      <rect x="15" y="28" width="5" height="1" fill="#E06C88" />
+      {/* Armored legs & crimson boots */}
+      <rect x="9" y="23" width="3" height="4" fill="#2C2C36" />
+      <rect x="16" y="23" width="3" height="4" fill="#2C2C36" />
+      <rect x="8" y="27" width="5" height="2" fill="#16161C" />
+      <rect x="15" y="27" width="5" height="2" fill="#16161C" />
+      <rect x="8" y="28" width="5" height="1" fill="#FF2A3B" />
+      <rect x="15" y="28" width="5" height="1" fill="#FF2A3B" />
     </svg>
   );
 }
@@ -1074,7 +1050,7 @@ export function RobotMascot({
     }
   };
 
-  const spawnBurst = useCallback((cx: number, cy: number, color = '#E06C88', count = 16) => {
+  const spawnBurst = useCallback((cx: number, cy: number, color = '#FF2A3B', count = 16) => {
     const created: Spark[] = [];
     for (let i = 0; i < count; i++) {
       const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
@@ -1086,7 +1062,7 @@ export function RobotMascot({
         vy: Math.sin(ang) * spd,
         life: 0,
         maxLife: 0.4 + Math.random() * 0.3,
-        color: i % 4 === 0 ? '#F4DFC8' : i % 3 === 0 ? '#F0A890' : i % 2 === 0 ? '#D9779B' : color,
+        color: i % 4 === 0 ? '#FFF1B8' : i % 3 === 0 ? '#FF7B54' : i % 2 === 0 ? '#FF4D8D' : color,
         size: i % 2 === 0 ? 6 : 4,
       });
     }
@@ -1196,7 +1172,7 @@ export function RobotMascot({
         spawnBurst(
           defaultStartX + GIRL_WIDTH / 2,
           b.h - b.floorOffset - targetY - 36,
-          '#D9779B',
+          '#FF4D8D',
           18
         );
       }
@@ -1226,7 +1202,7 @@ export function RobotMascot({
     if (!cur) return;
     const b = getBounds();
     playPortalSound();
-    spawnBurst(cur.x + GIRL_WIDTH / 2, b.h - b.floorOffset - cur.y - 36, '#D9779B', 20);
+    spawnBurst(cur.x + GIRL_WIDTH / 2, b.h - b.floorOffset - cur.y - 36, '#FF4D8D', 20);
     friendRef.current = null;
     setFriend(null);
     if (coffeeTableRef.current) {
@@ -1352,7 +1328,7 @@ export function RobotMascot({
         spawnBurst(
           xRef.current + ROBOT_WIDTH / 2,
           curB.h - curB.floorOffset - yRef.current - 44,
-          '#E8926A',
+          '#FF5533',
           22
         );
         setIsBirdForm(true);
@@ -1367,7 +1343,7 @@ export function RobotMascot({
         spawnBurst(
           xRef.current + ROBOT_WIDTH / 2,
           curB.h - curB.floorOffset - yRef.current - 44,
-          '#E06C88',
+          '#FF2A3B',
           20
         );
         clearDynamicAnimation(true);
@@ -1461,7 +1437,7 @@ export function RobotMascot({
         toY: targetY,
       });
       playLightningSound();
-      spawnBurst(targetX, targetY, '#7DA6D6', 20);
+      spawnBurst(targetX, targetY, '#00E5FF', 20);
       triggerSquash(0.75, false);
 
       if (detail.targetMode === 'normal') {
@@ -1576,7 +1552,7 @@ export function RobotMascot({
         const fx = f.x + GIRL_WIDTH / 2;
         const fy = b.h - b.floorOffset - f.y - 40;
         playFireballSound();
-        spawnBurst(fx, fy, '#D9779B', 10);
+        spawnBurst(fx, fy, '#FF4D8D', 10);
         setShot({
           kind: 'heart_bolt',
           fromX: fx,
@@ -1584,9 +1560,9 @@ export function RobotMascot({
           toX: enemyCenterX,
           toY: enemyCenterY,
           progress: 1,
-          color: '#D9779B',
+          color: '#FF4D8D',
         });
-        spawnBurst(enemyCenterX, enemyCenterY, '#D9779B', 14);
+        spawnBurst(enemyCenterX, enemyCenterY, '#FF4D8D', 14);
       }, delayMs);
     },
     [getBounds, scheduleStageTimer, spawnBurst]
@@ -1662,12 +1638,12 @@ export function RobotMascot({
           const robY = b.h - b.floorOffset - yRef.current - 44;
 
           playFireballSound();
-          setShot({ kind: 'fireball', fromX: mouthX, fromY: mouthY, toX: robX, toY: robY, progress: 1, color: '#E8926A' });
-          spawnBurst(mouthX, mouthY, '#F0A890', 10);
+          setShot({ kind: 'fireball', fromX: mouthX, fromY: mouthY, toX: robX, toY: robY, progress: 1, color: '#FF5533' });
+          spawnBurst(mouthX, mouthY, '#FF7B54', 10);
 
           scheduleStageTimer(() => {
             setShot(null);
-            spawnBurst(robX, robY, '#E8926A', 14);
+            spawnBurst(robX, robY, '#FF5533', 14);
             triggerSquash(0.65, false);
             cruiseTargetRef.current = { x: robotStandX, y: Math.min(b.maxCruiseY, 118) };
           }, 340);
@@ -1693,9 +1669,9 @@ export function RobotMascot({
           const ty = b.h - b.floorOffset - cur.y - 52;
 
           setIsCharging(false);
-          setShot({ kind: 'bolt', fromX: robX, fromY: robY, toX: tx, toY: ty, progress: 1, color: '#E06C88' });
+          setShot({ kind: 'bolt', fromX: robX, fromY: robY, toX: tx, toY: ty, progress: 1, color: '#FF2A3B' });
           playLightningSound();
-          spawnBurst(tx, ty, '#E06C88', 28);
+          spawnBurst(tx, ty, '#FF2A3B', 28);
           enemyRef.current = null;
           setEnemy(null);
           setIsOverdrive(false);
@@ -1736,8 +1712,8 @@ export function RobotMascot({
           const rx = xRef.current + ROBOT_WIDTH / 2;
           const ry = b.h - b.floorOffset - yRef.current - 44;
 
-          setShot({ kind: 'feather', fromX: cx, fromY: cy, toX: rx, toY: ry, progress: 1, color: '#E8926A' });
-          spawnBurst(rx, ry, '#E8926A', 10);
+          setShot({ kind: 'feather', fromX: cx, fromY: cy, toX: rx, toY: ry, progress: 1, color: '#FF5533' });
+          spawnBurst(rx, ry, '#FF5533', 10);
           setIsCharging(true);
           triggerFriendBossAssist(cx, cy, 400);
           scheduleStageTimer(() => setShot(null), 260);
@@ -1753,9 +1729,9 @@ export function RobotMascot({
           const cy = b.h - b.floorOffset - cur.y - 28;
 
           setIsCharging(false);
-          setShot({ kind: 'arc', fromX: rx, fromY: ry, toX: cx, toY: cy, progress: 1, color: '#E06C88' });
+          setShot({ kind: 'arc', fromX: rx, fromY: ry, toX: cx, toY: cy, progress: 1, color: '#FF2A3B' });
           playSlashSound();
-          spawnBurst(cx, cy, '#E06C88', 22);
+          spawnBurst(cx, cy, '#FF2A3B', 22);
           enemyRef.current = null;
           setEnemy(null);
           setIsVictory(true);
@@ -1799,8 +1775,8 @@ export function RobotMascot({
           const clashX = bossMidX + 95;
           const clashY = b.h - b.floorOffset - 62;
           playSlashSound();
-          setSlashes([{ id: entityIdRef.current++, x: clashX - 28, y: clashY - 28, angle: -35, size: 78, color: '#E8926A' }]);
-          spawnBurst(clashX, clashY, '#F4DFC8', 18);
+          setSlashes([{ id: entityIdRef.current++, x: clashX - 28, y: clashY - 28, angle: -35, size: 78, color: '#FF5533' }]);
+          spawnBurst(clashX, clashY, '#FFF1B8', 18);
           triggerFriendBossAssist(bossMidX + 56, clashY, 500);
         }, 1400);
 
@@ -1812,8 +1788,8 @@ export function RobotMascot({
           setEnemy(enemyRef.current);
           setSlashes([]);
           playPortalSound();
-          setPortals([{ id: entityIdRef.current++, x: portal1X, bottomY: 10, color: '#E06C88', scale: 1 }]);
-          spawnBurst(portal1X + 32, b.h - b.floorOffset - 50, '#E06C88', 14);
+          setPortals([{ id: entityIdRef.current++, x: portal1X, bottomY: 10, color: '#FF2A3B', scale: 1 }]);
+          spawnBurst(portal1X + 32, b.h - b.floorOffset - 50, '#FF2A3B', 14);
         }, 2350);
 
         scheduleStageTimer(() => {
@@ -1825,12 +1801,12 @@ export function RobotMascot({
           const emptyX = bossMidX + 96;
           const emptyY = b.h - b.floorOffset - 58;
           playSlashSound();
-          setSlashes([{ id: entityIdRef.current++, x: emptyX - 24, y: emptyY - 24, angle: 40, size: 72, color: '#F0A890' }]);
+          setSlashes([{ id: entityIdRef.current++, x: emptyX - 24, y: emptyY - 24, angle: 40, size: 72, color: '#FF7B54' }]);
 
           scheduleStageTimer(() => {
             if (activeEventRef.current !== 'boss_katana_portal') return;
             playPortalSound();
-            setPortals([{ id: entityIdRef.current++, x: behindBossX + 8, bottomY: 10, color: '#E06C88', scale: 1.1 }]);
+            setPortals([{ id: entityIdRef.current++, x: behindBossX + 8, bottomY: 10, color: '#FF2A3B', scale: 1.1 }]);
             xRef.current = behindBossX;
             setX(behindBossX);
             yRef.current = 10;
@@ -1853,10 +1829,10 @@ export function RobotMascot({
           const strikeY = b.h - b.floorOffset - 68;
           playSlashSound();
           setSlashes([
-            { id: entityIdRef.current++, x: strikeX - 42, y: strikeY - 42, angle: -42, size: 96, color: '#E06C88' },
-            { id: entityIdRef.current++, x: strikeX - 42, y: strikeY - 42, angle: 42, size: 96, color: '#F4DFC8' },
+            { id: entityIdRef.current++, x: strikeX - 42, y: strikeY - 42, angle: -42, size: 96, color: '#FF2A3B' },
+            { id: entityIdRef.current++, x: strikeX - 42, y: strikeY - 42, angle: 42, size: 96, color: '#FFF1B8' },
           ]);
-          spawnBurst(strikeX, strikeY, '#E06C88', 30);
+          spawnBurst(strikeX, strikeY, '#FF2A3B', 30);
 
           scheduleStageTimer(() => {
             if (activeEventRef.current !== 'boss_katana_portal') return;
@@ -1914,8 +1890,8 @@ export function RobotMascot({
           const robY = b.h - b.floorOffset - yRef.current - 44;
 
           playFireballSound();
-          setShot({ kind: 'shockring', fromX: trunkX, fromY: trunkY, toX: robX, toY: robY, progress: 1, color: '#F0A890' });
-          spawnBurst(robX, robY, '#F0A890', 12);
+          setShot({ kind: 'shockring', fromX: trunkX, fromY: trunkY, toX: robX, toY: robY, progress: 1, color: '#FF7B54' });
+          spawnBurst(robX, robY, '#FF7B54', 12);
           triggerFriendBossAssist(cur.x + 66, b.h - b.floorOffset - cur.y - 50, 420);
 
           scheduleStageTimer(() => {
@@ -1937,9 +1913,9 @@ export function RobotMascot({
           const ey = b.h - b.floorOffset - cur.y - 50;
 
           setIsCharging(false);
-          setShot({ kind: 'arc', fromX: robX, fromY: robY, toX: ex, toY: ey, progress: 1, color: '#E06C88' });
+          setShot({ kind: 'arc', fromX: robX, fromY: robY, toX: ex, toY: ey, progress: 1, color: '#FF2A3B' });
           playLightningSound();
-          spawnBurst(ex, ey, '#E06C88', 28);
+          spawnBurst(ex, ey, '#FF2A3B', 28);
           enemyRef.current = null;
           setEnemy(null);
           setIsOverdrive(false);
@@ -1993,7 +1969,7 @@ export function RobotMascot({
         case 'normal_form': {
           const b = getBounds();
           playPortalSound();
-          spawnBurst(xRef.current + ROBOT_WIDTH / 2, b.h - b.floorOffset - yRef.current - 44, '#E06C88', 18);
+          spawnBurst(xRef.current + ROBOT_WIDTH / 2, b.h - b.floorOffset - yRef.current - 44, '#FF2A3B', 18);
           stopTempDance();
           clearDynamicAnimation(true);
           break;
@@ -2151,7 +2127,7 @@ export function RobotMascot({
           !tempDancingRef.current
         ) {
           playPortalSound();
-          spawnBurst(f.x + GIRL_WIDTH / 2, b.h - b.floorOffset - f.y - 36, '#D9779B', 20);
+          spawnBurst(f.x + GIRL_WIDTH / 2, b.h - b.floorOffset - f.y - 36, '#FF4D8D', 20);
           friendRef.current = null;
           setFriend(null);
         } else {
@@ -2227,7 +2203,7 @@ export function RobotMascot({
               vy: 20 + Math.random() * 40,
               life: 0,
               maxLife: 0.35,
-              color: Math.random() < 0.5 ? '#E8926A' : '#F0A890',
+              color: Math.random() < 0.5 ? '#FF5533' : '#FF7B54',
               size: 4,
             },
           ]);
@@ -2607,7 +2583,7 @@ export function RobotMascot({
                   isAssistFight={friend.activity === 'assist_fight'}
                 />
               </div>
-              <div className="mx-auto mt-0.5 h-2 w-12 rounded-full bg-[#0C0A10]/40 blur-sm" />
+              <div className="mx-auto mt-0.5 h-2 w-12 bg-black/55 blur-sm" />
             </div>
           )}
 
@@ -2621,8 +2597,8 @@ export function RobotMascot({
               }}
               className="absolute flex h-24 w-16 items-center justify-center"
             >
-              <div className="animate-portal-spin h-20 w-12 border-4 border-[#E06C88] bg-[#4B2233]/75 shadow-[0_0_20px_rgba(224,108,136,0.45)]" />
-              <div className="absolute h-12 w-6 border-2 border-[#E8926A] bg-[#191620]/90" />
+              <div className="animate-portal-spin h-20 w-12 border-4 border-[#FF2A3B] bg-[#4A0E16]/80 shadow-[0_0_28px_rgba(255,42,59,0.85)]" />
+              <div className="absolute h-12 w-6 border-2 border-[#FF7B54] bg-[#0F0F12]/90" />
             </div>
           ))}
 
@@ -2674,7 +2650,7 @@ export function RobotMascot({
               shapeRendering="crispEdges"
             >
               <polygon points="2,20 20,2 22,4 5,22" fill={sl.color} />
-              <polygon points="5,18 19,4 20,5 7,20" fill="#F4DFC8" />
+              <polygon points="5,18 19,4 20,5 7,20" fill="#FFF1B8" />
             </svg>
           ))}
 
@@ -2686,26 +2662,26 @@ export function RobotMascot({
                   <polyline
                     points={lightningPath}
                     fill="none"
-                    stroke="#7DA6D6"
-                    strokeWidth="8"
-                    opacity="0.48"
+                    stroke="#00E5FF"
+                    strokeWidth="9"
+                    opacity="0.55"
                   />
                   <polyline
                     points={lightningPath}
                     fill="none"
-                    stroke="#F4DFC8"
-                    strokeWidth="3"
+                    stroke="#FFF1B8"
+                    strokeWidth="3.5"
                   />
                 </>
               )}
 
               {shot && shot.kind === 'fireball' && (
                 <g>
-                  <line x1={shot.fromX} y1={shot.fromY} x2={shot.toX} y2={shot.toY} stroke="#E8926A" strokeWidth="11" opacity="0.48" />
-                  <line x1={shot.fromX} y1={shot.fromY} x2={shot.toX} y2={shot.toY} stroke="#F4DFC8" strokeWidth="3.5" />
-                  <rect x={(shot.fromX + shot.toX) / 2 - 14} y={(shot.fromY + shot.toY) / 2 - 14} width="28" height="28" fill="#E06C88" />
-                  <rect x={(shot.fromX + shot.toX) / 2 - 9} y={(shot.fromY + shot.toY) / 2 - 9} width="18" height="18" fill="#E8926A" />
-                  <rect x={(shot.fromX + shot.toX) / 2 - 4} y={(shot.fromY + shot.toY) / 2 - 4} width="8" height="8" fill="#F4DFC8" />
+                  <line x1={shot.fromX} y1={shot.fromY} x2={shot.toX} y2={shot.toY} stroke="#FF5533" strokeWidth="12" opacity="0.55" />
+                  <line x1={shot.fromX} y1={shot.fromY} x2={shot.toX} y2={shot.toY} stroke="#FFF1B8" strokeWidth="4" />
+                  <rect x={(shot.fromX + shot.toX) / 2 - 14} y={(shot.fromY + shot.toY) / 2 - 14} width="28" height="28" fill="#FF2A3B" />
+                  <rect x={(shot.fromX + shot.toX) / 2 - 9} y={(shot.fromY + shot.toY) / 2 - 9} width="18" height="18" fill="#FF7B54" />
+                  <rect x={(shot.fromX + shot.toX) / 2 - 4} y={(shot.fromY + shot.toY) / 2 - 4} width="8" height="8" fill="#FFF1B8" />
                 </g>
               )}
 
@@ -2718,14 +2694,14 @@ export function RobotMascot({
                     y2={shot.toY}
                     stroke={shot.color}
                     strokeWidth={shot.kind === 'shockring' ? '10' : '6'}
-                    opacity="0.52"
+                    opacity="0.6"
                   />
                   <line
                     x1={shot.fromX}
                     y1={shot.fromY}
                     x2={shot.toX}
                     y2={shot.toY}
-                    stroke="#F4DFC8"
+                    stroke="#FFF1B8"
                     strokeWidth="2.5"
                   />
                 </>
@@ -2733,8 +2709,8 @@ export function RobotMascot({
 
               {shot && shot.kind === 'arc' && (
                 <>
-                  <polyline points={arcPoints} fill="none" stroke="#E06C88" strokeWidth="6" opacity="0.5" />
-                  <polyline points={arcPoints} fill="none" stroke="#EDE7EC" strokeWidth="2.5" />
+                  <polyline points={arcPoints} fill="none" stroke="#FF2A3B" strokeWidth="6" opacity="0.55" />
+                  <polyline points={arcPoints} fill="none" stroke="#E6E6EE" strokeWidth="2.5" />
                 </>
               )}
             </svg>
@@ -2770,7 +2746,7 @@ export function RobotMascot({
         {isOverdrive && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-7 rounded-full bg-[#E06C88]/20 blur-xl animate-pulse"
+            className="pointer-events-none absolute -inset-7 bg-[#FF2A3B]/25 blur-xl animate-pulse"
           />
         )}
 
@@ -2779,10 +2755,10 @@ export function RobotMascot({
             aria-hidden="true"
             style={{
               transform: `scaleX(${(isDancing ? 1.2 : shadowScale).toFixed(2)})`,
-              opacity: (isDancing ? 0.65 : Math.min(shadowOpacity, 0.55)).toFixed(2),
-              backgroundColor: isLagged ? '#7DA6D6' : isListening || isCharging || isOverdrive ? '#E06C88' : '#0C0A10',
+              opacity: (isDancing ? 0.85 : shadowOpacity).toFixed(2),
+              backgroundColor: isLagged ? '#00E5FF' : isListening || isCharging || isOverdrive ? '#FF2A3B' : '#000000',
             }}
-            className="pointer-events-none mx-auto h-2.5 w-16 rounded-full blur-sm transition-colors"
+            className="pointer-events-none mx-auto h-2.5 w-16 blur-sm transition-colors"
           />
         )}
 
@@ -2801,27 +2777,27 @@ export function RobotMascot({
           >
             <div
               style={{ maxWidth: `${Math.round(statusBubbleMaxW)}px` }}
-              className={`hud-panel-sm flex items-center gap-2 px-3 py-2 font-mono text-[11px] font-medium text-[#EDE7EC] shadow-[0_10px_24px_rgba(10,8,14,0.52)] ${
-                isLagged ? 'border-[#7DA6D6] bg-[#191D28]' : 'border-[#E06C88]/55 bg-[#191620]'
+              className={`hud-panel-sm flex items-center gap-2 px-3 py-2 font-mono text-[11px] font-medium text-[#E6E6EE] shadow-[0_12px_28px_rgba(0,0,0,0.75)] ${
+                isLagged ? 'border-cyan-400 bg-[#0F1722]' : 'border-[#FF2A3B]/55 bg-[#16161C]'
               }`}
             >
               {statusText ? (
                 <span className="line-clamp-2 leading-snug break-words [overflow-wrap:anywhere]">{statusText}</span>
               ) : isLagged ? (
-                <span className="whitespace-nowrap text-[#9EC0E6]">
+                <span className="whitespace-nowrap text-cyan-300">
                   SIGNAL LAGGED ⚡ [{effectiveMode.toUpperCase()}]
                 </span>
               ) : isSearching ? (
                 <>
-                  <Search className="h-3.5 w-3.5 shrink-0 text-[#E06C88]" aria-hidden="true" />
+                  <Search className="h-3.5 w-3.5 shrink-0 text-[#FF2A3B]" aria-hidden="true" />
                   <span className="whitespace-nowrap">SCANNING…</span>
                 </>
               ) : (
                 <>
                   <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
-                    <span className="h-1.5 w-1.5 animate-pulse bg-[#E06C88]" />
-                    <span className="h-1.5 w-1.5 animate-pulse bg-[#E8926A] [animation-delay:120ms]" />
-                    <span className="h-1.5 w-1.5 animate-pulse bg-[#F4DFC8] [animation-delay:240ms]" />
+                    <span className="h-1.5 w-1.5 animate-pulse bg-[#FF2A3B]" />
+                    <span className="h-1.5 w-1.5 animate-pulse bg-[#FF5533] [animation-delay:120ms]" />
+                    <span className="h-1.5 w-1.5 animate-pulse bg-[#FF7B54] [animation-delay:240ms]" />
                   </span>
                   <span className="whitespace-nowrap">THINKING…</span>
                 </>
@@ -2833,7 +2809,7 @@ export function RobotMascot({
         {/* Live Voice Transcript Bubble */}
         {isListening && (
           <div
-            className="hud-panel-sm pointer-events-auto absolute z-50 border-[#E06C88] bg-[#121016] p-3 shadow-[0_12px_32px_rgba(10,8,14,0.58)]"
+            className="hud-panel-sm pointer-events-auto absolute z-50 border-[#FF2A3B] bg-[#0F0F12] p-3 shadow-[0_14px_40px_rgba(0,0,0,0.85)]"
             style={{
               left: `${Math.round(listenOffsetLeft)}px`,
               width: `${Math.round(listenBubbleW)}px`,
@@ -2843,25 +2819,25 @@ export function RobotMascot({
             }}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#E06C88]">
-                <span className="h-2 w-2 animate-hud-pulse rounded-full bg-[#E06C88]" />
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FF2A3B]">
+                <span className="h-2 w-2 animate-hud-pulse bg-[#FF2A3B]" />
                 Listening
               </span>
             </div>
 
-            <p className="mt-1.5 min-h-[20px] break-words text-xs leading-relaxed text-[#EDE7EC]">
+            <p className="mt-1.5 min-h-[20px] break-words text-xs leading-relaxed text-[#E6E6EE]">
               {liveTranscript.trim() || 'Speak your command now…'}
             </p>
 
             {(liveTranscript.trim() || silenceProgress > 0) && (
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#312B3E]">
+              <div className="mt-2 h-1.5 overflow-hidden bg-[#2C2C36]">
                 <div
-                  className="h-full bg-gradient-to-r from-[#E06C88] to-[#E8926A] transition-[width] duration-75"
+                  className="h-full bg-gradient-to-r from-[#FF2A3B] to-[#FF5533] transition-[width] duration-75"
                   style={{ width: `${Math.max(0, (1 - silenceProgress) * 100)}%` }}
                 />
               </div>
             )}
-            <p className="mt-1 font-mono text-[10px] text-[#8B8296] tabular-nums">
+            <p className="mt-1 font-mono text-[10px] text-[#7E7E90] tabular-nums">
               {liveTranscript.trim()
                 ? `Auto-sending in ${Math.max(1, Math.ceil((1 - silenceProgress) * 3))}s`
                 : silenceProgress > 0
@@ -2905,10 +2881,10 @@ export function RobotMascot({
             )}deg) scale(${squash.sx.toFixed(2)}, ${squash.sy.toFixed(2)})`,
             opacity: hiddenInPortal ? 0 : 1,
           }}
-          className="pointer-events-auto relative -mt-2 flex touch-none cursor-grab flex-col items-center rounded-xl transition-opacity duration-150 active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E06C88]"
+          className="pointer-events-auto relative -mt-2 flex touch-none cursor-grab flex-col items-center rounded-xl transition-opacity duration-150 active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF2A3B]"
         >
           {isListening && (
-            <span className="pointer-events-none absolute inset-0 animate-ping rounded-xl border-2 border-[#E06C88]/45" />
+            <span className="pointer-events-none absolute inset-0 animate-ping border-2 border-[#FF2A3B]/55" />
           )}
 
           <div className={`relative ${danceClass}`}>
@@ -2945,7 +2921,7 @@ export function RobotMascot({
             {voiceMode === 'armed' && !hiddenInPortal && (
               <span
                 title="Wake phrase ready"
-                className="absolute right-0 top-0 flex h-4 w-4 items-center justify-center border border-[#121016] bg-emerald-500 text-[#121016]"
+                className="absolute right-0 top-0 flex h-4 w-4 items-center justify-center border border-[#0F0F12] bg-emerald-500 text-[#0F0F12]"
               >
                 <Mic className="h-2.5 w-2.5" aria-hidden="true" />
               </span>

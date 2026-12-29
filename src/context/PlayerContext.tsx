@@ -1886,7 +1886,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const clearPlayerError = useCallback(() => setPlayerError(null), []);
-  const accentColor = currentTrack?.accentColor ?? '#E8926A';
+  const accentColor = currentTrack?.accentColor ?? '#e85d3f';
 
   const value = useMemo<PlayerContextValue>(
     () => ({
