@@ -10,6 +10,7 @@ import {
   Minimize2,
   Search,
   Send,
+  Shuffle,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -41,6 +42,7 @@ import {
   speakSequence,
   stopSpeaking,
 } from '../lib/voiceAssistant';
+import { getMoodPoolSize, getMoodPrompts, inferRobotMood, MOOD_LABELS } from '../lib/moodPrompts';
 import type { AssistantAction, AssistantActionResult } from '../types/assistant';
 import { RobotMascot } from './RobotMascot';
 
@@ -110,13 +112,6 @@ interface FloatingChatMsg {
   savedPlaylistId?: string;
 }
 
-const COMMAND_EXAMPLES = [
-  'Play my playlist',
-  'Make a playlist named Her Touching Song and add Tu Hai Kahan, Yeh Tune Kya Kiya, and Pee Loo',
-  'Search and play Tu Hai Kahan',
-  'Clear the queue',
-];
-
 export function FloatingAIChat({
   isOpen,
   onToggle,
@@ -133,6 +128,7 @@ export function FloatingAIChat({
 
   const [expanded, setExpanded] = useState(false);
   const [danceNonce, setDanceNonce] = useState(0);
+  const [promptOffset, setPromptOffset] = useState(0);
   const [sensorsNote, setSensorsNote] = useState<string | null>(null);
   const [messages, setMessages] = useState<FloatingChatMsg[]>([]);
   const [input, setInput] = useState('');
@@ -189,6 +185,21 @@ export function FloatingAIChat({
   const topTaste = useMemo(
     () => getTopTasteCategories(player.tasteProfile, 3),
     [player.tasteProfile]
+  );
+
+  const robotMood = useMemo(
+    () =>
+      inferRobotMood({
+        currentTrack: player.currentTrack,
+        topCategories: topTaste.map((t) => t.label),
+        isPlaying: player.isPlaying,
+      }),
+    [player.currentTrack, player.isPlaying, topTaste]
+  );
+
+  const moodPrompts = useMemo(
+    () => getMoodPrompts(robotMood, 4, promptOffset),
+    [robotMood, promptOffset]
   );
 
   const executorDeps = useMemo<AssistantExecutorDeps>(
@@ -888,7 +899,13 @@ export function FloatingAIChat({
         isOpen={isOpen}
         isPlaying={player.isPlaying}
         hasBottomPlayer={Boolean(player.currentTrack)}
+        robotMode={player.robotMode}
         dynamicMode={player.dynamicMode}
+        mood={
+          voice.mode === 'thinking' || voice.mode === 'searching'
+            ? 'focused'
+            : robotMood
+        }
         danceNonce={danceNonce}
         voiceMode={voice.mode}
         statusText={robotStatus}
@@ -901,7 +918,7 @@ export function FloatingAIChat({
         <aside
           role="dialog"
           aria-label="Justice music assistant"
-          className={`fixed right-3 z-50 flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217] shadow-[0_24px_80px_rgba(0,0,0,0.75)] transition-all duration-200 md:right-5 ${
+          className={`hud-panel hud-reticles fixed right-3 z-50 flex flex-col overflow-hidden border-[#2C2C36] bg-[#16161C] shadow-[0_24px_80px_rgba(0,0,0,0.85)] transition-all duration-200 md:right-5 ${
             player.currentTrack
               ? 'bottom-[calc(7.75rem+env(safe-area-inset-bottom,0px))] md:bottom-[175px]'
               : 'bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] md:bottom-[110px]'
@@ -912,7 +929,7 @@ export function FloatingAIChat({
           }`}
         >
           {/* Header */}
-          <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#09090C] px-4 py-3">
+          <div className="flex items-center justify-between gap-2 border-b-2 border-[#2C2C36] bg-[#0F0F12] px-4 py-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <div
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors ${
@@ -1040,16 +1057,34 @@ export function FloatingAIChat({
 
                 {messages.length === 0 && !error && (
                   <div className="space-y-3">
-                    <p className="text-xs leading-relaxed text-[#A1A1AA]">
-                      Say <strong className="text-[#F4F1F2]">&ldquo;{voice.wakeWords[0] ?? 'hey justice'}&rdquo;</strong> anytime or type a command below. Listening runs automatically and pauses only while Justice is thinking or speaking.
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FF5533]">
+                        <span className="h-1.5 w-1.5 bg-[#FF2A3B]" aria-hidden="true" />
+                        Mood: {MOOD_LABELS[robotMood]}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPromptOffset((prev) => (prev + 4) % getMoodPoolSize(robotMood))
+                        }
+                        aria-label="Shuffle prompt suggestions"
+                        title="Shuffle suggestions"
+                        className="hud-btn inline-flex min-h-[28px] items-center gap-1 border border-[#2C2C36] bg-[#0F0F12] px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-[#E6E6EE] transition-colors hover:border-[#FF2A3B] hover:text-[#FF2A3B]"
+                      >
+                        <Shuffle className="h-3 w-3" aria-hidden="true" />
+                        <span>Shuffle</span>
+                      </button>
+                    </div>
+                    <p className="text-xs leading-relaxed text-[#7E7E90]">
+                      Say <strong className="text-[#E6E6EE]">&ldquo;{voice.wakeWords[0] ?? 'hey justice'}&rdquo;</strong> anytime or tap a suggestion below.
                     </p>
                     <div className="grid gap-2">
-                      {COMMAND_EXAMPLES.map((prompt) => (
+                      {moodPrompts.map((prompt) => (
                         <button
                           key={prompt}
                           type="button"
                           onClick={() => handleSend(prompt)}
-                          className="rounded-xl border border-white/[0.08] bg-[#19191F] px-3.5 py-2.5 text-left text-xs text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 hover:bg-[#761B2B]/20"
+                          className="hud-btn border border-[#2C2C36] bg-[#0F0F12] px-3.5 py-2.5 text-left text-xs text-[#E6E6EE] transition-colors hover:border-[#FF2A3B] hover:bg-[#4A0E16]/30"
                         >
                           {prompt}
                         </button>

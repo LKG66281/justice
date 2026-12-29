@@ -18,6 +18,7 @@ import { type AppScreen, usePlayer } from '../context/PlayerContext';
 import { useRooms } from '../context/RoomsContext';
 import { JusticeLogo } from './JusticeLogo';
 import { PWAInstallButton } from './PWAInstallButton';
+import { RobotModeToggle } from './RobotModeToggle';
 import { SafeImage } from './SafeImage';
 
 interface NavItem {
@@ -60,15 +61,15 @@ export function DesktopSidebar() {
   const { requestSocialTab } = useRooms();
 
   return (
-    <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col overflow-hidden border-r border-white/[0.08] bg-[#09090C] px-3.5 py-4 md:flex">
+    <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col overflow-hidden border-r-2 border-[#2C2C36] bg-[#0F0F12] px-3.5 py-4 md:flex">
       <button
         type="button"
         onClick={() => setActiveScreen('home')}
-        className="mb-4 flex min-h-[40px] shrink-0 items-center rounded-lg px-2.5 text-left whitespace-nowrap transition-opacity hover:opacity-90"
+        className="mb-4 flex min-h-[42px] shrink-0 items-center px-2 text-left whitespace-nowrap transition-opacity hover:opacity-90"
       >
         <JusticeLogo
-          markClassName="h-6 w-6 shrink-0"
-          wordmarkClassName="font-display text-lg font-semibold tracking-[0.14em] text-[#F4F1F2]"
+          markClassName="h-7 w-7 shrink-0"
+          wordmarkClassName="font-pixel text-base font-bold tracking-[0.14em] text-[#E6E6EE]"
         />
       </button>
 
@@ -84,28 +85,28 @@ export function DesktopSidebar() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveScreen(item.id)}
-                className={`relative flex min-h-[36px] items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                className={`hud-btn relative flex min-h-[38px] items-center gap-3 border px-3 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[#121217] text-[#F4F1F2]'
-                    : 'text-[#A1A1AA] hover:bg-[#121217]/70 hover:text-[#F4F1F2]'
+                    ? 'border-[#FF2A3B]/60 bg-[#16161C] text-[#E6E6EE]'
+                    : 'border-transparent text-[#7E7E90] hover:border-[#2C2C36] hover:bg-[#16161C]/70 hover:text-[#E6E6EE]'
                 }`}
                 aria-current={active ? 'page' : undefined}
               >
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-full bg-[var(--accent-color)]"
+                    className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 bg-[#FF2A3B]"
                   />
                 )}
                 <Icon
-                  className={`h-4 w-4 shrink-0 ${active ? 'text-[var(--accent-color)]' : 'text-[#71717A]'}`}
+                  className={`h-4 w-4 shrink-0 ${active ? 'text-[#FF2A3B]' : 'text-[#7E7E90]'}`}
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
                 {showSocialUnread && (
                   <span
                     aria-label="Unread chat messages"
-                    className="h-2 w-2 shrink-0 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.65)]"
+                    className="h-2 w-2 shrink-0 bg-[#FF2A3B] shadow-[0_0_8px_rgba(255,42,59,0.75)]"
                   />
                 )}
               </button>
@@ -117,21 +118,21 @@ export function DesktopSidebar() {
               <button
                 type="button"
                 onClick={() => setActiveScreen('admin')}
-                className={`relative flex min-h-[36px] items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                className={`hud-btn relative flex min-h-[38px] items-center gap-3 border px-3 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[#121217] text-[#F4F1F2]'
-                    : 'text-[#A1A1AA] hover:bg-[#121217]/70 hover:text-[#F4F1F2]'
+                    ? 'border-[#FF2A3B]/60 bg-[#16161C] text-[#E6E6EE]'
+                    : 'border-transparent text-[#7E7E90] hover:border-[#2C2C36] hover:bg-[#16161C]/70 hover:text-[#E6E6EE]'
                 }`}
                 aria-current={active ? 'page' : undefined}
               >
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-full bg-[var(--accent-color)]"
+                    className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 bg-[#FF2A3B]"
                   />
                 )}
                 <ShieldCheck
-                  className={`h-4 w-4 shrink-0 ${active ? 'text-[var(--accent-color)]' : 'text-[#71717A]'}`}
+                  className={`h-4 w-4 shrink-0 ${active ? 'text-[#FF2A3B]' : 'text-[#7E7E90]'}`}
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 truncate text-left">Analytics</span>
@@ -141,9 +142,9 @@ export function DesktopSidebar() {
         </nav>
 
         {/* Chat Groups Section */}
-        <div className="mt-4 min-h-[120px] border-t border-white/[0.08] pt-3">
+        <div className="mt-4 min-h-[120px] border-t-2 border-[#2C2C36] pt-3">
           <div className="mb-1.5 flex items-center justify-between px-2.5">
-            <span className="text-[11px] font-medium tracking-wider text-[#A1A1AA]">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-[#7E7E90]">
               Chat Groups
             </span>
             <button
@@ -151,7 +152,7 @@ export function DesktopSidebar() {
               onClick={openCreateModal}
               aria-label="Create chat group or add people"
               title="Create chat group"
-              className="-my-2 -mr-2 flex h-9 w-9 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-[#121217] hover:text-[#F4F1F2]"
+              className="-my-2 -mr-2 flex h-9 w-9 items-center justify-center text-[#7E7E90] transition-colors hover:bg-[#16161C] hover:text-[#FF2A3B]"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -162,18 +163,18 @@ export function DesktopSidebar() {
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-[#A1A1AA] transition-colors hover:bg-[#121217] hover:text-[#F4F1F2]"
+                className="flex min-h-[40px] w-full items-center gap-2.5 border border-transparent px-2.5 py-2 text-left text-xs text-[#7E7E90] transition-colors hover:border-[#2C2C36] hover:bg-[#16161C] hover:text-[#E6E6EE]"
               >
-                <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[#71717A]" aria-hidden="true" />
+                <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[#7E7E90]" aria-hidden="true" />
                 <span className="truncate">Start a group chat</span>
               </button>
             ) : groups.length === 0 ? (
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-[#A1A1AA] transition-colors hover:bg-[#121217] hover:text-[#F4F1F2]"
+                className="flex min-h-[40px] w-full items-center gap-2.5 border border-transparent px-2.5 py-2 text-left text-xs text-[#7E7E90] transition-colors hover:border-[#2C2C36] hover:bg-[#16161C] hover:text-[#E6E6EE]"
               >
-                <Plus className="h-3.5 w-3.5 shrink-0 text-[#71717A]" aria-hidden="true" />
+                <Plus className="h-3.5 w-3.5 shrink-0 text-[#7E7E90]" aria-hidden="true" />
                 <span className="truncate">Create your first group</span>
               </button>
             ) : (
@@ -189,36 +190,36 @@ export function DesktopSidebar() {
                       requestSocialTab('groups');
                       setActiveScreen('social');
                     }}
-                    className={`relative flex min-h-[42px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                    className={`hud-btn relative flex min-h-[42px] w-full items-center gap-2.5 border px-2.5 py-1.5 text-left transition-colors ${
                       isSelected
-                        ? 'bg-[#121217] text-[#F4F1F2]'
+                        ? 'border-[#FF2A3B]/55 bg-[#16161C] text-[#E6E6EE]'
                         : hasUnread
-                        ? 'text-[#F4F1F2] hover:bg-[#121217]/70'
-                        : 'text-[#A1A1AA] hover:bg-[#121217]/70 hover:text-[#F4F1F2]'
+                        ? 'border-transparent text-[#E6E6EE] hover:bg-[#16161C]/70'
+                        : 'border-transparent text-[#7E7E90] hover:bg-[#16161C]/70 hover:text-[#E6E6EE]'
                     }`}
                   >
                     {isSelected && (
                       <span
                         aria-hidden="true"
-                        className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-full bg-[#E34855]"
+                        className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 bg-[#FF2A3B]"
                       />
                     )}
                     <MessageSquare
-                      className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-[#E34855]' : 'text-[#71717A]'}`}
+                      className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-[#FF2A3B]' : 'text-[#7E7E90]'}`}
                       aria-hidden="true"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className={`truncate text-xs ${hasUnread ? 'font-semibold text-[#F4F1F2]' : 'font-medium'}`}>
+                      <p className={`truncate text-xs ${hasUnread ? 'font-semibold text-[#E6E6EE]' : 'font-medium'}`}>
                         {grp.name}
                       </p>
-                      <p className="truncate text-[11px] text-[#A1A1AA] tabular-nums">
+                      <p className="truncate font-mono text-[10px] text-[#7E7E90] tabular-nums">
                         {grp.memberIds.length} {grp.memberIds.length === 1 ? 'member' : 'members'}
                       </p>
                     </div>
                     {hasUnread && (
                       <span
                         aria-label={`Unread messages in ${grp.name}`}
-                        className="h-2 w-2 shrink-0 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.75)]"
+                        className="h-2 w-2 shrink-0 bg-[#FF2A3B] shadow-[0_0_8px_rgba(255,42,59,0.75)]"
                       />
                     )}
                   </button>
@@ -230,40 +231,40 @@ export function DesktopSidebar() {
       </div>
 
       {/* Bottom Footer */}
-      <div className="mt-3 shrink-0 space-y-2 border-t border-white/[0.08] pt-3">
+      <div className="mt-3 shrink-0 space-y-2 border-t-2 border-[#2C2C36] pt-3">
         <PWAInstallButton />
         {!user ? (
           <button
             type="button"
             onClick={() => setActiveScreen('profile')}
-            className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-white/[0.08] bg-[#121217] px-3 py-2 text-xs font-semibold text-[#F4F1F2] transition-colors hover:border-[#E34855]/35 hover:bg-[#19191F]"
+            className="hud-btn flex min-h-[42px] w-full items-center justify-center gap-2 border-2 border-[#2C2C36] bg-[#16161C] px-3 py-2 text-xs font-semibold text-[#E6E6EE] transition-colors hover:border-[#FF2A3B] hover:bg-[#1C1C24]"
           >
-            <LogIn className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
+            <LogIn className="h-3.5 w-3.5 text-[#FF2A3B]" aria-hidden="true" />
             <span>Log in / Sign up</span>
           </button>
         ) : (
           <button
             type="button"
             onClick={() => setActiveScreen('profile')}
-            className="flex min-h-[42px] w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[#121217]"
+            className="hud-btn flex min-h-[42px] w-full items-center gap-2.5 border border-transparent px-2 py-1.5 text-left transition-colors hover:border-[#2C2C36] hover:bg-[#16161C]"
           >
             {(profile?.avatarUrl || user.photoURL) ? (
               <SafeImage
                 src={profile?.avatarUrl || user.photoURL || undefined}
                 alt={profile?.displayName ?? 'Profile'}
-                className="h-8 w-8 shrink-0 rounded-full border border-white/[0.08]"
+                className="h-8 w-8 shrink-0 border-2 border-[#2C2C36]"
               />
             ) : (
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-[#19191F] text-[#A1A1AA]">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center border-2 border-[#2C2C36] bg-[#16161C] text-[#7E7E90]">
                 <User className="h-4 w-4" aria-hidden="true" />
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-medium text-[#F4F1F2]">
+              <p className="truncate text-xs font-medium text-[#E6E6EE]">
                 {profile?.displayName ?? user.displayName ?? 'Listener'}
               </p>
               {profile?.username && (
-                <p className="truncate font-mono text-[11px] text-[#A1A1AA]">@{profile.username}</p>
+                <p className="truncate font-mono text-[10px] text-[#7E7E90]">@{profile.username}</p>
               )}
             </div>
           </button>
@@ -274,41 +275,24 @@ export function DesktopSidebar() {
 }
 
 export function MobileTopHeader() {
-  const { activeScreen, setActiveScreen, dynamicMode, toggleDynamicMode } = usePlayer();
+  const { activeScreen, setActiveScreen } = usePlayer();
   const { isAnalyticsAdmin } = useAuth();
 
   return (
-    <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-white/[0.08] bg-[#09090C] px-4 md:hidden">
+    <header className="sticky top-0 z-30 flex h-13 items-center justify-between gap-2 border-b-2 border-[#2C2C36] bg-[#0F0F12]/95 px-3 backdrop-blur-sm md:hidden">
       <button
         type="button"
         onClick={() => setActiveScreen('home')}
-        className="flex h-11 items-center whitespace-nowrap shrink-0"
+        className="flex h-11 shrink-0 items-center whitespace-nowrap"
       >
         <JusticeLogo
-          markClassName="h-5 w-5 shrink-0"
-          wordmarkClassName="font-display text-base font-semibold tracking-[0.14em] text-[#F4F1F2]"
+          markClassName="h-6 w-6 shrink-0"
+          wordmarkClassName="font-pixel text-sm font-bold tracking-[0.12em] text-[#E6E6EE]"
         />
       </button>
 
-      <div className="-mr-2 flex items-center gap-1">
-        <button
-          type="button"
-          onClick={toggleDynamicMode}
-          aria-pressed={dynamicMode}
-          aria-label={dynamicMode ? 'Disable dynamic animations' : 'Enable dynamic animations'}
-          title={dynamicMode ? 'Dynamic mode: On' : 'Dynamic mode: Off'}
-          className={`flex min-h-[36px] items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-            dynamicMode
-              ? 'border-[var(--accent-color)]/45 bg-[var(--accent-soft)]/25 text-[#F4F1F2]'
-              : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA]'
-          }`}
-        >
-          <Sparkles
-            className={`h-3 w-3 shrink-0 ${dynamicMode ? 'text-[var(--accent-color)]' : 'text-[#71717A]'}`}
-            aria-hidden="true"
-          />
-          <span>Dynamic</span>
-        </button>
+      <div className="flex min-w-0 items-center gap-0.5">
+        <RobotModeToggle compact />
         <PWAInstallButton compact />
         {isAnalyticsAdmin && (
           <button
@@ -316,15 +300,15 @@ export function MobileTopHeader() {
             onClick={() => setActiveScreen('admin')}
             aria-label="Admin Analytics"
             aria-current={activeScreen === 'admin' ? 'page' : undefined}
-            className={`relative flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
-              activeScreen === 'admin' ? 'text-[var(--accent-color)]' : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
+            className={`relative flex h-10 w-9 items-center justify-center transition-colors ${
+              activeScreen === 'admin' ? 'text-[#FF2A3B]' : 'text-[#7E7E90] hover:text-[#E6E6EE]'
             }`}
           >
-            <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             {activeScreen === 'admin' && (
               <span
                 aria-hidden="true"
-                className="absolute bottom-1.5 left-1/2 h-[2px] w-4 -translate-x-1/2 rounded-full bg-[var(--accent-color)]"
+                className="absolute bottom-1 left-1/2 h-[2px] w-4 -translate-x-1/2 bg-[#FF2A3B]"
               />
             )}
           </button>
@@ -334,15 +318,15 @@ export function MobileTopHeader() {
           onClick={() => setActiveScreen('about')}
           aria-label="About Justice"
           aria-current={activeScreen === 'about' ? 'page' : undefined}
-          className={`relative flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
-            activeScreen === 'about' ? 'text-[var(--accent-color)]' : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
+          className={`relative flex h-10 w-9 items-center justify-center transition-colors ${
+            activeScreen === 'about' ? 'text-[#FF2A3B]' : 'text-[#7E7E90] hover:text-[#E6E6EE]'
           }`}
         >
-          <Info className="h-4.5 w-4.5" aria-hidden="true" />
+          <Info className="h-4 w-4" aria-hidden="true" />
           {activeScreen === 'about' && (
             <span
               aria-hidden="true"
-              className="absolute bottom-1.5 left-1/2 h-[2px] w-4 -translate-x-1/2 rounded-full bg-[var(--accent-color)]"
+              className="absolute bottom-1 left-1/2 h-[2px] w-4 -translate-x-1/2 bg-[#FF2A3B]"
             />
           )}
         </button>
@@ -351,15 +335,15 @@ export function MobileTopHeader() {
           onClick={() => setActiveScreen('profile')}
           aria-label="Profile"
           aria-current={activeScreen === 'profile' ? 'page' : undefined}
-          className={`relative flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
-            activeScreen === 'profile' ? 'text-[var(--accent-color)]' : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
+          className={`relative flex h-10 w-9 items-center justify-center transition-colors ${
+            activeScreen === 'profile' ? 'text-[#FF2A3B]' : 'text-[#7E7E90] hover:text-[#E6E6EE]'
           }`}
         >
-          <User className="h-4.5 w-4.5" aria-hidden="true" />
+          <User className="h-4 w-4" aria-hidden="true" />
           {activeScreen === 'profile' && (
             <span
               aria-hidden="true"
-              className="absolute bottom-1.5 left-1/2 h-[2px] w-4 -translate-x-1/2 rounded-full bg-[var(--accent-color)]"
+              className="absolute bottom-1 left-1/2 h-[2px] w-4 -translate-x-1/2 bg-[#FF2A3B]"
             />
           )}
         </button>
@@ -375,7 +359,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed bottom-0 left-0 right-0 z-40 border-t border-white/[0.08] bg-[#09090C] pb-safe md:hidden"
+      className="fixed bottom-0 left-0 right-0 z-40 border-t-2 border-[#2C2C36] bg-[#0F0F12] pb-safe md:hidden"
     >
       <div className="grid h-14 grid-cols-5 items-center">
         {MOBILE_TABS.map((item) => {
@@ -389,28 +373,28 @@ export function MobileBottomNav() {
               onClick={() => setActiveScreen(item.id)}
               aria-current={active ? 'page' : undefined}
               className={`relative flex h-full min-h-[44px] flex-col items-center justify-center gap-1 transition-colors ${
-                active ? 'text-[#F4F1F2]' : 'text-[#A1A1AA] hover:text-[#F4F1F2]'
+                active ? 'text-[#E6E6EE]' : 'text-[#7E7E90] hover:text-[#E6E6EE]'
               }`}
             >
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-0 left-1/2 h-[2px] w-6 -translate-x-1/2 rounded-b-full bg-[var(--accent-color)]"
+                  className="absolute top-0 left-1/2 h-[2px] w-7 -translate-x-1/2 bg-[#FF2A3B]"
                 />
               )}
               <span className="relative inline-flex">
                 <Icon
-                  className={`h-5 w-5 ${active ? 'text-[var(--accent-color)]' : 'text-[#A1A1AA]'}`}
+                  className={`h-5 w-5 ${active ? 'text-[#FF2A3B]' : 'text-[#7E7E90]'}`}
                   aria-hidden="true"
                 />
                 {showUnreadDot && (
                   <span
                     aria-label="Unread chat messages"
-                    className="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-[#09090C]"
+                    className="absolute -right-1.5 -top-1 h-2.5 w-2.5 bg-[#FF2A3B] ring-2 ring-[#0F0F12]"
                   />
                 )}
               </span>
-              <span className="text-[10px] font-medium leading-none">{item.shortLabel}</span>
+              <span className="font-mono text-[9px] font-medium uppercase leading-none">{item.shortLabel}</span>
             </button>
           );
         })}

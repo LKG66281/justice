@@ -22,15 +22,15 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
           name: 'Justice — Social Music',
           short_name: 'Justice',
           description:
             'Music discovery, private chat groups, listening rooms, and the Justice voice assistant.',
-          theme_color: '#09090C',
-          background_color: '#09090C',
+          theme_color: '#0F0F12',
+          background_color: '#0F0F12',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',

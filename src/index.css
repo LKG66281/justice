@@ -2,38 +2,48 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --accent-color: #e34855;
-  --accent-soft: #761b2b;
+  --accent-color: #ff2a3b;
+  --accent-soft: #4a0e16;
+  --ember-color: #ff5533;
+  --coral-glow: #ff7b54;
+  --obsidian-bg: #0f0f12;
+  --panel-slate: #16161c;
+  --hud-border: #2c2c36;
+  --ash-text: #e6e6ee;
+  --muted-steel: #7e7e90;
 }
 
 @theme {
-  --font-display: "Outfit", system-ui, sans-serif;
-  --font-sans: "Manrope", system-ui, sans-serif;
+  --font-display: "Silkscreen", "Inter", system-ui, sans-serif;
+  --font-pixel: "Silkscreen", "Press Start 2P", ui-monospace, monospace;
+  --font-pixel-tight: "Press Start 2P", "Silkscreen", ui-monospace, monospace;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Canonical tokens backed by dynamic runtime accent variables */
-  --color-bg: #09090c;
-  --color-surface: #121217;
-  --color-elevated: #19191f;
-  --color-crimson: var(--accent-color);
-  --color-blood: var(--accent-soft);
-  --color-ember: #f18a48;
-  --color-text: #f4f1f2;
-  --color-secondary: #a1a1aa;
-  --color-muted: #71717a;
-  --color-border: rgba(255, 255, 255, 0.08);
-  --color-border-strong: rgba(255, 255, 255, 0.14);
-  --color-on-crimson: #09090c;
+  /* Dark Obsidian, Crimson & Pixel-HUD palette */
+  --color-bg: #0f0f12;
+  --color-surface: #16161c;
+  --color-elevated: #1c1c24;
+  --color-crimson: #ff2a3b;
+  --color-blood: #4a0e16;
+  --color-ember: #ff5533;
+  --color-coral: #ff7b54;
+  --color-text: #e6e6ee;
+  --color-secondary: #a1a1b5;
+  --color-muted: #7e7e90;
+  --color-border: #2c2c36;
+  --color-border-strong: #3e3e4d;
+  --color-on-crimson: #0f0f12;
 
   /* Compatibility aliases */
-  --color-canvas: #09090c;
-  --color-surface-elevated: #19191f;
-  --color-border-subtle: rgba(255, 255, 255, 0.08);
-  --color-text-primary: #f4f1f2;
-  --color-text-secondary: #a1a1aa;
-  --color-text-muted: #71717a;
-  --color-accent: var(--accent-color);
-  --color-accent-soft: var(--accent-color);
+  --color-canvas: #0f0f12;
+  --color-surface-elevated: #1c1c24;
+  --color-border-subtle: #2c2c36;
+  --color-text-primary: #e6e6ee;
+  --color-text-secondary: #a1a1b5;
+  --color-text-muted: #7e7e90;
+  --color-accent: #ff2a3b;
+  --color-accent-soft: #ff5533;
 }
 
 @layer base {
@@ -45,8 +55,8 @@
     overflow-x: clip;
     overscroll-behavior-x: none;
     color-scheme: dark;
-    background-color: var(--color-bg);
-    color: var(--color-text);
+    background-color: var(--obsidian-bg);
+    color: var(--ash-text);
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
   }
@@ -57,6 +67,7 @@
   h4 {
     font-family: var(--font-display);
     text-wrap: balance;
+    letter-spacing: 0.02em;
   }
 
   button,
@@ -68,16 +79,106 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-crimson);
+    outline: 2px solid var(--accent-color);
     outline-offset: 2px;
   }
+}
+
+.font-pixel {
+  font-family: var(--font-pixel);
+}
+
+.font-pixel-tight {
+  font-family: var(--font-pixel-tight);
+}
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom sleek range slider for seek, volume, and EQ */
+/* Clipped-corner cyber-HUD panel with 2px crisp border and subtle crimson corner reticles */
+.hud-panel {
+  position: relative;
+  background-color: var(--panel-slate);
+  border: 2px solid var(--hud-border);
+  clip-path: polygon(
+    0 10px,
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    0 calc(100% - 10px)
+  );
+}
+
+.hud-panel-sm {
+  position: relative;
+  background-color: var(--panel-slate);
+  border: 2px solid var(--hud-border);
+  clip-path: polygon(
+    0 6px,
+    6px 0,
+    calc(100% - 6px) 0,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    0 calc(100% - 6px)
+  );
+}
+
+.hud-reticles::before,
+.hud-reticles::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  width: 10px;
+  height: 10px;
+  border-color: var(--accent-color);
+  z-index: 2;
+}
+
+.hud-reticles::before {
+  top: 2px;
+  left: 2px;
+  border-top: 2px solid var(--accent-color);
+  border-left: 2px solid var(--accent-color);
+}
+
+.hud-reticles::after {
+  right: 2px;
+  bottom: 2px;
+  border-right: 2px solid var(--accent-color);
+  border-bottom: 2px solid var(--accent-color);
+}
+
+.hud-btn {
+  clip-path: polygon(
+    0 5px,
+    5px 0,
+    calc(100% - 5px) 0,
+    100% 5px,
+    100% calc(100% - 5px),
+    calc(100% - 5px) 100%,
+    5px 100%,
+    0 calc(100% - 5px)
+  );
+}
+
+.hud-chip-active {
+  border-color: var(--accent-color);
+  background: linear-gradient(135deg, rgba(255, 42, 59, 0.22), rgba(255, 85, 51, 0.1));
+  box-shadow: inset 0 0 0 1px rgba(255, 42, 59, 0.25);
+}
+
+/* Custom sleek crimson range slider for seek, volume, and EQ */
 input[type="range"].sona-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -87,8 +188,8 @@ input[type="range"].sona-slider {
 
 input[type="range"].sona-slider::-webkit-slider-runnable-track {
   height: 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  border-radius: 0;
+  background: #2c2c36;
 }
 
 input[type="range"].sona-slider::-webkit-slider-thumb {
@@ -96,37 +197,38 @@ input[type="range"].sona-slider::-webkit-slider-thumb {
   appearance: none;
   margin-top: -5px;
   height: 14px;
-  width: 14px;
-  border-radius: 999px;
-  background: var(--color-text);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+  width: 10px;
+  border-radius: 0;
+  background: var(--ash-text);
+  border: 1px solid var(--accent-color);
+  box-shadow: 0 1px 6px rgba(255, 42, 59, 0.4);
+  transition: transform 140ms ease, background-color 140ms ease;
 }
 
 input[type="range"].sona-slider:hover::-webkit-slider-thumb,
 input[type="range"].sona-slider:focus-visible::-webkit-slider-thumb {
-  transform: scale(1.18);
-  background: var(--color-crimson);
+  transform: scale(1.15);
+  background: var(--accent-color);
 }
 
 input[type="range"].sona-slider::-moz-range-track {
   height: 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  border-radius: 0;
+  background: #2c2c36;
 }
 
 input[type="range"].sona-slider::-moz-range-thumb {
-  border: none;
+  border: 1px solid var(--accent-color);
   height: 14px;
-  width: 14px;
-  border-radius: 999px;
-  background: var(--color-text);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  width: 10px;
+  border-radius: 0;
+  background: var(--ash-text);
+  box-shadow: 0 1px 6px rgba(255, 42, 59, 0.4);
 }
 
 input[type="range"].sona-slider:hover::-moz-range-thumb,
 input[type="range"].sona-slider:focus-visible::-moz-range-thumb {
-  background: var(--color-crimson);
+  background: var(--accent-color);
 }
 
 input[type="range"].sona-slider-overlay::-webkit-slider-runnable-track {
@@ -137,42 +239,42 @@ input[type="range"].sona-slider-overlay::-moz-range-track {
   background: transparent;
 }
 
-/* Dark Infernal Minimalism scrollbars (eliminates default white WebKit tracks/thumbs) */
+/* Thin crimson cyber-HUD scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.16) #09090c;
+  scrollbar-color: rgba(255, 42, 59, 0.55) #0f0f12;
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #09090c;
+  background: #0f0f12;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
+  background: rgba(255, 42, 59, 0.48);
+  border-radius: 0;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--accent-color) 65%, transparent);
+  background: var(--accent-color);
 }
 
 ::-webkit-scrollbar-corner {
-  background: #09090c;
+  background: #0f0f12;
 }
 
 .justice-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  scrollbar-color: rgba(255, 42, 59, 0.5) transparent;
 }
 
 .justice-scrollbar::-webkit-scrollbar {
   width: 4px;
-  height: 5px;
+  height: 4px;
 }
 
 .justice-scrollbar::-webkit-scrollbar-track {
@@ -180,12 +282,103 @@ input[type="range"].sona-slider-overlay::-moz-range-track {
 }
 
 .justice-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
+  background: rgba(255, 42, 59, 0.45);
+  border-radius: 0;
 }
 
 .justice-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--accent-color) 70%, transparent);
+  background: var(--accent-color);
+}
+
+/* Subtle HUD scanline accent utility */
+.hud-grid-bg {
+  background-image:
+    linear-gradient(rgba(44, 44, 54, 0.24) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(44, 44, 54, 0.24) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Mini waveform bars flanking bottom player transport */
+@keyframes miniWave {
+  0%, 100% {
+    transform: scaleY(0.28);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-mini-wave {
+  transform-origin: center;
+  animation: miniWave 780ms ease-in-out infinite;
+}
+
+/* Subtle crimson live badge pulse */
+@keyframes hudPulse {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(255, 42, 59, 0.7);
+  }
+  50% {
+    opacity: 0.8;
+    box-shadow: 0 0 0 5px rgba(255, 42, 59, 0);
+  }
+}
+
+.animate-hud-pulse {
+  animation: hudPulse 1.6s ease-in-out infinite;
+}
+
+/* 5 Choreographed pixel demon robot dance loops */
+@keyframes demonDanceBounce {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  25% { transform: translateY(-9px) scale(0.95, 1.07); }
+  50% { transform: translateY(0) scale(1.08, 0.91); }
+  75% { transform: translateY(-7px) scale(0.96, 1.05); }
+}
+
+@keyframes demonDanceSway {
+  0%, 100% { transform: translateX(-5px) rotate(-9deg) translateY(0); }
+  50% { transform: translateX(5px) rotate(9deg) translateY(-5px); }
+}
+
+@keyframes demonDanceHop {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  20% { transform: translateY(-13px) rotate(-6deg); }
+  45% { transform: translateY(0) rotate(0deg); }
+  70% { transform: translateY(-13px) rotate(6deg); }
+}
+
+@keyframes demonDanceMoonwalk {
+  0%, 100% { transform: translateX(-8px) skewX(-5deg) translateY(0); }
+  25% { transform: translateX(0px) skewX(0deg) translateY(-4px); }
+  50% { transform: translateX(8px) skewX(5deg) translateY(0); }
+  75% { transform: translateX(0px) skewX(0deg) translateY(-4px); }
+}
+
+@keyframes demonDanceStomp {
+  0%, 100% { transform: translateY(0) scale(1.06, 0.92) rotate(-3deg); }
+  15% { transform: translateY(-8px) scale(0.96, 1.05) rotate(0deg); }
+  30% { transform: translateY(0) scale(1.08, 0.9) rotate(3deg); }
+  50% { transform: translateY(-11px) scale(0.94, 1.06) rotate(0deg); }
+  75% { transform: translateY(-3px) scale(1.02, 0.98) rotate(-4deg); }
+}
+
+.demon-dance-0 { animation: demonDanceBounce 0.72s steps(6, end) infinite; }
+.demon-dance-1 { animation: demonDanceSway 0.92s ease-in-out infinite; }
+.demon-dance-2 { animation: demonDanceHop 0.84s ease-in-out infinite; }
+.demon-dance-3 { animation: demonDanceMoonwalk 1.15s ease-in-out infinite; }
+.demon-dance-4 { animation: demonDanceStomp 0.88s ease-in-out infinite; }
+
+@keyframes demonBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+.animate-demon-bob {
+  animation: demonBob 2.4s ease-in-out infinite;
 }
 
 @keyframes queuePop {

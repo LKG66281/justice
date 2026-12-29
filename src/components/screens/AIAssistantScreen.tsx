@@ -5,6 +5,7 @@ import {
   Info,
   LogIn,
   Send,
+  Shuffle,
   Sparkles,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -19,7 +20,8 @@ import {
   type AssistantExecutorDeps,
 } from '../../lib/assistantActions';
 import { trackAnalyticsEvent } from '../../lib/analytics';
-import { formatTasteSummaryForAI, serializeMoodWeightsForAI } from '../../lib/tasteProfile';
+import { getMoodPoolSize, getMoodPrompts, inferRobotMood, MOOD_LABELS } from '../../lib/moodPrompts';
+import { formatTasteSummaryForAI, getTopTasteCategories, serializeMoodWeightsForAI } from '../../lib/tasteProfile';
 import type { AssistantActionResult } from '../../types/assistant';
 
 interface ChatMessage {
@@ -30,13 +32,6 @@ interface ChatMessage {
   actionResults?: AssistantActionResult[];
   savedPlaylistId?: string;
 }
-
-const STARTER_PROMPTS = [
-  'Search and play Tu Hai Kahan',
-  'Clear the queue',
-  'Go to my library, check if Tu Hai Kahan is liked, and remove it if it is there',
-  'Send "hello everyone" in my chat group',
-];
 
 export function AIAssistantScreen() {
   const { user, signInWithGoogle, authBusy } = useAuth();
@@ -49,6 +44,27 @@ export function AIAssistantScreen() {
   const [loading, setLoading] = useState(false);
   const [runningActions, setRunningActions] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [promptOffset, setPromptOffset] = useState(0);
+
+  const topTaste = useMemo(
+    () => getTopTasteCategories(player.tasteProfile, 3),
+    [player.tasteProfile]
+  );
+
+  const activeMood = useMemo(
+    () =>
+      inferRobotMood({
+        currentTrack: player.currentTrack,
+        topCategories: topTaste.map((t) => t.label),
+        isPlaying: player.isPlaying,
+      }),
+    [player.currentTrack, player.isPlaying, topTaste]
+  );
+
+  const starterPrompts = useMemo(
+    () => getMoodPrompts(activeMood, 4, promptOffset),
+    [activeMood, promptOffset]
+  );
 
   const executorDeps = useMemo<AssistantExecutorDeps>(
     () => ({
@@ -223,18 +239,33 @@ export function AIAssistantScreen() {
         <>
           <div className="flex-1 space-y-4">
             {messages.length === 0 && (
-              <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-6">
-                <div className="flex items-center gap-2 text-[#F4F1F2]">
-                  <Sparkles className="h-4.5 w-4.5 text-[#E34855]" aria-hidden="true" />
-                  <h2 className="text-sm font-semibold">Try a command</h2>
+              <div className="hud-panel hud-reticles space-y-4 p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[#E6E6EE]">
+                    <Sparkles className="h-4.5 w-4.5 text-[#FF2A3B]" aria-hidden="true" />
+                    <h2 className="font-pixel text-xs uppercase tracking-wider">Try a command</h2>
+                    <span className="border border-[#2C2C36] bg-[#0F0F12] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#FF5533]">
+                      {MOOD_LABELS[activeMood]}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPromptOffset((prev) => (prev + 4) % getMoodPoolSize(activeMood))
+                    }
+                    className="hud-btn inline-flex min-h-[34px] items-center gap-1.5 border border-[#2C2C36] bg-[#0F0F12] px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-[#E6E6EE] transition-colors hover:border-[#FF2A3B] hover:text-[#FF2A3B]"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                    Shuffle
+                  </button>
                 </div>
                 <div className="grid gap-2.5 sm:grid-cols-2">
-                  {STARTER_PROMPTS.map((prompt) => (
+                  {starterPrompts.map((prompt) => (
                     <button
                       key={prompt}
                       type="button"
                       onClick={() => handleSend(prompt)}
-                      className="min-h-[44px] rounded-xl border border-white/[0.08] bg-[#19191F] p-4 text-left text-sm leading-relaxed text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 hover:bg-[var(--accent-soft)]/20"
+                      className="hud-btn min-h-[44px] border border-[#2C2C36] bg-[#0F0F12] p-4 text-left text-sm leading-relaxed text-[#E6E6EE] transition-colors hover:border-[#FF2A3B] hover:bg-[#4A0E16]/30"
                     >
                       {prompt}
                     </button>

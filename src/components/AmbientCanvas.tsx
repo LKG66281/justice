@@ -28,9 +28,9 @@ interface AmbientCanvasProps {
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
   const clean = hex.replace('#', '');
-  if (clean.length !== 6) return { r: 227, g: 72, b: 85 };
+  if (clean.length !== 6) return { r: 255, g: 42, b: 59 };
   const num = parseInt(clean, 16);
-  if (Number.isNaN(num)) return { r: 227, g: 72, b: 85 };
+  if (Number.isNaN(num)) return { r: 255, g: 42, b: 59 };
   return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
 }
 

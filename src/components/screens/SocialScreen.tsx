@@ -547,16 +547,19 @@ export function SocialScreen() {
     return (
       <div className="space-y-3 border-b border-white/[0.08] p-3.5 sm:p-4">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-          {/* Sleek Arrow + Dropdown Group Switcher */}
-          <div ref={dropdownRef} className="relative flex w-full min-w-0 max-w-full items-center gap-1.5 sm:w-auto sm:flex-1">
+          {/* Aligned Left/Right Arrow + Dropdown Group Switcher (desktop & mobile) */}
+          <div
+            ref={dropdownRef}
+            className="relative flex w-full min-w-0 max-w-full flex-nowrap items-stretch gap-1.5 sm:w-auto sm:flex-1 sm:max-w-[440px]"
+          >
             {groups.length > 1 && (
               <button
                 type="button"
                 onClick={() => cycleGroup(-1)}
                 aria-label="Previous chat group"
-                className="flex h-10 w-8 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] transition-colors hover:border-[#E34855]/45 hover:text-[#F4F1F2]"
+                className="hud-btn flex h-11 w-10 shrink-0 items-center justify-center border-2 border-[#2C2C36] bg-[#0F0F12] text-[#7E7E90] transition-colors hover:border-[#FF2A3B] hover:text-[#FF2A3B]"
               >
-                <ChevronLeft className="h-4 w-4" />
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
 
@@ -565,34 +568,34 @@ export function SocialScreen() {
               onClick={() => setGroupMenuOpen((prev) => !prev)}
               aria-expanded={groupMenuOpen}
               aria-label="Switch chat group"
-              className="flex min-h-[42px] min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-xl border border-white/[0.08] bg-[#19191F] px-3 py-2 text-left transition-colors hover:border-[#E34855]/45 sm:max-w-[360px] sm:px-3.5"
+              className="hud-btn flex h-11 min-w-0 flex-1 items-center gap-2.5 overflow-hidden border-2 border-[#2C2C36] bg-[#0F0F12] px-3 text-left transition-colors hover:border-[#FF2A3B] sm:px-3.5"
             >
-              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#121217] text-[#E34855]">
+              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center border border-[#2C2C36] bg-[#16161C] text-[#FF2A3B]">
                 <Users className="h-3.5 w-3.5" aria-hidden="true" />
                 {groups.some((g) => g.id !== activeGroup.id && unreadGroupIds.has(g.id)) && (
                   <span
                     aria-label="Unread messages in another group"
-                    className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-[#19191F]"
+                    className="absolute -right-1 -top-1 h-2 w-2 bg-[#FF2A3B] ring-2 ring-[#0F0F12]"
                   />
                 )}
               </div>
               <div className="min-w-0 flex-1 overflow-hidden">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate font-display text-sm font-bold text-[#F4F1F2]">
+                  <span className="truncate font-display text-xs font-bold text-[#E6E6EE] sm:text-sm">
                     {activeGroup.name}
                   </span>
-                  <span className="shrink-0 font-mono text-[10px] text-[#A1A1AA] tabular-nums">
+                  <span className="shrink-0 font-mono text-[10px] text-[#7E7E90] tabular-nums">
                     {activeGroup.memberIds.length}
                   </span>
                 </div>
-                <p className="truncate text-[11px] text-[#A1A1AA]">
+                <p className="truncate font-mono text-[10px] text-[#7E7E90]">
                   {Object.values(activeGroup.memberUsernames)
                     .map((u) => `@${u}`)
                     .join(', ')}
                 </p>
               </div>
               <ChevronDown
-                className={`h-4 w-4 shrink-0 text-[#E34855] transition-transform duration-150 ${
+                className={`h-4 w-4 shrink-0 text-[#FF5533] transition-transform duration-150 ${
                   groupMenuOpen ? 'rotate-180' : ''
                 }`}
                 aria-hidden="true"
@@ -604,9 +607,9 @@ export function SocialScreen() {
                 type="button"
                 onClick={() => cycleGroup(1)}
                 aria-label="Next chat group"
-                className="flex h-10 w-8 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#19191F] text-[#A1A1AA] transition-colors hover:border-[#E34855]/45 hover:text-[#F4F1F2]"
+                className="hud-btn flex h-11 w-10 shrink-0 items-center justify-center border-2 border-[#2C2C36] bg-[#0F0F12] text-[#7E7E90] transition-colors hover:border-[#FF2A3B] hover:text-[#FF2A3B]"
               >
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
 
@@ -1043,7 +1046,8 @@ export function SocialScreen() {
       activeRoomSession?.kind === 'group' &&
       activeRoomSession.groupId === activeGroup.id &&
       activeRoomSession.roomId === roomId;
-    const listenerCount = roomDoc ? getRoomActiveListenerList(roomDoc.activeListeners).length : 0;
+    const listenerList = roomDoc ? getRoomActiveListenerList(roomDoc.activeListeners) : [];
+    const listenerCount = listenerList.length;
     const myPerms = user ? getGroupMemberPermissions(activeGroup, user.uid) : null;
     const canManageRooms = Boolean(
       user && (activeGroup.ownerId === user.uid || myPerms?.canManageRooms)
@@ -1066,6 +1070,9 @@ export function SocialScreen() {
         canSkipOrControlQueue={false}
         currentUserId={user?.uid ?? null}
         activeListenerCount={listenerCount}
+        activeListeners={listenerList}
+        hostId={roomDoc?.hostId ?? activeGroup.ownerId}
+        adminUsername={roomDoc?.hostUsername}
         onJoinOrLeave={() => {
           if (isJoined) {
             leaveRoom();
@@ -1264,7 +1271,7 @@ export function SocialScreen() {
             </button>
           </section>
         ) : (
-          <section className="flex min-h-[540px] min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217]">
+          <section className="flex min-h-[540px] min-w-0 max-w-full flex-col overflow-visible border-2 border-[#2C2C36] bg-[#16161C]">
             {renderGroupSwitcherHeader()}
 
             {!activeGroup ? (
@@ -1458,7 +1465,7 @@ export function SocialScreen() {
                     </form>
                   </>
                 ) : (
-                  <div className="min-w-0 max-w-full overflow-hidden p-4">
+                  <div className="min-w-0 max-w-full overflow-visible p-4">
                     {renderRoomSlotPanel(groupPaneView === 'room_2' ? 2 : 1)}
                   </div>
                 )}
@@ -1493,11 +1500,11 @@ export function SocialScreen() {
             </button>
           </section>
         ) : (
-          <section className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121217]">
+          <section className="min-w-0 max-w-full overflow-visible border-2 border-[#2C2C36] bg-[#16161C]">
             {renderGroupSwitcherHeader()}
 
             {activeGroup && (
-              <div className="min-w-0 max-w-full space-y-5 overflow-hidden p-4">
+              <div className="min-w-0 max-w-full space-y-5 overflow-visible p-4">
                 {/* Side-by-Side Private Room Cards */}
                 <div className="grid min-w-0 gap-3 md:grid-cols-2">
                   {([1, 2] as const).map((slot) => {
@@ -1587,7 +1594,7 @@ export function SocialScreen() {
 
       {/* TAB 3: PUBLIC WORLDWIDE LIVE ROOMS (REPLACES OLD LIVE ACTIVITY) */}
       {tab === 'live' && (
-        <div className="min-w-0 max-w-full space-y-5 overflow-hidden">
+        <div className="min-w-0 max-w-full space-y-5 overflow-visible">
           {/* Header & Start Public Room CTA */}
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#121217] p-4">
             <div className="min-w-0 flex-1 space-y-0.5">
@@ -1824,9 +1831,10 @@ export function SocialScreen() {
           {/* Active Live Room: Top Song Bar -> Queue & Admin Controls -> Community Chat Below */}
           {selectedLiveRoom && (() => {
             const isLiveAdmin = Boolean(user && selectedLiveRoom.hostId === user.uid);
-            const liveListenerCount = getRoomActiveListenerList(selectedLiveRoom.activeListeners).length;
+            const liveListenerList = getRoomActiveListenerList(selectedLiveRoom.activeListeners);
+            const liveListenerCount = liveListenerList.length;
             return (
-            <div className="min-w-0 max-w-full space-y-4 overflow-hidden">
+            <div className="min-w-0 max-w-full space-y-4 overflow-visible">
               <RoomPlayerQueuePanel
                 target={{ kind: 'live', roomId: selectedLiveRoom.id }}
                 title={selectedLiveRoom.title}
@@ -1848,6 +1856,8 @@ export function SocialScreen() {
                 canSkipOrControlQueue={isLiveAdmin}
                 currentUserId={user?.uid ?? null}
                 activeListenerCount={liveListenerCount}
+                activeListeners={liveListenerList}
+                hostId={selectedLiveRoom.hostId}
                 adminUsername={selectedLiveRoom.hostUsername}
                 onJoinOrLeave={() => {
                   const isJoined =

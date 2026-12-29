@@ -1,11 +1,12 @@
-import { Sparkles, WifiOff, X } from 'lucide-react';
-import { useState } from 'react';
+import { WifiOff, X } from 'lucide-react';
+import { useCallback, useState } from 'react';
 import { AmbientCanvas } from './components/AmbientCanvas';
 import { CreateChatGroupModal } from './components/CreateChatGroupModal';
 import { FloatingAIChat } from './components/FloatingAIChat';
 import { FullPlayer } from './components/FullPlayer';
 import { MiniPlayer } from './components/MiniPlayer';
 import { DesktopSidebar, MobileBottomNav, MobileTopHeader } from './components/Navigation';
+import { RobotModeToggle } from './components/RobotModeToggle';
 import { AboutScreen } from './components/screens/AboutScreen';
 import { AdminScreen } from './components/screens/AdminScreen';
 import { AIAssistantScreen } from './components/screens/AIAssistantScreen';
@@ -15,6 +16,7 @@ import { LibraryScreen } from './components/screens/LibraryScreen';
 import { ProfileScreen } from './components/screens/ProfileScreen';
 import { SearchScreen } from './components/screens/SearchScreen';
 import { SocialScreen } from './components/screens/SocialScreen';
+import { StartupIntro } from './components/StartupIntro';
 import { PersistentYouTubeStage } from './components/YouTubeEmbedPlayer';
 import { useAuth } from './context/AuthContext';
 import { ChatProvider } from './context/ChatContext';
@@ -32,11 +34,15 @@ function AppShell() {
     playerError,
     clearPlayerError,
     dynamicMode,
-    toggleDynamicMode,
   } = usePlayer();
   const { isAnalyticsAdmin } = useAuth();
   const isOnline = useOnlineStatus();
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
+
+  const handleIntroComplete = useCallback(() => {
+    setIntroDone(true);
+  }, []);
 
   useWakeLock(true);
 
@@ -66,7 +72,8 @@ function AppShell() {
   };
 
   return (
-    <div className="relative min-h-screen max-w-full overflow-x-clip bg-[#09090C] text-[#F4F1F2]">
+    <div className="relative min-h-screen max-w-full overflow-x-clip bg-[#0F0F12] text-[#E6E6EE]">
+      <StartupIntro onComplete={handleIntroComplete} />
       <AmbientCanvas accentColor={accentColor} isPlaying={isPlaying} dynamicMode={dynamicMode} />
 
       <div className="relative z-10 flex min-h-screen max-w-full overflow-x-clip">
@@ -75,31 +82,18 @@ function AppShell() {
         <div className="flex min-w-0 max-w-full flex-1 flex-col overflow-x-clip">
           <MobileTopHeader />
 
-          <header className="sticky top-0 z-20 hidden h-12 items-center justify-end border-b border-white/[0.06] bg-[#09090C]/90 px-6 backdrop-blur-sm md:flex">
-            <button
-              type="button"
-              onClick={toggleDynamicMode}
-              aria-pressed={dynamicMode}
-              aria-label={dynamicMode ? 'Disable dynamic animations' : 'Enable dynamic animations'}
-              title={dynamicMode ? 'Dynamic background & robot physics: On' : 'Static lightweight mode: On'}
-              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
-                dynamicMode
-                  ? 'border-[var(--accent-color)]/45 bg-[#761B2B]/25 text-[#F4F1F2]'
-                  : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA] hover:text-[#F4F1F2]'
-              }`}
-            >
-              <Sparkles
-                className={`h-3.5 w-3.5 ${dynamicMode ? 'text-[var(--accent-color)]' : 'text-[#71717A]'}`}
-                aria-hidden="true"
-              />
-              <span>Dynamic</span>
-            </button>
+          <header className="sticky top-0 z-20 hidden h-12 items-center justify-between border-b-2 border-[#2C2C36] bg-[#0F0F12]/92 px-6 backdrop-blur-sm md:flex">
+            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[#7E7E90]">
+              <span className="h-1.5 w-1.5 bg-[#FF2A3B]" aria-hidden="true" />
+              <span>{activeScreen}</span>
+            </div>
+            <RobotModeToggle />
           </header>
 
           {!isOnline && (
             <div
               role="status"
-              className="flex items-center justify-center gap-2 border-b border-[#F18A48]/25 bg-[#121217] px-4 py-2 text-xs text-[#F18A48]"
+              className="flex items-center justify-center gap-2 border-b-2 border-[#FF5533]/40 bg-[#16161C] px-4 py-2 font-mono text-xs text-[#FF7B54]"
             >
               <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>You are offline. Cached app shell and local library remain available.</span>
@@ -109,14 +103,14 @@ function AppShell() {
           {playerError && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-3 border-b border-[var(--accent-color)]/30 bg-[#761B2B]/25 px-4 py-2 text-xs text-[#F4F1F2]"
+              className="flex items-center justify-between gap-3 border-b-2 border-[#FF2A3B]/45 bg-[#4A0E16]/45 px-4 py-2 text-xs text-[#E6E6EE]"
             >
               <span className="min-w-0 break-words">{playerError}</span>
               <button
                 type="button"
                 onClick={clearPlayerError}
                 aria-label="Dismiss audio error"
-                className="-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#F4F1F2] transition-colors hover:bg-white/[0.08]"
+                className="-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center text-[#E6E6EE] transition-colors hover:bg-white/[0.08]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -135,11 +129,13 @@ function AppShell() {
         </div>
       </div>
 
-      <FloatingAIChat
-        isOpen={aiDrawerOpen}
-        onToggle={() => setAiDrawerOpen((prev) => !prev)}
-        onClose={() => setAiDrawerOpen(false)}
-      />
+      {introDone && (
+        <FloatingAIChat
+          isOpen={aiDrawerOpen}
+          onToggle={() => setAiDrawerOpen((prev) => !prev)}
+          onClose={() => setAiDrawerOpen(false)}
+        />
+      )}
       <CreateChatGroupModal />
       <MiniPlayer />
       <MobileBottomNav />

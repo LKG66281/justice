@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  ChevronDown,
   Headphones,
   ListMusic,
   Loader2,
@@ -24,8 +25,38 @@ import { type RoomTarget, useRooms } from '../../context/RoomsContext';
 import { searchCatalogue } from '../../lib/api';
 import { formatDuration } from '../../lib/format';
 import type { Track } from '../../types/music';
-import type { SharedTrackPayload } from '../../types/social';
+import type { RoomListenerInfo, SharedTrackPayload } from '../../types/social';
 import { SafeImage } from '../SafeImage';
+
+function PixelUserAvatar({ seed }: { seed: string }) {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  const palette = ['#FF2A3B', '#FF5533', '#FF7B54', '#E6E6EE'];
+  const accent = palette[hash % palette.length];
+  const maskBit = (bit: number) => ((hash >> bit) & 1) === 1;
+
+  return (
+    <svg
+      viewBox="0 0 8 8"
+      width="24"
+      height="24"
+      className="pixelated shrink-0 border border-[#2C2C36] bg-[#0F0F12]"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      <rect x="2" y="1" width="4" height="1" fill={accent} />
+      <rect x="1" y="2" width="6" height="4" fill="#1C1C24" />
+      <rect x="2" y="3" width="1" height="1" fill={accent} />
+      <rect x="5" y="3" width="1" height="1" fill={accent} />
+      <rect x="3" y="5" width="2" height="1" fill={maskBit(2) ? '#E6E6EE' : accent} />
+      {maskBit(4) && <rect x="1" y="1" width="1" height="1" fill="#FF5533" />}
+      {maskBit(4) && <rect x="6" y="1" width="1" height="1" fill="#FF5533" />}
+      <rect x="2" y="6" width="4" height="2" fill="#2C2C36" />
+    </svg>
+  );
+}
 
 interface RoomPlayerQueuePanelProps {
   target: RoomTarget;
@@ -45,6 +76,8 @@ interface RoomPlayerQueuePanelProps {
   canSkipOrControlQueue?: boolean;
   currentUserId?: string | null;
   activeListenerCount?: number;
+  activeListeners?: RoomListenerInfo[];
+  hostId?: string;
   adminUsername?: string;
   onJoinOrLeave: () => Promise<void> | void;
   onBeforePlay?: () => Promise<void> | void;
@@ -68,6 +101,8 @@ export function RoomPlayerQueuePanel({
   canSkipOrControlQueue,
   currentUserId,
   activeListenerCount = 0,
+  activeListeners = [],
+  hostId,
   adminUsername,
   onJoinOrLeave,
   onBeforePlay,
@@ -95,9 +130,22 @@ export function RoomPlayerQueuePanel({
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(title);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [listenersOpen, setListenersOpen] = useState(false);
 
   const prevQueueLenRef = useRef(queue.length);
   const queuedTimersRef = useRef<Record<string, number>>({});
+  const listenersMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!listenersOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (listenersMenuRef.current && !listenersMenuRef.current.contains(e.target as Node)) {
+        setListenersOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [listenersOpen]);
 
   useEffect(() => {
     if (queue.length > prevQueueLenRef.current) {
@@ -223,11 +271,11 @@ export function RoomPlayerQueuePanel({
   const personalQueuedJustNow = personalTrack ? Boolean(recentlyQueuedIds[personalTrack.id]) : false;
 
   return (
-    <div className="min-w-0 max-w-full space-y-4 overflow-hidden">
+    <div className="min-w-0 max-w-full space-y-4 overflow-visible">
       {/* Top Synced Song Bar */}
-      <div className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#09090C] p-3.5 sm:p-4">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.08] pb-3 sm:gap-3">
-          <div className="min-w-0 flex-1 overflow-hidden">
+      <div className="hud-reticles relative min-w-0 max-w-full overflow-visible border-2 border-[#2C2C36] bg-[#16161C] p-3.5 sm:p-4">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5 border-b-2 border-[#2C2C36] pb-3 sm:gap-3">
+          <div className="min-w-0 flex-1 overflow-visible">
             {editingName ? (
               <form onSubmit={handleSaveName} className="flex items-center gap-2">
                 <input
@@ -281,16 +329,123 @@ export function RoomPlayerQueuePanel({
                     LIVE
                   </span>
                 )}
-                <span
-                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
-                    activeListenerCount > 0
-                      ? 'border-white/[0.1] bg-[#19191F] text-[#F4F1F2]'
-                      : 'border-white/[0.06] bg-[#121217] text-[#71717A]'
-                  }`}
-                >
-                  <Users className="h-2.5 w-2.5" aria-hidden="true" />
-                  {activeListenerCount > 0 ? `${activeListenerCount} in room` : 'Empty'}
-                </span>
+                <div ref={listenersMenuRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setListenersOpen((prev) => !prev)}
+                    aria-expanded={listenersOpen}
+                    aria-haspopup="listbox"
+                    aria-label={`${activeListenerCount} live listeners — click to inspect room participants`}
+                    className={`hud-btn inline-flex min-h-[28px] items-center gap-1.5 border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider tabular-nums transition-colors ${
+                      listenersOpen
+                        ? 'border-[#FF2A3B] bg-[#4A0E16]/55 text-[#E6E6EE]'
+                        : activeListenerCount > 0 || isPlaying
+                        ? 'border-[#FF2A3B]/55 bg-[#16161C] text-[#E6E6EE] hover:border-[#FF2A3B]'
+                        : 'border-[#2C2C36] bg-[#16161C] text-[#7E7E90] hover:border-[#FF2A3B]/50 hover:text-[#E6E6EE]'
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 shrink-0 ${
+                        activeListenerCount > 0 || isPlaying
+                          ? 'animate-hud-pulse bg-[#FF2A3B]'
+                          : 'bg-[#7E7E90]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>{activeListenerCount} LIVE</span>
+                    <ChevronDown
+                      className={`h-3 w-3 text-[#FF5533] transition-transform ${
+                        listenersOpen ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {listenersOpen && (
+                    <div
+                      role="listbox"
+                      aria-label="Room participants"
+                      className="hud-panel-sm absolute left-0 top-[calc(100%+6px)] z-40 w-[min(280px,calc(100vw-48px))] border-[#2C2C36] bg-[#0F0F12] shadow-[0_18px_48px_rgba(0,0,0,0.88)]"
+                    >
+                      <div className="flex items-center justify-between border-b-2 border-[#2C2C36] bg-[#16161C] px-3 py-2">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#E6E6EE]">
+                          <Users className="h-3 w-3 text-[#FF2A3B]" aria-hidden="true" />
+                          Listeners ({activeListeners.length || activeListenerCount})
+                        </span>
+                        <span className="font-mono text-[9px] uppercase tracking-wider text-[#7E7E90]">
+                          {isPlaying ? 'Synced' : 'Idle'}
+                        </span>
+                      </div>
+
+                      {activeListeners.length === 0 ? (
+                        <p className="px-3 py-4 text-center font-mono text-[11px] text-[#7E7E90]">
+                          No active listeners right now.
+                        </p>
+                      ) : (
+                        <div className="justice-scrollbar max-h-[264px] divide-y divide-[#2C2C36]/60 overflow-y-auto">
+                          {activeListeners.map((listener, idx) => {
+                            const isHost = Boolean(
+                              (hostId && listener.uid === hostId) ||
+                                (adminUsername && listener.username === adminUsername)
+                            );
+                            const isDj = Boolean(
+                              !isHost && currentTrack?.addedBy && listener.uid === currentTrack.addedBy
+                            );
+                            const roleBadge = isHost ? 'HOST' : isDj ? 'DJ' : idx < 2 ? 'VIP' : null;
+                            const isStale = Date.now() - listener.lastSeenMs > 90_000;
+                            const statusLabel = isStale
+                              ? 'muted'
+                              : isPlaying
+                              ? 'listening'
+                              : 'listening';
+                            const dotColor = isStale ? 'bg-[#7E7E90]' : 'bg-emerald-400';
+
+                            return (
+                              <div
+                                key={listener.uid}
+                                role="option"
+                                aria-selected={listener.uid === currentUserId}
+                                className="flex h-[44px] items-center justify-between gap-2 px-3 transition-colors hover:bg-[#16161C]"
+                              >
+                                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                  <PixelUserAvatar seed={listener.username || listener.uid} />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="truncate text-xs font-medium text-[#E6E6EE]">
+                                        {listener.displayName || listener.username}
+                                      </span>
+                                      {listener.uid === currentUserId && (
+                                        <span className="font-mono text-[9px] text-[#7E7E90]">(you)</span>
+                                      )}
+                                    </div>
+                                    <div className="flex items-center gap-1.5 font-mono text-[10px] text-[#7E7E90]">
+                                      <span className={`h-1.5 w-1.5 shrink-0 ${dotColor}`} aria-hidden="true" />
+                                      <span className="truncate">@{listener.username} · {statusLabel}</span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {roleBadge && (
+                                  <span
+                                    className={`shrink-0 border px-1.5 py-0.5 font-pixel text-[8px] uppercase tracking-wider ${
+                                      roleBadge === 'HOST'
+                                        ? 'border-[#FF2A3B] bg-[#4A0E16]/70 text-[#FF7B54]'
+                                        : roleBadge === 'DJ'
+                                        ? 'border-[#FF5533]/70 bg-[#FF5533]/15 text-[#FF5533]'
+                                        : 'border-[#2C2C36] bg-[#16161C] text-[#E6E6EE]'
+                                    }`}
+                                  >
+                                    {roleBadge}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
             {subtitle && <p className="mt-0.5 truncate text-xs text-[#A1A1AA]">{subtitle}</p>}

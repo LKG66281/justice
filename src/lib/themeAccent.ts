@@ -1,8 +1,12 @@
-const DEFAULT_ACCENT_HEX = '#E34855';
-const DEFAULT_ACCENT_SOFT = '#761B2B';
+const DEFAULT_ACCENT_HEX = '#FF2A3B';
+const DEFAULT_ACCENT_SOFT = '#4A0E16';
 
 export function getActiveAccentHex(): string {
   return DEFAULT_ACCENT_HEX;
+}
+
+export function getActiveAccentSoft(): string {
+  return DEFAULT_ACCENT_SOFT;
 }
 
 export function hasCustomAccentOverride(): boolean {
@@ -14,7 +18,7 @@ export function subscribeAccentChange(_listener: (hex: string) => void): () => v
 }
 
 export function setAccentHex(_hex: string): void {
-  // Locked theme: no-op
+  // Locked cyber-demon obsidian & crimson theme
 }
 
 export function pickRandomVibrantHex(): string {
@@ -22,7 +26,7 @@ export function pickRandomVibrantHex(): string {
 }
 
 export function startDiscoCycle(): void {
-  // Locked theme: no global color changes
+  // Dance mode stays locked to obsidian/crimson/ember palette
 }
 
 export function stopDiscoCycleToRandomVibrant(): string {

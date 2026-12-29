@@ -1,14 +1,55 @@
 import { Mic, Search } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { VoiceMode } from '../hooks/useWakeWordVoice';
-import { startDiscoCycle, stopDiscoCycleToRandomVibrant } from '../lib/themeAccent';
+import type { RobotMood } from '../lib/moodPrompts';
 import { playBounceSound, playThrowSound } from '../lib/voiceAssistant';
+
+type RobotMode = 'normal' | 'dance' | 'dynamic';
+type CreatureKind = 'crow' | 'hound' | 'bat';
+type WeaponKind = 'bolt' | 'arc';
+
+interface SpawnedCreature {
+  id: number;
+  kind: CreatureKind;
+  x: number;
+  y: number; // px from bottom floor upward
+  vx: number;
+  vy: number;
+  facing: -1 | 1;
+  flapPhase: number;
+  hp: number;
+  hitFlash: number;
+  dead: boolean;
+}
+
+interface Spark {
+  x: number;
+  y: number; // viewport top-left coords
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  size: number;
+}
+
+interface ActiveShot {
+  kind: WeaponKind;
+  fromX: number;
+  fromY: number; // viewport top-left
+  toX: number;
+  toY: number;
+  progress: number; // 0..1
+  color: string;
+}
 
 interface RobotMascotProps {
   isOpen: boolean;
   isPlaying: boolean;
   hasBottomPlayer: boolean;
+  robotMode?: RobotMode;
   dynamicMode?: boolean;
+  mood?: RobotMood;
   danceNonce?: number;
   voiceMode: VoiceMode;
   liveTranscript: string;
@@ -18,13 +59,14 @@ interface RobotMascotProps {
   onPositionChange?: (xPx: number) => void;
 }
 
-const GRAVITY = 2100; // px/s^2 downward for thrown bounces
-const FLOOR_BOUNCE = 0.52;
-const WALL_BOUNCE = 0.62;
+const GRAVITY = 2100;
+const FLOOR_BOUNCE = 0.5;
+const WALL_BOUNCE = 0.6;
 const FLOOR_FRICTION = 0.78;
-const ROBOT_WIDTH = 60;
+const ROBOT_WIDTH = 68;
 const ROBOT_HEIGHT = 76;
-const DANCE_DURATION_MS = 15000;
+const DANCE_DURATION_MS = 14000;
+const DANCE_STYLES_COUNT = 5;
 
 let cachedSafeBottom: number | null = null;
 function getSafeAreaBottomPx(): number {
@@ -47,17 +89,370 @@ function getSafeAreaBottomPx(): number {
 function getFloorOffsetPx(hasBottomPlayer: boolean): number {
   const isDesktop = typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
   if (isDesktop) {
-    return hasBottomPlayer ? 86 : 20;
+    return hasBottomPlayer ? 84 : 20;
   }
   const safeBottom = getSafeAreaBottomPx();
-  return hasBottomPlayer ? 124 + safeBottom : 66 + safeBottom;
+  return hasBottomPlayer ? 124 + safeBottom : 68 + safeBottom;
+}
+
+/** Crisp pixel-art hostile creature sprites for Dynamic Mode fights */
+function PixelCreatureSprite({ kind, flap }: { kind: CreatureKind; flap: boolean }) {
+  if (kind === 'crow') {
+    return (
+      <svg viewBox="0 0 18 14" width="38" height="30" className="pixelated" shapeRendering="crispEdges" aria-hidden="true">
+        {/* Wings */}
+        {flap ? (
+          <>
+            <rect x="2" y="1" width="5" height="3" fill="#16161C" />
+            <rect x="4" y="3" width="4" height="3" fill="#2C2C36" />
+            <rect x="11" y="1" width="5" height="3" fill="#16161C" />
+            <rect x="10" y="3" width="4" height="3" fill="#2C2C36" />
+          </>
+        ) : (
+          <>
+            <rect x="1" y="7" width="6" height="3" fill="#16161C" />
+            <rect x="3" y="5" width="5" height="3" fill="#2C2C36" />
+            <rect x="11" y="7" width="6" height="3" fill="#16161C" />
+            <rect x="10" y="5" width="5" height="3" fill="#2C2C36" />
+          </>
+        )}
+        {/* Body */}
+        <rect x="6" y="4" width="6" height="6" fill="#16161C" />
+        <rect x="7" y="5" width="4" height="4" fill="#2C2C36" />
+        {/* Beak */}
+        <rect x="12" y="5" width="4" height="2" fill="#FF5533" />
+        <rect x="14" y="7" width="2" height="1" fill="#FF7B54" />
+        {/* Glowing crimson eye */}
+        <rect x="10" y="5" width="2" height="2" fill="#FF2A3B" />
+        {/* Tail */}
+        <rect x="3" y="8" width="3" height="2" fill="#16161C" />
+      </svg>
+    );
+  }
+  if (kind === 'hound') {
+    return (
+      <svg viewBox="0 0 20 14" width="44" height="31" className="pixelated" shapeRendering="crispEdges" aria-hidden="true">
+        {/* Mechanical hound chassis */}
+        <rect x="3" y="4" width="11" height="5" fill="#1F1F29" />
+        <rect x="4" y="5" width="9" height="3" fill="#323242" />
+        {/* Jagged ears & snout */}
+        <rect x="12" y="1" width="2" height="3" fill="#FF2A3B" />
+        <rect x="14" y="2" width="4" height="5" fill="#1F1F29" />
+        <rect x="17" y="4" width="3" height="2" fill="#FF5533" />
+        {/* Eye visor */}
+        <rect x="15" y="3" width="2" height="1" fill="#FF2A3B" />
+        {/* Crimson exhaust core */}
+        <rect x="6" y="6" width="3" height="1" fill="#FF2A3B" />
+        {/* Mechanical legs */}
+        <rect x="4" y={flap ? '9' : '10'} width="2" height="3" fill="#47475A" />
+        <rect x="7" y={flap ? '10' : '9'} width="2" height="3" fill="#2C2C36" />
+        <rect x="11" y={flap ? '9' : '10'} width="2" height="3" fill="#47475A" />
+        <rect x="13" y={flap ? '10' : '9'} width="2" height="3" fill="#2C2C36" />
+        {/* Tail spark */}
+        <rect x="0" y="3" width="3" height="2" fill="#FF5533" />
+      </svg>
+    );
+  }
+  // Shadow Bat
+  return (
+    <svg viewBox="0 0 18 12" width="40" height="26" className="pixelated" shapeRendering="crispEdges" aria-hidden="true">
+      {flap ? (
+        <>
+          <rect x="0" y="1" width="5" height="3" fill="#16161C" />
+          <rect x="2" y="3" width="4" height="3" fill="#4A0E16" />
+          <rect x="13" y="1" width="5" height="3" fill="#16161C" />
+          <rect x="12" y="3" width="4" height="3" fill="#4A0E16" />
+        </>
+      ) : (
+        <>
+          <rect x="0" y="6" width="5" height="3" fill="#16161C" />
+          <rect x="2" y="4" width="4" height="3" fill="#4A0E16" />
+          <rect x="13" y="6" width="5" height="3" fill="#16161C" />
+          <rect x="12" y="4" width="4" height="3" fill="#4A0E16" />
+        </>
+      )}
+      <rect x="6" y="3" width="6" height="5" fill="#16161C" />
+      <rect x="6" y="1" width="2" height="2" fill="#FF2A3B" />
+      <rect x="10" y="1" width="2" height="2" fill="#FF2A3B" />
+      {/* Glowing fangs & eyes */}
+      <rect x="7" y="4" width="1" height="1" fill="#FF7B54" />
+      <rect x="10" y="4" width="1" height="1" fill="#FF7B54" />
+      <rect x="7" y="6" width="1" height="1" fill="#E6E6EE" />
+      <rect x="10" y="6" width="1" height="1" fill="#E6E6EE" />
+    </svg>
+  );
+}
+
+/** Crisp pixel-art Demon Robot Sprite with 5 mood expressions, horns, armor, floating wings & arm cannon */
+function DemonRobotPixelSprite({
+  mood,
+  voiceMode,
+  isPlaying,
+  isDancing,
+  isVictory,
+  isCharging,
+  isBounced,
+  isThrown,
+  blink,
+  eqPulse,
+  wingFrame,
+  scanOffset,
+  facing,
+  showCannon,
+}: {
+  mood: RobotMood;
+  voiceMode: VoiceMode;
+  isPlaying: boolean;
+  isDancing: boolean;
+  isVictory: boolean;
+  isCharging: boolean;
+  isBounced: boolean;
+  isThrown: boolean;
+  blink: boolean;
+  eqPulse: number;
+  wingFrame: 0 | 1;
+  scanOffset: number;
+  facing: -1 | 1;
+  showCannon: boolean;
+}) {
+  const isListening = voiceMode === 'listening';
+  const isSearching = voiceMode === 'searching';
+  const isThinking = voiceMode === 'thinking';
+  const isSpeaking = voiceMode === 'speaking';
+
+  const hornGlow = isListening || isDancing || isCharging || isVictory || mood === 'intense';
+  const eyeColor =
+    isListening || isCharging
+      ? '#FF2A3B'
+      : mood === 'sad'
+      ? '#7FA8D9'
+      : mood === 'chill'
+      ? '#FF7B54'
+      : mood === 'happy' || isVictory
+      ? '#FF7B54'
+      : '#FF2A3B';
+
+  const wingY = wingFrame === 0 ? -1 : 1;
+
+  return (
+    <svg
+      viewBox="0 0 28 28"
+      width="68"
+      height="68"
+      className="pixelated overflow-visible drop-shadow-[0_6px_12px_rgba(0,0,0,0.8)]"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {/* Floating mechanical wing segments */}
+      <g transform={`translate(0, ${wingY})`}>
+        {/* Left wing */}
+        <rect x="0" y="9" width="3" height="2" fill={hornGlow ? '#FF2A3B' : '#2C2C36'} />
+        <rect x="2" y="10" width="3" height="3" fill="#16161C" />
+        <rect x="1" y="13" width="3" height="2" fill="#FF5533" opacity={isPlaying || isDancing || isCharging ? 0.95 : 0.45} />
+        {/* Right wing */}
+        <rect x="25" y="9" width="3" height="2" fill={hornGlow ? '#FF2A3B' : '#2C2C36'} />
+        <rect x="23" y="10" width="3" height="3" fill="#16161C" />
+        <rect x="24" y="13" width="3" height="2" fill="#FF5533" opacity={isPlaying || isDancing || isCharging ? 0.95 : 0.45} />
+      </g>
+
+      {/* Sharp curved twin demon horns */}
+      <rect x="7" y="1" width="2" height="2" fill="#FF5533" />
+      <rect x="8" y="3" width="2" height="2" fill="#FF2A3B" />
+      <rect x="9" y="5" width="2" height="2" fill={hornGlow ? '#FF2A3B' : '#4A0E16'} />
+
+      <rect x="19" y="1" width="2" height="2" fill="#FF5533" />
+      <rect x="18" y="3" width="2" height="2" fill="#FF2A3B" />
+      <rect x="17" y="5" width="2" height="2" fill={hornGlow ? '#FF2A3B' : '#4A0E16'} />
+
+      {/* Head armor outer frame */}
+      <rect x="7" y="6" width="14" height="1" fill="#47475A" />
+      <rect x="6" y="7" width="16" height="9" fill="#16161C" />
+      <rect x="5" y="9" width="1" height="5" fill="#2C2C36" />
+      <rect x="22" y="9" width="1" height="5" fill="#2C2C36" />
+      {/* Crown crest jewel */}
+      <rect x="13" y="6" width="2" height="1" fill={hornGlow ? '#FF7B54' : '#FF2A3B'} />
+      {/* Armor corner rivets */}
+      <rect x="6" y="7" width="1" height="1" fill="#7E7E90" />
+      <rect x="21" y="7" width="1" height="1" fill="#7E7E90" />
+      <rect x="6" y="15" width="1" height="1" fill="#FF2A3B" />
+      <rect x="21" y="15" width="1" height="1" fill="#FF2A3B" />
+
+      {/* Recessed Obsidian Visor Screen */}
+      <rect x="7" y="8" width="14" height="7" fill="#0F0F12" />
+      <rect x="7" y="8" width="14" height="1" fill={isCharging ? '#FF2A3B' : '#2C2C36'} opacity="0.65" />
+
+      {/* Visor Expression Matrix */}
+      {isListening ? (
+        <>
+          <rect x="13" y="9" width="2" height="4" fill="#FF2A3B" />
+          <rect x="11" y="11" width="1" height="2" fill="#FF5533" />
+          <rect x="16" y="11" width="1" height="2" fill="#FF5533" />
+          <rect x="12" y="13" width="4" height="1" fill="#FF7B54" />
+        </>
+      ) : isBounced ? (
+        <>
+          {/* > < impact face */}
+          <rect x="9" y="10" width="1" height="1" fill="#FF2A3B" />
+          <rect x="10" y="11" width="1" height="1" fill="#FF7B54" />
+          <rect x="9" y="12" width="1" height="1" fill="#FF2A3B" />
+          <rect x="18" y="10" width="1" height="1" fill="#FF2A3B" />
+          <rect x="17" y="11" width="1" height="1" fill="#FF7B54" />
+          <rect x="18" y="12" width="1" height="1" fill="#FF2A3B" />
+        </>
+      ) : isThrown ? (
+        <>
+          {/* Surprised wide eyes */}
+          <rect x="9" y="9" width="3" height="3" fill="#FF2A3B" />
+          <rect x="10" y="10" width="1" height="1" fill="#0F0F12" />
+          <rect x="16" y="9" width="3" height="3" fill="#FF2A3B" />
+          <rect x="17" y="10" width="1" height="1" fill="#0F0F12" />
+          <rect x="13" y="13" width="2" height="1" fill="#FF5533" />
+        </>
+      ) : isSearching || isThinking || mood === 'focused' ? (
+        <>
+          {/* Narrow scanning laser line sweeping left-to-right */}
+          <rect x="8" y="11" width="12" height="1" fill="#2C2C36" />
+          <rect x={8 + scanOffset} y="10" width="3" height="3" fill="#FF2A3B" />
+          <rect x={9 + scanOffset} y="11" width="1" height="1" fill="#FF7B54" />
+        </>
+      ) : isSpeaking ? (
+        <>
+          {/* 5-bar pixel EQ mouth */}
+          {[0.5, 1, 0.75, 0.9, 0.45].map((m, i) => {
+            const h = Math.max(1, Math.min(5, Math.round((1 + eqPulse * 4) * m)));
+            return (
+              <rect
+                key={i}
+                x={9 + i * 2}
+                y={14 - h}
+                width="1"
+                height={h}
+                fill={i === 2 ? '#FF7B54' : '#FF2A3B'}
+              />
+            );
+          })}
+        </>
+      ) : isDancing || isVictory || mood === 'happy' ? (
+        <>
+          {/* Happy / Upbeat: bright coral crescent eyes + coral grin */}
+          <rect x="9" y="10" width="1" height="1" fill="#FF7B54" />
+          <rect x="10" y="9" width="1" height="1" fill="#FF7B54" />
+          <rect x="11" y="10" width="1" height="1" fill="#FF7B54" />
+
+          <rect x="16" y="10" width="1" height="1" fill="#FF7B54" />
+          <rect x="17" y="9" width="1" height="1" fill="#FF7B54" />
+          <rect x="18" y="10" width="1" height="1" fill="#FF7B54" />
+
+          <rect x="11" y="12" width="1" height="1" fill="#FF5533" />
+          <rect x="12" y="13" width="4" height="1" fill="#FF7B54" />
+          <rect x="16" y="12" width="1" height="1" fill="#FF5533" />
+        </>
+      ) : mood === 'intense' || isCharging ? (
+        <>
+          {/* Intense / Phonk / Metal: sharp slanted triangular crimson eyes + jagged grin + sparks */}
+          <rect x="8" y="9" width="2" height="1" fill="#FF2A3B" />
+          <rect x="9" y="10" width="3" height="1" fill="#FF2A3B" />
+          <rect x="10" y="11" width="2" height="1" fill="#FF7B54" />
+
+          <rect x="18" y="9" width="2" height="1" fill="#FF2A3B" />
+          <rect x="16" y="10" width="3" height="1" fill="#FF2A3B" />
+          <rect x="16" y="11" width="2" height="1" fill="#FF7B54" />
+
+          {/* Jagged ember grin */}
+          <rect x="10" y="13" width="1" height="1" fill="#FF5533" />
+          <rect x="11" y="12" width="1" height="1" fill="#FF2A3B" />
+          <rect x="12" y="13" width="1" height="1" fill="#FF7B54" />
+          <rect x="13" y="12" width="2" height="1" fill="#FF2A3B" />
+          <rect x="15" y="13" width="1" height="1" fill="#FF7B54" />
+          <rect x="16" y="12" width="1" height="1" fill="#FF2A3B" />
+          <rect x="17" y="13" width="1" height="1" fill="#FF5533" />
+          {/* Overheat corner sparks */}
+          <rect x="4" y="4" width="1" height="1" fill="#FF5533" />
+          <rect x="23" y="5" width="1" height="1" fill="#FF7B54" />
+        </>
+      ) : mood === 'chill' ? (
+        <>
+          {/* Chill / Lo-Fi: half-lidded horizontal bars + soft pulse */}
+          <rect x="8" y="10" width="4" height="1" fill="#FF5533" />
+          <rect x="9" y="11" width="2" height="1" fill="#FF7B54" opacity={0.6 + eqPulse * 0.4} />
+          <rect x="16" y="10" width="4" height="1" fill="#FF5533" />
+          <rect x="17" y="11" width="2" height="1" fill="#FF7B54" opacity={0.6 + eqPulse * 0.4} />
+          <rect x="12" y="13" width="4" height="1" fill="#7E7E90" />
+        </>
+      ) : mood === 'sad' ? (
+        <>
+          {/* Sad / Ambient: drooping diagonal eyes + dimmed blue-amber tint */}
+          <rect x="9" y="10" width="2" height="1" fill="#6F95C4" />
+          <rect x="8" y="11" width="2" height="1" fill="#6F95C4" />
+          <rect x="17" y="10" width="2" height="1" fill="#6F95C4" />
+          <rect x="18" y="11" width="2" height="1" fill="#6F95C4" />
+          <rect x="12" y="13" width="4" height="1" fill="#5A6C85" />
+          <rect x="11" y="14" width="1" height="1" fill="#5A6C85" />
+          <rect x="16" y="14" width="1" height="1" fill="#5A6C85" />
+        </>
+      ) : (
+        <>
+          {/* Neutral demon stance: sharp glowing rectangular eyes + slit */}
+          {blink ? (
+            <>
+              <rect x="9" y="11" width="3" height="1" fill={eyeColor} />
+              <rect x="16" y="11" width="3" height="1" fill={eyeColor} />
+            </>
+          ) : (
+            <>
+              <rect x="9" y="9" width="3" height="3" fill={eyeColor} />
+              <rect x="10" y="9" width="1" height="1" fill="#FF7B54" />
+              <rect x="16" y="9" width="3" height="3" fill={eyeColor} />
+              <rect x="17" y="9" width="1" height="1" fill="#FF7B54" />
+            </>
+          )}
+          <rect x="12" y="13" width="4" height="1" fill="#4A0E16" />
+          <rect x="13" y="13" width="2" height="1" fill="#FF5533" />
+        </>
+      )}
+
+      {/* Torso armor chestplate */}
+      <rect x="9" y="16" width="10" height="6" fill="#23232D" />
+      <rect x="10" y="17" width="8" height="4" fill="#16161C" />
+      {/* Crimson reactor core */}
+      <rect x="12" y="18" width="4" height="2" fill={isCharging ? '#FF7B54' : '#FF2A3B'} />
+      <rect x="13" y="18" width="2" height="1" fill="#E6E6EE" opacity="0.7" />
+      {/* Shoulder plates */}
+      <rect x="6" y="16" width="3" height="3" fill="#2C2C36" />
+      <rect x="19" y="16" width="3" height="3" fill="#2C2C36" />
+      <rect x="6" y="16" width="1" height="1" fill="#FF2A3B" />
+      <rect x="21" y="16" width="1" height="1" fill="#FF2A3B" />
+
+      {/* Pixel Arm Cannon during Dynamic combat */}
+      {showCannon && (
+        <g transform={facing === 1 ? 'translate(21, 17)' : 'translate(-1, 17)'}>
+          <rect x="0" y="1" width="6" height="3" fill="#2C2C36" />
+          <rect x="1" y="0" width="4" height="1" fill="#47475A" />
+          <rect x={facing === 1 ? '5' : '0'} y="1" width="2" height="3" fill={isCharging ? '#FF7B54' : '#FF2A3B'} />
+          {isCharging && (
+            <rect x={facing === 1 ? '7' : '-3'} y="0" width="3" height="5" fill="#FF5533" opacity="0.85" />
+          )}
+        </g>
+      )}
+
+      {/* Armored legs & crimson boots */}
+      <rect x="10" y="22" width="3" height="3" fill="#2C2C36" />
+      <rect x="15" y="22" width="3" height="3" fill="#2C2C36" />
+      <rect x="9" y="25" width="4" height="2" fill="#16161C" />
+      <rect x="15" y="25" width="4" height="2" fill="#16161C" />
+      <rect x="9" y="26" width="4" height="1" fill="#FF2A3B" />
+      <rect x="15" y="26" width="4" height="1" fill="#FF2A3B" />
+    </svg>
+  );
 }
 
 export function RobotMascot({
   isOpen,
   isPlaying,
   hasBottomPlayer,
+  robotMode,
   dynamicMode = true,
+  mood = 'neutral',
   danceNonce = 0,
   voiceMode,
   liveTranscript,
@@ -66,40 +461,157 @@ export function RobotMascot({
   onTap,
   onPositionChange,
 }: RobotMascotProps) {
+  const effectiveMode: RobotMode = robotMode ?? (dynamicMode ? 'dynamic' : 'normal');
+  const isDynamic = effectiveMode === 'dynamic';
+  const isDanceMode = effectiveMode === 'dance';
+
   const [x, setX] = useState(() =>
     typeof window !== 'undefined' ? Math.max(24, window.innerWidth - 110) : 280
   );
-  // yFromFloor: 0 = bottom floor above player/nav, >0 = flying height upward
-  const [yFromFloor, setYFromFloor] = useState(56);
+  const [yFromFloor, setYFromFloor] = useState(44);
   const [facing, setFacing] = useState<-1 | 1>(-1);
   const [isThrown, setIsThrown] = useState(false);
-  const [isDancing, setIsDancing] = useState(false);
-  const [isLandingForDance, setIsLandingForDance] = useState(false);
+  const [tempDancing, setTempDancing] = useState(false);
+  const [danceStyleIdx, setDanceStyleIdx] = useState(0);
   const [blink, setBlink] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [dancePhase, setDancePhase] = useState(0);
-  const [wingPhase, setWingPhase] = useState(0);
+  const [wingFrame, setWingFrame] = useState<0 | 1>(0);
+  const [scanOffset, setScanOffset] = useState(0);
   const [floatPhase, setFloatPhase] = useState(0);
   const [tiltAngle, setTiltAngle] = useState(0);
   const [squash, setSquash] = useState({ sx: 1, sy: 1 });
   const [isBouncedFace, setIsBouncedFace] = useState(false);
+
+  // Dynamic Mode combat state
+  const [creature, setCreature] = useState<SpawnedCreature | null>(null);
+  const [isCharging, setIsCharging] = useState(false);
+  const [isVictory, setIsVictory] = useState(false);
+  const [shot, setShot] = useState<ActiveShot | null>(null);
+  const [sparks, setSparks] = useState<Spark[]>([]);
+
+  const isDancing = isDanceMode || tempDancing;
 
   const xRef = useRef(x);
   const yRef = useRef(yFromFloor);
   const vxRef = useRef(0);
   const vyRef = useRef(0);
   const thrownRef = useRef(false);
-  const isDancingRef = useRef(false);
-  const landingForDanceRef = useRef(false);
+  const tempDancingRef = useRef(false);
   const danceEndTimerRef = useRef<number | null>(null);
   const cruiseTargetRef = useRef<{ x: number; y: number } | null>(null);
   const cruisePauseUntilRef = useRef(Date.now() + 900);
-  const tiltGammaRef = useRef(0);
   const squashTimerRef = useRef(0);
   const bounceFaceTimerRef = useRef(0);
   const hasBottomRef = useRef(hasBottomPlayer);
   const handledDanceNonceRef = useRef(danceNonce);
+  const modeRef = useRef<RobotMode>(effectiveMode);
+  const creatureRef = useRef<SpawnedCreature | null>(null);
+  const nextCombatAtRef = useRef<number>(Date.now() + 6500);
+  const chargeTimerRef = useRef<number | null>(null);
+  const victoryTimerRef = useRef<number | null>(null);
+  const shotClearRef = useRef<number | null>(null);
+  const creatureIdRef = useRef(1);
+  const sparksRef = useRef<Spark[]>([]);
+
+  xRef.current = x;
+  yRef.current = yFromFloor;
   hasBottomRef.current = hasBottomPlayer;
+  tempDancingRef.current = tempDancing;
+  modeRef.current = effectiveMode;
+  creatureRef.current = creature;
+  sparksRef.current = sparks;
+
+  const getBounds = () => {
+    const w = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const h = typeof window !== 'undefined' ? window.innerHeight : 768;
+    const floorOffset = getFloorOffsetPx(hasBottomRef.current);
+    const minX = w >= 768 ? 256 : 12;
+    const maxX = Math.max(minX + 40, w - ROBOT_WIDTH - 12);
+    const maxY = Math.max(120, h - floorOffset - ROBOT_HEIGHT - 16);
+    const maxCruiseY = Math.max(85, Math.min(maxY * 0.65, 290));
+    return { minX, maxX, maxY, maxCruiseY, floorOffset, w, h };
+  };
+
+  const triggerSquash = (intensity = 1, withSound = false) => {
+    const k = Math.max(0.3, Math.min(1.2, intensity));
+    setSquash({ sx: 1 + 0.22 * k, sy: 1 - 0.2 * k });
+    squashTimerRef.current = 0.14;
+    if (withSound) {
+      playBounceSound(k);
+      if (k > 0.35) {
+        setIsBouncedFace(true);
+        bounceFaceTimerRef.current = 0.32;
+      }
+    }
+  };
+
+  const spawnBurst = useCallback((cx: number, cy: number, color = '#FF2A3B', count = 14) => {
+    const created: Spark[] = [];
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const spd = 70 + Math.random() * 160;
+      created.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 0,
+        maxLife: 0.35 + Math.random() * 0.25,
+        color: i % 3 === 0 ? '#FF7B54' : i % 2 === 0 ? '#FF5533' : color,
+        size: i % 2 === 0 ? 5 : 4,
+      });
+    }
+    setSparks((prev) => [...prev.slice(-30), ...created]);
+  }, []);
+
+  const clearCombatState = useCallback(() => {
+    if (chargeTimerRef.current !== null) {
+      window.clearTimeout(chargeTimerRef.current);
+      chargeTimerRef.current = null;
+    }
+    if (victoryTimerRef.current !== null) {
+      window.clearTimeout(victoryTimerRef.current);
+      victoryTimerRef.current = null;
+    }
+    if (shotClearRef.current !== null) {
+      window.clearTimeout(shotClearRef.current);
+      shotClearRef.current = null;
+    }
+    creatureRef.current = null;
+    setCreature(null);
+    setIsCharging(false);
+    setShot(null);
+    setIsVictory(false);
+  }, []);
+
+  const stopTempDance = useCallback(() => {
+    if (danceEndTimerRef.current !== null) {
+      window.clearTimeout(danceEndTimerRef.current);
+      danceEndTimerRef.current = null;
+    }
+    setTempDancing(false);
+    setTiltAngle(0);
+  }, []);
+
+  const startDanceSequence = useCallback(() => {
+    if (dragRef.current.active) return;
+    clearCombatState();
+    if (danceEndTimerRef.current !== null) {
+      window.clearTimeout(danceEndTimerRef.current);
+      danceEndTimerRef.current = null;
+    }
+    thrownRef.current = false;
+    setIsThrown(false);
+    vxRef.current = 0;
+    vyRef.current = 0;
+    yRef.current = 0;
+    setYFromFloor(0);
+    setDanceStyleIdx((prev) => (prev + 1) % DANCE_STYLES_COUNT);
+    setTempDancing(true);
+    danceEndTimerRef.current = window.setTimeout(() => {
+      stopTempDance();
+    }, DANCE_DURATION_MS);
+  }, [clearCombatState, stopTempDance]);
 
   const dragRef = useRef<{
     active: boolean;
@@ -119,123 +631,56 @@ export function RobotMascot({
     samples: [],
   });
 
-  xRef.current = x;
-  yRef.current = yFromFloor;
-
-  const getBounds = () => {
-    const w = typeof window !== 'undefined' ? window.innerWidth : 1024;
-    const h = typeof window !== 'undefined' ? window.innerHeight : 768;
-    const floorOffset = getFloorOffsetPx(hasBottomRef.current);
-    const minX = w >= 768 ? 256 : 12;
-    const maxX = Math.max(minX + 40, w - ROBOT_WIDTH - 12);
-    const maxY = Math.max(120, h - floorOffset - ROBOT_HEIGHT - 16);
-    const maxCruiseY = Math.max(85, Math.min(maxY * 0.72, 320));
-    return { minX, maxX, maxY, maxCruiseY, floorOffset };
-  };
-
-  const triggerSquash = (intensity = 1, withSound = false) => {
-    const k = Math.max(0.3, Math.min(1.2, intensity));
-    setSquash({ sx: 1 + 0.24 * k, sy: 1 - 0.22 * k });
-    squashTimerRef.current = 0.14;
-    if (withSound) {
-      playBounceSound(k);
-      if (k > 0.35) {
-        setIsBouncedFace(true);
-        bounceFaceTimerRef.current = 0.32;
-      }
-    }
-  };
-
-  const stopDance = useCallback(() => {
-    if (danceEndTimerRef.current !== null) {
-      window.clearTimeout(danceEndTimerRef.current);
-      danceEndTimerRef.current = null;
-    }
-    const wasDancingOrLanding = isDancingRef.current || landingForDanceRef.current;
-    isDancingRef.current = false;
-    landingForDanceRef.current = false;
-    setIsDancing(false);
-    setIsLandingForDance(false);
-    setTiltAngle(0);
-
-    if (wasDancingOrLanding) {
-      // Settles on a random vibrant accent color instead of resetting to red
-      stopDiscoCycleToRandomVibrant();
-      // Gently take off back into 2D flight cruise
-      cruiseTargetRef.current = null;
-      cruisePauseUntilRef.current = Date.now() + 260;
-      if (yRef.current < 16) {
-        vyRef.current = 0;
-      }
-    }
-  }, []);
-
-  const startDanceSequence = useCallback(() => {
-    if (dragRef.current.active) return;
-    if (danceEndTimerRef.current !== null) {
-      window.clearTimeout(danceEndTimerRef.current);
-      danceEndTimerRef.current = null;
-    }
-    thrownRef.current = false;
-    setIsThrown(false);
-    vxRef.current = 0;
-    vyRef.current = 0;
-    cruiseTargetRef.current = null;
-
-    if (yRef.current > 2) {
-      landingForDanceRef.current = true;
-      setIsLandingForDance(true);
-      isDancingRef.current = false;
-      setIsDancing(false);
-    } else {
-      yRef.current = 0;
-      setYFromFloor(0);
-      landingForDanceRef.current = false;
-      setIsLandingForDance(false);
-      isDancingRef.current = true;
-      setIsDancing(true);
-      startDiscoCycle();
-      danceEndTimerRef.current = window.setTimeout(() => {
-        stopDance();
-      }, DANCE_DURATION_MS);
-    }
-  }, [stopDance]);
-
-  // Clean up disco timer on unmount
-  useEffect(() => {
-    return () => {
-      if (danceEndTimerRef.current !== null) {
-        window.clearTimeout(danceEndTimerRef.current);
-      }
-    };
-  }, []);
-
-  // External dance trigger ("dance", "bro, dance", AI tool)
+  // External dance trigger ("dance", AI tool)
   useEffect(() => {
     if (danceNonce === handledDanceNonceRef.current) return;
     handledDanceNonceRef.current = danceNonce;
     startDanceSequence();
   }, [danceNonce, startDanceSequence]);
 
-  // Occasional automatic funny dance break every ~50-80s when idle/awake
+  // Rotate through all 5 choreographed dance loops while Dance Mode is active
   useEffect(() => {
+    if (!isDancing) return;
     const id = window.setInterval(() => {
-      if (
-        !isOpen &&
-        !dragging &&
-        !isDancingRef.current &&
-        !landingForDanceRef.current &&
-        !thrownRef.current &&
-        voiceMode === 'armed' &&
-        Math.random() < 0.35
-      ) {
-        startDanceSequence();
-      }
-    }, 32000);
+      setDanceStyleIdx((prev) => (prev + 1) % DANCE_STYLES_COUNT);
+    }, 3400);
     return () => window.clearInterval(id);
-  }, [isOpen, dragging, voiceMode, startDanceSequence]);
+  }, [isDancing]);
 
-  // Clamp when window resizes
+  // Anchor cleanly on floor when switching to Dance Mode; clear combat when leaving Dynamic Mode
+  useEffect(() => {
+    if (effectiveMode !== 'dynamic') {
+      clearCombatState();
+    } else {
+      nextCombatAtRef.current = Date.now() + 6200 + Math.random() * 2500;
+    }
+    if (effectiveMode === 'dance') {
+      thrownRef.current = false;
+      setIsThrown(false);
+      yRef.current = 0;
+      setYFromFloor(0);
+      setTiltAngle(0);
+    } else if (effectiveMode === 'normal') {
+      stopTempDance();
+      thrownRef.current = false;
+      setIsThrown(false);
+      yRef.current = 24;
+      setYFromFloor(24);
+      setTiltAngle(0);
+    }
+  }, [effectiveMode, clearCombatState, stopTempDance]);
+
+  // Cleanup timers on unmount
+  useEffect(() => {
+    return () => {
+      clearCombatState();
+      if (danceEndTimerRef.current !== null) {
+        window.clearTimeout(danceEndTimerRef.current);
+      }
+    };
+  }, [clearCombatState]);
+
+  // Clamp position on resize
   useEffect(() => {
     const onResize = () => {
       const { minX, maxX, maxY } = getBounds();
@@ -250,30 +695,126 @@ export function RobotMascot({
     return () => window.removeEventListener('resize', onResize);
   }, [onPositionChange]);
 
-  // Device tilt sensor listener when Dynamic mode is enabled
-  useEffect(() => {
-    if (!dynamicMode) {
-      tiltGammaRef.current = 0;
-      return;
-    }
-    const handleOrientation = (event: DeviceOrientationEvent) => {
-      if (typeof event.gamma !== 'number' || Number.isNaN(event.gamma)) return;
-      tiltGammaRef.current = Math.max(-45, Math.min(45, event.gamma));
-    };
-    window.addEventListener('deviceorientation', handleOrientation);
-    return () => window.removeEventListener('deviceorientation', handleOrientation);
-  }, [dynamicMode]);
-
-  // Cute blinking
+  // Blinking + wing flap toggle + scanning visor bar
   useEffect(() => {
     const blinkTimer = window.setInterval(() => {
       setBlink(true);
-      window.setTimeout(() => setBlink(false), 140);
-    }, 3100);
-    return () => window.clearInterval(blinkTimer);
+      window.setTimeout(() => setBlink(false), 120);
+    }, 3200);
+    const flapTimer = window.setInterval(() => {
+      setWingFrame((f) => (f === 0 ? 1 : 0));
+    }, 240);
+    const scanTimer = window.setInterval(() => {
+      setScanOffset((s) => (s + 1) % 10);
+    }, 95);
+    return () => {
+      window.clearInterval(blinkTimer);
+      window.clearInterval(flapTimer);
+      window.clearInterval(scanTimer);
+    };
   }, []);
 
-  // Always-active 2D flight, throwable gravity/bounces, and 15s floor dance loop
+  // Structured random creature combat events every 6-12s while idle in Dynamic Mode ONLY
+  useEffect(() => {
+    if (!isDynamic) return;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) return;
+
+    const scheduler = window.setInterval(() => {
+      if (
+        modeRef.current !== 'dynamic' ||
+        isOpen ||
+        dragging ||
+        thrownRef.current ||
+        tempDancingRef.current ||
+        voiceMode !== 'armed' ||
+        creatureRef.current !== null
+      ) {
+        return;
+      }
+      if (Date.now() < nextCombatAtRef.current) return;
+
+      const { minX, maxX, maxCruiseY } = getBounds();
+      const kinds: CreatureKind[] = ['crow', 'hound', 'bat'];
+      const kind = kinds[Math.floor(Math.random() * kinds.length)];
+      const spawnFromLeft = Math.random() < 0.5;
+      const startX = spawnFromLeft ? minX - 48 : maxX + 76;
+      const targetY = kind === 'hound' ? 12 : Math.max(70, Math.min(maxCruiseY + 40, 90 + Math.random() * 170));
+      const speed = kind === 'crow' ? 115 : kind === 'bat' ? 98 : 88;
+
+      const spawned: SpawnedCreature = {
+        id: creatureIdRef.current++,
+        kind,
+        x: startX,
+        y: targetY,
+        vx: spawnFromLeft ? speed : -speed,
+        vy: 0,
+        facing: spawnFromLeft ? 1 : -1,
+        flapPhase: 0,
+        hp: 1,
+        hitFlash: 0,
+        dead: false,
+      };
+      creatureRef.current = spawned;
+      setCreature(spawned);
+
+      // Schedule next cooldown window (6–12 seconds after spawn completes)
+      nextCombatAtRef.current = Date.now() + 9000 + Math.random() * 5000;
+
+      // Turn robot toward incoming creature & start 2-frame charge anticipation
+      setFacing(startX > xRef.current ? 1 : -1);
+      setIsCharging(true);
+
+      chargeTimerRef.current = window.setTimeout(() => {
+        const cur = creatureRef.current;
+        if (!cur || cur.dead || modeRef.current !== 'dynamic') {
+          setIsCharging(false);
+          return;
+        }
+        const { floorOffset, h } = getBounds();
+        const robotCenterX = xRef.current + ROBOT_WIDTH / 2 + (cur.x > xRef.current ? 24 : -24);
+        const robotCenterY = h - floorOffset - yRef.current - 34;
+        const targetScreenX = cur.x + 20;
+        const targetScreenY = h - floorOffset - cur.y - 16;
+
+        const weapon: WeaponKind = Math.random() < 0.5 ? 'bolt' : 'arc';
+        setIsCharging(false);
+        setShot({
+          kind: weapon,
+          fromX: robotCenterX,
+          fromY: robotCenterY,
+          toX: targetScreenX,
+          toY: targetScreenY,
+          progress: 1,
+          color: weapon === 'bolt' ? '#FF2A3B' : '#FF7B54',
+        });
+
+        // Impact sparks & recoil
+        spawnBurst(robotCenterX, robotCenterY, '#FF7B54', 6);
+        spawnBurst(targetScreenX, targetScreenY, '#FF2A3B', 16);
+        triggerSquash(0.45, false);
+
+        creatureRef.current = null;
+        setCreature(null);
+
+        shotClearRef.current = window.setTimeout(() => {
+          setShot(null);
+        }, 210);
+
+        // Brief victory pose!
+        setIsVictory(true);
+        victoryTimerRef.current = window.setTimeout(() => {
+          setIsVictory(false);
+        }, 1250);
+      }, 420);
+    }, 850);
+
+    return () => window.clearInterval(scheduler);
+  }, [isDynamic, isOpen, dragging, voiceMode, spawnBurst]);
+
+  // Unified physics loop: throwable gravity/bounces, gentle hover, creature glide & sparks
   useEffect(() => {
     let rafId = 0;
     let last = performance.now();
@@ -282,30 +823,49 @@ export function RobotMascot({
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
 
-      setFloatPhase((p) =>
-        p + dt * (voiceMode === 'listening' || voiceMode === 'speaking' ? 4.2 : isPlaying ? 3.2 : 2.1)
-      );
-
-      // Wing flap: fast during flight/drag/throw, parked when floor dancing
-      if (isDancingRef.current) {
-        setWingPhase(0);
-        setDancePhase((p) => p + dt * 9.5);
-      } else {
-        const fastFlap = dragRef.current.active || thrownRef.current || landingForDanceRef.current;
-        setWingPhase((p) => p + dt * (fastFlap ? 24 : 15.5));
-      }
+      setFloatPhase((p) => p + dt * (isPlaying ? 3.2 : 2.1));
 
       if (squashTimerRef.current > 0) {
         squashTimerRef.current = Math.max(0, squashTimerRef.current - dt);
-        if (squashTimerRef.current === 0) {
-          setSquash({ sx: 1, sy: 1 });
-        }
+        if (squashTimerRef.current === 0) setSquash({ sx: 1, sy: 1 });
       }
       if (bounceFaceTimerRef.current > 0) {
         bounceFaceTimerRef.current = Math.max(0, bounceFaceTimerRef.current - dt);
-        if (bounceFaceTimerRef.current === 0) {
-          setIsBouncedFace(false);
+        if (bounceFaceTimerRef.current === 0) setIsBouncedFace(false);
+      }
+
+      // Advance creature flight smoothly
+      if (creatureRef.current && !creatureRef.current.dead) {
+        const cur = creatureRef.current;
+        const nextFlap = cur.flapPhase + dt * (cur.kind === 'bat' ? 14 : 9);
+        const nextX = cur.x + cur.vx * dt;
+        const bob = cur.kind === 'hound' ? Math.abs(Math.sin(nextFlap * 0.7)) * 10 : Math.sin(nextFlap * 0.45) * 14;
+        const updated: SpawnedCreature = {
+          ...cur,
+          x: nextX,
+          y: cur.y + (bob * dt * 2.5),
+          flapPhase: nextFlap,
+        };
+        creatureRef.current = updated;
+        setCreature(updated);
+      }
+
+      // Advance particle sparks
+      if (sparksRef.current.length > 0) {
+        const nextSparks: Spark[] = [];
+        for (const sp of sparksRef.current) {
+          const life = sp.life + dt;
+          if (life >= sp.maxLife) continue;
+          nextSparks.push({
+            ...sp,
+            x: sp.x + sp.vx * dt,
+            y: sp.y + sp.vy * dt,
+            vy: sp.vy + 220 * dt,
+            life,
+          });
         }
+        sparksRef.current = nextSparks;
+        setSparks(nextSparks);
       }
 
       if (dragRef.current.active) {
@@ -315,42 +875,7 @@ export function RobotMascot({
 
       const { minX, maxX, maxY, maxCruiseY } = getBounds();
 
-      // A) Smoothly descending to the bottom floor to begin the 15s disco dance
-      if (landingForDanceRef.current) {
-        const descSpeed = 240;
-        const ny = Math.max(0, yRef.current - descSpeed * dt);
-        yRef.current = ny;
-        setYFromFloor(ny);
-        setTiltAngle(0);
-        if (ny <= 0.5) {
-          yRef.current = 0;
-          setYFromFloor(0);
-          landingForDanceRef.current = false;
-          setIsLandingForDance(false);
-          isDancingRef.current = true;
-          setIsDancing(true);
-          triggerSquash(0.55, false);
-          startDiscoCycle();
-          danceEndTimerRef.current = window.setTimeout(() => {
-            stopDance();
-          }, DANCE_DURATION_MS);
-        }
-        rafId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      // B) Anchored on floor grooving during 15s dance
-      if (isDancingRef.current) {
-        if (yRef.current !== 0) {
-          yRef.current = 0;
-          setYFromFloor(0);
-        }
-        setTiltAngle(Math.sin(now * 0.009) * 8);
-        rafId = window.requestAnimationFrame(tick);
-        return;
-      }
-
-      // C) Thrown ballistic projectile physics with wall/ceiling/floor bounces
+      // Thrown ballistic physics (works in Normal & Dynamic)
       if (thrownRef.current) {
         let nx = xRef.current;
         let ny = yRef.current;
@@ -371,20 +896,18 @@ export function RobotMascot({
           nvx = -Math.abs(nvx) * WALL_BOUNCE;
           triggerSquash(Math.min(0.85, Math.abs(nvx) / 480), Math.abs(nvx) > 95);
         }
-
         if (ny >= maxY) {
           ny = maxY;
           nvy = -Math.abs(nvy) * 0.5;
           triggerSquash(Math.min(0.8, Math.abs(nvy) / 650), Math.abs(nvy) > 100);
         }
-
         if (ny <= 0) {
           ny = 0;
           const impactSpeed = Math.abs(nvy);
           if (impactSpeed > 155) {
             nvy = impactSpeed * FLOOR_BOUNCE;
             nvx *= FLOOR_FRICTION;
-            triggerSquash(Math.min(1.15, impactSpeed / 700), true);
+            triggerSquash(Math.min(1.1, impactSpeed / 700), true);
           } else {
             nvy = 0;
             nvx = 0;
@@ -392,7 +915,7 @@ export function RobotMascot({
             setIsThrown(false);
             if (impactSpeed > 65) triggerSquash(0.45, true);
             cruiseTargetRef.current = null;
-            cruisePauseUntilRef.current = Date.now() + 900;
+            cruisePauseUntilRef.current = Date.now() + 1200;
           }
         }
 
@@ -404,61 +927,41 @@ export function RobotMascot({
         setYFromFloor(ny);
         onPositionChange?.(nx);
         if (Math.abs(nvx) > 16) setFacing(nvx > 0 ? 1 : -1);
-        setTiltAngle(Math.max(-24, Math.min(24, nvx * 0.032)));
+        setTiltAngle(Math.max(-22, Math.min(22, nvx * 0.03)));
         rafId = window.requestAnimationFrame(tick);
         return;
       }
 
-      // D) Autonomous 2D flight across horizontal + vertical screen space (always active!)
-      const holdInPlace = isOpen || voiceMode === 'listening' || voiceMode === 'thinking';
-      const gamma = dynamicMode ? tiltGammaRef.current : 0;
+      // Autonomous cruising only when in Dynamic Mode and not busy/fighting/dancing
+      const holdInPlace =
+        modeRef.current !== 'dynamic' ||
+        isOpen ||
+        tempDancingRef.current ||
+        voiceMode === 'listening' ||
+        voiceMode === 'thinking' ||
+        Boolean(creatureRef.current);
 
-      if (!holdInPlace && Math.abs(gamma) > 8) {
-        const accel = gamma * 4.5;
-        vxRef.current = Math.max(-135, Math.min(135, vxRef.current * 0.92 + accel * dt));
-        const nx = Math.max(minX, Math.min(maxX, xRef.current + vxRef.current * dt));
-        if (nx === minX || nx === maxX) vxRef.current *= -0.35;
-        const targetHoverY = Math.max(36, Math.min(maxCruiseY, yRef.current || 64));
-        const ny = yRef.current + (targetHoverY - yRef.current) * Math.min(1, dt * 2.5);
-        xRef.current = nx;
-        yRef.current = ny;
-        setX(nx);
-        setYFromFloor(ny);
-        onPositionChange?.(nx);
-        setFacing(gamma >= 0 ? 1 : -1);
-        setTiltAngle(Math.max(-12, Math.min(12, gamma * 0.28)));
-      } else if (!holdInPlace) {
+      if (!holdInPlace) {
         const curTime = Date.now();
         if (cruiseTargetRef.current === null) {
           if (curTime > cruisePauseUntilRef.current) {
             const spanX = maxX - minX;
-            const minFlightY = 24;
-            const spanY = Math.max(40, maxCruiseY - minFlightY);
+            const spanY = Math.max(40, maxCruiseY - 24);
             const pickX = minX + Math.random() * spanX;
-            const pickY = minFlightY + Math.random() * spanY;
             cruiseTargetRef.current = {
-              x:
-                Math.abs(pickX - xRef.current) < 52
-                  ? xRef.current > minX + spanX / 2
-                    ? minX + 28
-                    : maxX - 28
-                  : pickX,
-              y: pickY,
+              x: Math.abs(pickX - xRef.current) < 56
+                ? xRef.current > minX + spanX / 2 ? minX + 36 : maxX - 36
+                : pickX,
+              y: 24 + Math.random() * spanY,
             };
           } else {
-            // Gentle air hover above floor if sitting low
-            if (yRef.current < 22) {
-              const ny = Math.min(34, yRef.current + 36 * dt);
-              yRef.current = ny;
-              setYFromFloor(ny);
-            }
-            setTiltAngle((prev) => prev * 0.9);
+            setTiltAngle((prev) => prev * 0.88);
           }
         } else {
           const dx = cruiseTargetRef.current.x - xRef.current;
           const dy = cruiseTargetRef.current.y - yRef.current;
           const dist = Math.hypot(dx, dy);
-          const cruiseSpeed = isPlaying ? 56 : 42;
+          const cruiseSpeed = isPlaying ? 52 : 38;
           if (dist <= cruiseSpeed * dt + 3) {
             xRef.current = cruiseTargetRef.current.x;
             yRef.current = cruiseTargetRef.current.y;
@@ -466,26 +969,22 @@ export function RobotMascot({
             setYFromFloor(yRef.current);
             onPositionChange?.(xRef.current);
             cruiseTargetRef.current = null;
-            cruisePauseUntilRef.current = curTime + 1100 + Math.random() * 2200;
+            cruisePauseUntilRef.current = curTime + 1400 + Math.random() * 2400;
             setTiltAngle(0);
           } else {
-            const stepX = (dx / dist) * cruiseSpeed * dt;
-            const stepY = (dy / dist) * cruiseSpeed * dt;
-            const nx = Math.max(minX, Math.min(maxX, xRef.current + stepX));
-            const ny = Math.max(18, Math.min(maxCruiseY, yRef.current + stepY));
+            const nx = Math.max(minX, Math.min(maxX, xRef.current + (dx / dist) * cruiseSpeed * dt));
+            const ny = Math.max(18, Math.min(maxCruiseY, yRef.current + (dy / dist) * cruiseSpeed * dt));
             xRef.current = nx;
             yRef.current = ny;
             setX(nx);
             setYFromFloor(ny);
             onPositionChange?.(nx);
             if (Math.abs(dx) > 4) setFacing(dx > 0 ? 1 : -1);
-            setTiltAngle(Math.max(-14, Math.min(14, (dx / dist) * 10)));
+            setTiltAngle(Math.max(-10, Math.min(10, (dx / dist) * 8)));
           }
         }
       } else {
-        // Hold steady position while user is interacting with chat / speaking
-        setTiltAngle(0);
-        vxRef.current *= 0.82;
+        setTiltAngle((prev) => (Math.abs(prev) < 0.2 ? 0 : prev * 0.85));
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -493,13 +992,10 @@ export function RobotMascot({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [dynamicMode, isOpen, isPlaying, voiceMode, onPositionChange, stopDance]);
+  }, [isOpen, isPlaying, voiceMode, onPositionChange]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    // Interrupt 15s dance & disco cycling immediately on touch/click/drag
-    if (isDancingRef.current || landingForDanceRef.current) {
-      stopDance();
-    }
+    if (tempDancingRef.current) stopTempDance();
     e.currentTarget.setPointerCapture(e.pointerId);
     const now = performance.now();
     dragRef.current = {
@@ -532,9 +1028,7 @@ export function RobotMascot({
     const now = performance.now();
     const samples = dragRef.current.samples;
     samples.push({ t: now, cx: e.clientX, cy: e.clientY });
-    while (samples.length > 8 && now - samples[0].t > 130) {
-      samples.shift();
-    }
+    while (samples.length > 8 && now - samples[0].t > 130) samples.shift();
 
     if (Math.abs(dx) > 4) setFacing(dx >= 0 ? 1 : -1);
     xRef.current = nextX;
@@ -546,8 +1040,7 @@ export function RobotMascot({
     if (samples.length >= 2) {
       const prev = samples[samples.length - 2];
       const dtS = Math.max(0.01, (now - prev.t) / 1000);
-      const instVx = (e.clientX - prev.cx) / dtS;
-      setTiltAngle(Math.max(-22, Math.min(22, -instVx * 0.018)));
+      setTiltAngle(Math.max(-22, Math.min(22, -((e.clientX - prev.cx) / dtS) * 0.018)));
     }
   };
 
@@ -587,14 +1080,11 @@ export function RobotMascot({
     if (Math.hypot(vxRef.current, vyRef.current) > 150) {
       thrownRef.current = true;
       setIsThrown(true);
-      if (vyRef.current > 240) {
-        playThrowSound();
-      }
+      if (vyRef.current > 240) playThrowSound();
     } else {
       thrownRef.current = false;
       setIsThrown(false);
     }
-
     cruiseTargetRef.current = null;
     cruisePauseUntilRef.current = Date.now() + 1400;
   };
@@ -602,478 +1092,299 @@ export function RobotMascot({
   const isListening = voiceMode === 'listening';
   const isThinking = voiceMode === 'thinking';
   const isSearching = voiceMode === 'searching';
-  const isSpeaking = voiceMode === 'speaking';
-  const isArmed = voiceMode === 'armed';
-
-  const isFlying = !isDancing && (yFromFloor > 2 || dragging || isThrown || isLandingForDance);
-  const wingFlapDeg = isDancing ? 18 : Math.sin(wingPhase) * (dragging || isThrown ? 36 : 26) - 6;
-
-  const floatY =
-    dragging || isThrown || isLandingForDance
-      ? 0
-      : isDancing
-      ? -Math.abs(Math.sin(dancePhase)) * 7
-      : Math.sin(floatPhase) * (isListening ? 4.5 : isPlaying ? 5.5 : 4);
-
-  // Rhythmic limb animation during 15s disco dance (doubled legs + waving doubled arms)
-  const leftArmWaveDeg = Math.sin(dancePhase) * 48 - 28;
-  const rightArmWaveDeg = Math.sin(dancePhase + Math.PI) * 48 + 28;
-  const leftFootY = isDancing
-    ? Math.max(0, Math.sin(dancePhase)) * -10
-    : Math.sin(floatPhase * 1.4) * 2;
-  const rightFootY = isDancing
-    ? Math.max(0, Math.sin(dancePhase + Math.PI)) * -10
-    : Math.sin(floatPhase * 1.4 + Math.PI) * 2;
-  const leftFootRot = isDancing ? Math.sin(dancePhase) * 28 : Math.sin(floatPhase) * 8;
-  const rightFootRot = isDancing ? Math.sin(dancePhase + Math.PI) * 28 : Math.sin(floatPhase + Math.PI) * 8;
-
-  const eyeShiftX = !isDancing ? facing * 2 : Math.sin(dancePhase * 0.5) * 2;
-  const eqPulse = isPlaying || isSpeaking || isDancing ? Math.abs(Math.sin(floatPhase * 1.9)) : 0;
+  const eqPulse = isPlaying || voiceMode === 'speaking' || isDancing ? Math.abs(Math.sin(floatPhase * 2.1)) : 0;
 
   const floorOffset = getFloorOffsetPx(hasBottomPlayer);
-  const shadowScale = Math.max(0.28, 1 - yFromFloor / 420);
-  const shadowOpacity = Math.max(0.12, 0.72 - yFromFloor / 460);
+  const shadowScale = Math.max(0.3, 1 - yFromFloor / 400);
+  const shadowOpacity = Math.max(0.14, 0.72 - yFromFloor / 440);
 
   const winW = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const nearRightHalf = x + ROBOT_WIDTH / 2 > winW / 2;
   const statusBubbleMaxW = nearRightHalf
     ? Math.max(150, Math.min(230, x + ROBOT_WIDTH - 12))
     : Math.max(150, Math.min(230, winW - 12 - x));
-  const listenBubbleW = Math.min(256, Math.max(200, winW - 24));
-  const clampedListenScreenLeft = Math.max(
-    12,
-    Math.min(winW - 12 - listenBubbleW, x + ROBOT_WIDTH / 2 - listenBubbleW / 2)
-  );
-  const listenOffsetLeft = clampedListenScreenLeft - x;
-  const effectiveHeight = isDancing ? ROBOT_HEIGHT + 28 : ROBOT_HEIGHT;
+  const listenBubbleW = Math.min(260, Math.max(200, winW - 24));
+  const listenOffsetLeft =
+    Math.max(12, Math.min(winW - 12 - listenBubbleW, x + ROBOT_WIDTH / 2 - listenBubbleW / 2)) - x;
   const nearTopEdge =
     typeof window !== 'undefined' &&
-    floorOffset + yFromFloor + effectiveHeight > window.innerHeight - 150;
+    floorOffset + yFromFloor + ROBOT_HEIGHT > window.innerHeight - 150;
+
+  const arcPoints = useMemo(() => {
+    if (!shot || shot.kind !== 'arc') return '';
+    const steps = 6;
+    const pts: string[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const px = shot.fromX + (shot.toX - shot.fromX) * t;
+      const py = shot.fromY + (shot.toY - shot.fromY) * t;
+      const jitter = i === 0 || i === steps ? 0 : (i % 2 === 0 ? -10 : 10);
+      pts.push(`${Math.round(px + jitter * 0.4)},${Math.round(py + jitter)}`);
+    }
+    return pts.join(' ');
+  }, [shot]);
+
+  const danceClass = isDancing ? `demon-dance-${danceStyleIdx}` : !dragging && !isThrown ? 'animate-demon-bob' : '';
 
   return (
-    <div
-      style={{
-        left: `${Math.round(x)}px`,
-        bottom: `${floorOffset}px`,
-        width: `${ROBOT_WIDTH}px`,
-      }}
-      className="fixed z-40 pointer-events-none select-none"
-    >
-      {/* Local disco light glow effect around robot during dance */}
-      {isDancing && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -inset-8 rounded-full bg-gradient-to-r from-red-500/35 via-orange-500/35 to-pink-500/35 blur-xl animate-pulse"
-        />
+    <>
+      {/* Dynamic Mode Combat Layer: Creatures + Energy Bolt / Electric Arc + Impact Sparks */}
+      {(creature || shot || sparks.length > 0) && (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[39] overflow-hidden">
+          {creature && (
+            <div
+              style={{
+                left: `${Math.round(creature.x)}px`,
+                bottom: `${floorOffset + Math.round(creature.y)}px`,
+                transform: `scaleX(${creature.facing})`,
+              }}
+              className="absolute"
+            >
+              <PixelCreatureSprite
+                kind={creature.kind}
+                flap={Math.sin(creature.flapPhase) > 0}
+              />
+            </div>
+          )}
+
+          {shot && (
+            <svg className="pixelated fixed inset-0 h-full w-full" shapeRendering="crispEdges">
+              {shot.kind === 'bolt' ? (
+                <>
+                  <line
+                    x1={shot.fromX}
+                    y1={shot.fromY}
+                    x2={shot.toX}
+                    y2={shot.toY}
+                    stroke="#FF2A3B"
+                    strokeWidth="6"
+                    opacity="0.45"
+                  />
+                  <line
+                    x1={shot.fromX}
+                    y1={shot.fromY}
+                    x2={shot.toX}
+                    y2={shot.toY}
+                    stroke="#FF7B54"
+                    strokeWidth="2.5"
+                  />
+                </>
+              ) : (
+                <>
+                  <polyline
+                    points={arcPoints}
+                    fill="none"
+                    stroke="#FF2A3B"
+                    strokeWidth="5"
+                    opacity="0.55"
+                  />
+                  <polyline
+                    points={arcPoints}
+                    fill="none"
+                    stroke="#E6E6EE"
+                    strokeWidth="2"
+                  />
+                </>
+              )}
+              <rect
+                x={shot.fromX - 6}
+                y={shot.fromY - 6}
+                width="12"
+                height="12"
+                fill="#FF7B54"
+                opacity="0.85"
+              />
+            </svg>
+          )}
+
+          {sparks.map((sp, i) => (
+            <span
+              key={i}
+              style={{
+                left: `${Math.round(sp.x)}px`,
+                top: `${Math.round(sp.y)}px`,
+                width: `${sp.size}px`,
+                height: `${sp.size}px`,
+                backgroundColor: sp.color,
+                opacity: Math.max(0, 1 - sp.life / sp.maxLife),
+              }}
+              className="absolute"
+            />
+          ))}
+        </div>
       )}
 
-      {/* Dynamic floor shadow */}
+      {/* Main Demon Robot Overlay */}
       <div
-        aria-hidden="true"
         style={{
-          transform: `scaleX(${(isDancing ? 1.25 : shadowScale).toFixed(2)})`,
-          opacity: (isDancing ? 0.85 : shadowOpacity).toFixed(2),
-          backgroundColor: isListening ? 'var(--accent-color)' : isOpen || isPlaying ? 'var(--accent-soft)' : 'rgba(0,0,0,0.8)',
+          left: `${Math.round(x)}px`,
+          bottom: `${floorOffset}px`,
+          width: `${ROBOT_WIDTH}px`,
         }}
-        className="pointer-events-none mx-auto h-2.5 w-12 rounded-full blur-md transition-colors"
-      />
-
-      {/* Thought / Status Bubble */}
-      {(isThinking || isSearching || Boolean(statusText)) && !isListening && (
-        <div
-          aria-live="polite"
-          className={`pointer-events-none absolute z-50 flex flex-col ${
-            nearRightHalf ? 'right-0 items-end' : 'left-0 items-start'
-          }`}
-          style={
-            nearTopEdge
-              ? { top: `calc(100% + 10px - ${Math.round(yFromFloor)}px)` }
-              : { bottom: `${Math.round(yFromFloor) + effectiveHeight + 12}px` }
-          }
-        >
-          <div
-            style={{ maxWidth: `${Math.round(statusBubbleMaxW)}px` }}
-            className="flex items-center gap-2 rounded-2xl border border-white/[0.12] bg-[#19191F] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] shadow-[0_12px_28px_rgba(0,0,0,0.65)]"
-          >
-            {statusText ? (
-              <span className="line-clamp-2 leading-snug break-words [overflow-wrap:anywhere]">{statusText}</span>
-            ) : isSearching ? (
-              <>
-                <Search className="h-3.5 w-3.5 shrink-0 text-[var(--accent-color)]" aria-hidden="true" />
-                <span className="whitespace-nowrap">Searching…</span>
-              </>
-            ) : (
-              <>
-                <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-color)] [animation-delay:-0.25s]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-color)] [animation-delay:-0.12s]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-color)]" />
-                </span>
-                <span className="whitespace-nowrap">Thinking…</span>
-              </>
-            )}
-          </div>
-          {!nearTopEdge && (
-            <div className={`mt-1 flex flex-col gap-1 ${nearRightHalf ? 'mr-4 items-end' : 'ml-4 items-start'}`}>
-              <span className="block h-2.5 w-2.5 rounded-full border border-white/[0.1] bg-[#19191F] shadow-sm" />
-              <span
-                className={`block h-1.5 w-1.5 rounded-full border border-white/[0.1] bg-[#121217] shadow-sm ${
-                  nearRightHalf ? 'mr-1' : 'ml-1'
-                }`}
-              />
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Live Voice Transcript Bubble */}
-      {isListening && (
-        <div
-          className="pointer-events-auto absolute z-50 rounded-2xl border border-[var(--accent-color)]/50 bg-[#121217] p-3 shadow-[0_14px_40px_rgba(0,0,0,0.75)]"
-          style={{
-            left: `${Math.round(listenOffsetLeft)}px`,
-            width: `${Math.round(listenBubbleW)}px`,
-            ...(nearTopEdge
-              ? { top: `calc(100% + 12px - ${Math.round(yFromFloor)}px)` }
-              : { bottom: `${Math.round(yFromFloor) + effectiveHeight + 16}px` }),
-          }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--accent-color)]">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent-color)]" />
-              Listening…
-            </span>
-          </div>
-
-          <p className="mt-1.5 min-h-[20px] break-words text-xs leading-relaxed text-[#F4F1F2]">
-            {liveTranscript.trim() || 'Speak your command now…'}
-          </p>
-
-          {(liveTranscript.trim() || silenceProgress > 0) && (
-            <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.1]">
-              <div
-                className="h-full rounded-full bg-[var(--accent-color)] transition-[width] duration-75"
-                style={{ width: `${Math.max(0, (1 - silenceProgress) * 100)}%` }}
-              />
-            </div>
-          )}
-          <p className="mt-1 font-mono text-[10px] text-[#A1A1AA] tabular-nums">
-            {liveTranscript.trim()
-              ? `Auto-sending in ${Math.max(1, Math.ceil((1 - silenceProgress) * 3))}s of silence`
-              : silenceProgress > 0
-              ? `Picking randomly in ${Math.max(1, Math.ceil((1 - silenceProgress) * 5))}s…`
-              : 'Pause for 3s when done'}
-          </p>
-        </div>
-      )}
-
-      {/* Robot Body */}
-      <button
-        type="button"
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        aria-label={
-          isDancing
-            ? 'Justice is dancing — tap to interrupt and chat'
-            : isListening
-            ? 'Justice is listening — tap to open'
-            : isOpen
-            ? 'Close Justice robot assistant'
-            : 'Open Justice robot assistant'
-        }
-        aria-expanded={isOpen}
-        title={isDancing ? 'Disco mode! Tap or drag to stop' : 'Tap to chat · Drag & throw me!'}
-        style={{
-          transform: `translateY(${(-yFromFloor + floatY).toFixed(1)}px) rotate(${tiltAngle.toFixed(
-            1
-          )}deg) scale(${squash.sx.toFixed(2)}, ${squash.sy.toFixed(2)})`,
-        }}
-        className="pointer-events-auto relative -mt-3 flex touch-none cursor-grab flex-col items-center outline-none group active:cursor-grabbing"
+        className="pointer-events-none fixed z-40 select-none"
       >
-        {isListening && (
-          <>
-            <span className="pointer-events-none absolute top-4 h-16 w-16 animate-ping rounded-2xl border border-[var(--accent-color)]/50" />
-            <span className="pointer-events-none absolute top-3 h-18 w-18 animate-pulse rounded-2xl border border-[var(--accent-color)]/30" />
-          </>
+        {/* Subtle crimson dance floor glow */}
+        {isDancing && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-6 bg-[#FF2A3B]/20 blur-xl animate-pulse"
+          />
         )}
 
-        {/* Antenna Horns */}
-        <div className="relative flex h-4.5 w-11 items-end justify-between px-0.5">
-          <svg aria-hidden="true" viewBox="0 0 12 16" className="h-4 w-3 -mb-1" fill="none">
-            <path
-              d="M9 15C5 13 2.5 8.5 3.5 1.5C6 4.5 8.5 8 10.5 15"
-              fill={isListening || isDancing ? 'var(--accent-color)' : '#26262F'}
-              stroke={isListening || isDancing ? '#F18A48' : 'rgba(255,255,255,0.16)'}
-              strokeWidth="0.9"
-            />
-          </svg>
-          <span
-            className={`mb-0.5 h-2 w-2 rounded-full border border-white/20 transition-all ${
-              isListening
-                ? 'scale-125 bg-[#F18A48]'
-                : isDancing
-                ? 'scale-125 bg-[var(--accent-color)] animate-pulse'
-                : isArmed
-                ? 'bg-[#34d399]'
-                : isOpen || isPlaying || isSpeaking
-                ? 'bg-[var(--accent-color)]'
-                : 'bg-[var(--accent-soft)]'
-            }`}
-          />
-          <svg aria-hidden="true" viewBox="0 0 12 16" className="h-4 w-3 -mb-1 -scale-x-100" fill="none">
-            <path
-              d="M9 15C5 13 2.5 8.5 3.5 1.5C6 4.5 8.5 8 10.5 15"
-              fill={isListening || isDancing ? 'var(--accent-color)' : '#26262F'}
-              stroke={isListening || isDancing ? '#F18A48' : 'rgba(255,255,255,0.16)'}
-              strokeWidth="0.9"
-            />
-          </svg>
-        </div>
-
-        {/* Robot Head + Wings + 2x Dance Arms & Hands */}
+        {/* Ground Shadow */}
         <div
-          className={`relative flex h-13 w-13 items-center justify-center rounded-2xl border transition-colors ${
-            isListening || isDancing
-              ? 'border-[var(--accent-color)]/80 bg-gradient-to-b from-[#2A1419] to-[#0E090B] shadow-[0_12px_28px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(241,138,72,0.18)]'
-              : 'border-white/[0.14] bg-gradient-to-b from-[#22222A] to-[#121217] shadow-[0_10px_28px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.1)]'
-          }`}
-        >
-          {/* Flight Wings (hidden cleanly while arms come out in dance mode) */}
-          {!isDancing && (
-            <>
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 26"
-                style={{
-                  transform: `rotate(${wingFlapDeg.toFixed(1)}deg) scale(${isFlying ? 1.08 : 0.86})`,
-                  transformOrigin: '22px 14px',
-                }}
-                className="pointer-events-none absolute -left-[20px] top-1/2 -mt-3.5 h-6 w-5.5 transition-opacity"
-                fill="none"
-              >
-                <path
-                  d="M22 14C15 11 9 5 2 3C4 9 7 13 11 15C7 16 4 19 3 23C9 22 16 19 22 17Z"
-                  fill={isFlying ? 'var(--accent-soft)' : '#1E1E26'}
-                  stroke={isFlying ? '#F18A48' : 'rgba(255,255,255,0.18)'}
-                  strokeWidth="1.1"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M20 15C14 13 9 9 5 6"
-                  stroke={isFlying ? 'var(--accent-color)' : 'rgba(255,255,255,0.1)'}
-                  strokeWidth="0.9"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 26"
-                style={{
-                  transform: `rotate(${(-wingFlapDeg).toFixed(1)}deg) scale(${isFlying ? 1.08 : 0.86})`,
-                  transformOrigin: '2px 14px',
-                }}
-                className="pointer-events-none absolute -right-[20px] top-1/2 -mt-3.5 h-6 w-5.5 transition-opacity"
-                fill="none"
-              >
-                <g transform="translate(24 0) scale(-1 1)">
-                  <path
-                    d="M22 14C15 11 9 5 2 3C4 9 7 13 11 15C7 16 4 19 3 23C9 22 16 19 22 17Z"
-                    fill={isFlying ? 'var(--accent-soft)' : '#1E1E26'}
-                    stroke={isFlying ? '#F18A48' : 'rgba(255,255,255,0.18)'}
-                    strokeWidth="1.1"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M20 15C14 13 9 9 5 6"
-                    stroke={isFlying ? 'var(--accent-color)' : 'rgba(255,255,255,0.1)'}
-                    strokeWidth="0.9"
-                    strokeLinecap="round"
-                  />
-                </g>
-              </svg>
-            </>
-          )}
+          aria-hidden="true"
+          style={{
+            transform: `scaleX(${(isDancing ? 1.2 : shadowScale).toFixed(2)})`,
+            opacity: (isDancing ? 0.85 : shadowOpacity).toFixed(2),
+            backgroundColor: isListening || isCharging ? '#FF2A3B' : '#000000',
+          }}
+          className="pointer-events-none mx-auto h-2 w-12 blur-sm transition-colors"
+        />
 
-          {/* Funny Double-Sized Arms & Waving Hands during 15s Disco Dance */}
-          {isDancing && (
-            <>
-              <div
-                aria-hidden="true"
-                style={{
-                  transform: `rotate(${leftArmWaveDeg.toFixed(1)}deg)`,
-                  transformOrigin: 'right center',
-                }}
-                className="pointer-events-none absolute -left-[34px] top-1/2 -mt-2.5 flex items-center"
-              >
-                <div className="h-4.5 w-4.5 rounded-full border-2 border-[var(--accent-color)] bg-[#19191F] shadow-md" />
-                <div className="-ml-0.5 h-2.5 w-5 rounded-full border border-white/20 bg-[var(--accent-soft)]" />
-              </div>
-              <div
-                aria-hidden="true"
-                style={{
-                  transform: `rotate(${rightArmWaveDeg.toFixed(1)}deg)`,
-                  transformOrigin: 'left center',
-                }}
-                className="pointer-events-none absolute -right-[34px] top-1/2 -mt-2.5 flex items-center"
-              >
-                <div className="-mr-0.5 h-2.5 w-5 rounded-full border border-white/20 bg-[var(--accent-soft)]" />
-                <div className="h-4.5 w-4.5 rounded-full border-2 border-[var(--accent-color)] bg-[#19191F] shadow-md" />
-              </div>
-            </>
-          )}
-
-          {/* Side ear pods */}
-          <span
-            className={`absolute -left-1.5 top-1/2 h-4 w-1.5 -translate-y-1/2 rounded-l-md transition-colors ${
-              isListening || isDancing
-                ? 'bg-[var(--accent-color)]'
-                : 'bg-[var(--accent-soft)] group-hover:bg-[var(--accent-color)]'
-            }`}
-          />
-          <span
-            className={`absolute -right-1.5 top-1/2 h-4 w-1.5 -translate-y-1/2 rounded-r-md transition-colors ${
-              isListening || isDancing
-                ? 'bg-[var(--accent-color)]'
-                : 'bg-[var(--accent-soft)] group-hover:bg-[var(--accent-color)]'
-            }`}
-          />
-
-          {/* Visor screen */}
+        {/* Thought / Status Bubble */}
+        {(isThinking || isSearching || Boolean(statusText)) && !isListening && (
           <div
-            className={`flex h-8 w-10 flex-col items-center justify-center gap-1 rounded-xl border bg-[#09090C] shadow-inner transition-colors ${
-              isListening || isDancing ? 'border-[var(--accent-color)]/75' : 'border-white/[0.1]'
+            aria-live="polite"
+            className={`pointer-events-none absolute z-50 flex flex-col ${
+              nearRightHalf ? 'right-0 items-end' : 'left-0 items-start'
             }`}
+            style={
+              nearTopEdge
+                ? { top: `calc(100% + 10px - ${Math.round(yFromFloor)}px)` }
+                : { bottom: `${Math.round(yFromFloor) + ROBOT_HEIGHT + 12}px` }
+            }
           >
-            {isListening ? (
-              <Mic className="h-5 w-5 animate-pulse text-[var(--accent-color)]" aria-hidden="true" />
-            ) : isBouncedFace ? (
-              <div className="flex items-center gap-1.5 font-mono text-xs font-black leading-none text-[var(--accent-color)]">
-                <span>&gt;</span>
-                <span>&lt;</span>
-              </div>
-            ) : isDancing ? (
-              /* Cheeky happy disco eyes + grin */
-              <div className="flex flex-col items-center gap-0.5">
-                <div className="flex items-center gap-2 font-mono text-[11px] font-black leading-none text-[var(--accent-color)]">
-                  <span>^</span>
-                  <span>^</span>
-                </div>
-                <span className="block h-1.5 w-3.5 rounded-b-full bg-[var(--accent-color)]" />
-              </div>
-            ) : isThrown || dragging ? (
-              <div className="flex flex-col items-center gap-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="block h-2.5 w-2.5 rounded-full border-2 border-[var(--accent-color)]" />
-                  <span className="block h-2.5 w-2.5 rounded-full border-2 border-[var(--accent-color)]" />
-                </div>
-                <span className="block h-1 w-1 rounded-full bg-[#F18A48]" />
-              </div>
-            ) : isSearching ? (
-              <Search className="h-4.5 w-4.5 animate-pulse text-[var(--accent-color)]" aria-hidden="true" />
-            ) : isThinking ? (
-              <div className="flex items-center gap-1">
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-color)] [animation-delay:-0.2s]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-color)] [animation-delay:-0.1s]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent-color)]" />
-              </div>
-            ) : isSpeaking ? (
-              <div className="flex h-5 items-center gap-0.5">
-                {[0.5, 1, 0.7, 0.9, 0.45].map((m, i) => (
-                  <span
-                    key={i}
-                    className={`w-1 rounded-full transition-all duration-75 ${
-                      i === 2 ? 'bg-[#F18A48]' : 'bg-[var(--accent-color)]'
-                    }`}
-                    style={{ height: `${Math.max(4, Math.round((4 + eqPulse * 14) * m))}px` }}
-                  />
-                ))}
-              </div>
-            ) : (
-              <>
-                <div
-                  className="flex items-center gap-2 transition-transform duration-150"
-                  style={{ transform: `translateX(${eyeShiftX}px)` }}
-                >
-                  <span
-                    className="block w-2 rounded-full bg-[var(--accent-color)] transition-all duration-100"
-                    style={{
-                      height: blink ? '2px' : isPlaying ? `${6 + eqPulse * 4}px` : '8px',
-                    }}
-                  />
-                  <span
-                    className="block w-2 rounded-full bg-[var(--accent-color)] transition-all duration-100"
-                    style={{
-                      height: blink ? '2px' : isPlaying ? `${6 + (1 - eqPulse) * 4}px` : '8px',
-                    }}
-                  />
-                </div>
-                <span
-                  className={`h-0.5 rounded-full transition-all ${
-                    isOpen
-                      ? 'w-3.5 bg-[#F4F1F2]'
-                      : 'w-2.5 bg-[var(--accent-soft)] group-hover:w-3.5 group-hover:bg-[var(--accent-color)]'
-                  }`}
-                />
-              </>
-            )}
-          </div>
-
-          {isArmed && (
-            <span
-              title="Listening for your wake phrases"
-              className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-[#09090C] bg-emerald-500 text-white shadow-md"
+            <div
+              style={{ maxWidth: `${Math.round(statusBubbleMaxW)}px` }}
+              className="hud-panel-sm flex items-center gap-2 border-[#FF2A3B]/55 bg-[#16161C] px-3 py-2 font-mono text-[11px] font-medium text-[#E6E6EE] shadow-[0_12px_28px_rgba(0,0,0,0.75)]"
             >
-              <Mic className="h-2.5 w-2.5" aria-hidden="true" />
-            </span>
-          )}
-        </div>
+              {statusText ? (
+                <span className="line-clamp-2 leading-snug break-words [overflow-wrap:anywhere]">{statusText}</span>
+              ) : isSearching ? (
+                <>
+                  <Search className="h-3.5 w-3.5 shrink-0 text-[#FF2A3B]" aria-hidden="true" />
+                  <span className="whitespace-nowrap">SCANNING…</span>
+                </>
+              ) : (
+                <>
+                  <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
+                    <span className="h-1.5 w-1.5 animate-pulse bg-[#FF2A3B]" />
+                    <span className="h-1.5 w-1.5 animate-pulse bg-[#FF5533] [animation-delay:120ms]" />
+                    <span className="h-1.5 w-1.5 animate-pulse bg-[#FF7B54] [animation-delay:240ms]" />
+                  </span>
+                  <span className="whitespace-nowrap">THINKING…</span>
+                </>
+              )}
+            </div>
+          </div>
+        )}
 
-        {/* Mechanical Legs & Feet — Doubles in size (2x) during 15s Funny Dance! */}
-        <div
-          className={`mt-0.5 flex items-start transition-all duration-200 ${
-            isDancing ? 'gap-3.5' : 'gap-3'
-          }`}
+        {/* Live Voice Transcript Bubble */}
+        {isListening && (
+          <div
+            className="hud-panel-sm pointer-events-auto absolute z-50 border-[#FF2A3B] bg-[#0F0F12] p-3 shadow-[0_14px_40px_rgba(0,0,0,0.85)]"
+            style={{
+              left: `${Math.round(listenOffsetLeft)}px`,
+              width: `${Math.round(listenBubbleW)}px`,
+              ...(nearTopEdge
+                ? { top: `calc(100% + 12px - ${Math.round(yFromFloor)}px)` }
+                : { bottom: `${Math.round(yFromFloor) + ROBOT_HEIGHT + 16}px` }),
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FF2A3B]">
+                <span className="h-2 w-2 animate-hud-pulse bg-[#FF2A3B]" />
+                Listening
+              </span>
+            </div>
+
+            <p className="mt-1.5 min-h-[20px] break-words text-xs leading-relaxed text-[#E6E6EE]">
+              {liveTranscript.trim() || 'Speak your command now…'}
+            </p>
+
+            {(liveTranscript.trim() || silenceProgress > 0) && (
+              <div className="mt-2 h-1.5 overflow-hidden bg-[#2C2C36]">
+                <div
+                  className="h-full bg-gradient-to-r from-[#FF2A3B] to-[#FF5533] transition-[width] duration-75"
+                  style={{ width: `${Math.max(0, (1 - silenceProgress) * 100)}%` }}
+                />
+              </div>
+            )}
+            <p className="mt-1 font-mono text-[10px] text-[#7E7E90] tabular-nums">
+              {liveTranscript.trim()
+                ? `Auto-sending in ${Math.max(1, Math.ceil((1 - silenceProgress) * 3))}s`
+                : silenceProgress > 0
+                ? `Picking randomly in ${Math.max(1, Math.ceil((1 - silenceProgress) * 5))}s…`
+                : 'Pause 3s when done'}
+            </p>
+          </div>
+        )}
+
+        {/* Robot Interactive Trigger */}
+        <button
+          type="button"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          aria-label={
+            isDancing
+              ? 'Justice demon robot is dancing — tap to chat'
+              : isListening
+              ? 'Justice is listening — tap to open'
+              : isOpen
+              ? 'Close Justice assistant'
+              : 'Open Justice assistant'
+          }
+          aria-expanded={isOpen}
+          title={
+            effectiveMode === 'dynamic'
+              ? 'Dynamic mode · Tap to chat or drag & throw!'
+              : effectiveMode === 'dance'
+              ? 'Dance mode · Tap to chat!'
+              : 'Tap to chat · Drag & throw'
+          }
+          style={{
+            transform: `translateY(${(-yFromFloor).toFixed(1)}px) rotate(${tiltAngle.toFixed(
+              1
+            )}deg) scale(${squash.sx.toFixed(2)}, ${squash.sy.toFixed(2)})`,
+          }}
+          className="pointer-events-auto relative -mt-2 flex touch-none cursor-grab flex-col items-center outline-none active:cursor-grabbing"
         >
-          <div
-            style={{
-              transform: `translateY(${leftFootY.toFixed(1)}px) rotate(${leftFootRot.toFixed(1)}deg)`,
-              transformOrigin: 'top center',
-            }}
-            className="flex flex-col items-center"
-          >
-            {isDancing && (
-              <span className="block h-5 w-2.5 rounded-sm border border-white/[0.16] bg-[var(--accent-soft)]" />
-            )}
-            <span
-              className={`block rounded-b-md rounded-t-sm border transition-all duration-200 ${
-                isDancing
-                  ? 'h-4 w-6 border-[var(--accent-color)]/70 bg-[#19191F]'
-                  : 'h-2 w-3.5 border-white/[0.14] bg-[#19191F]'
-              }`}
+          {isListening && (
+            <span className="pointer-events-none absolute inset-0 animate-ping border-2 border-[#FF2A3B]/55" />
+          )}
+
+          <div className={`relative ${danceClass}`}>
+            <DemonRobotPixelSprite
+              mood={mood}
+              voiceMode={voiceMode}
+              isPlaying={isPlaying}
+              isDancing={isDancing}
+              isVictory={isVictory}
+              isCharging={isCharging}
+              isBounced={isBouncedFace}
+              isThrown={isThrown || dragging}
+              blink={blink}
+              eqPulse={eqPulse}
+              wingFrame={wingFrame}
+              scanOffset={scanOffset}
+              facing={facing}
+              showCannon={isDynamic && (isCharging || Boolean(shot) || Boolean(creature))}
             />
-          </div>
-          <div
-            style={{
-              transform: `translateY(${rightFootY.toFixed(1)}px) rotate(${rightFootRot.toFixed(1)}deg)`,
-              transformOrigin: 'top center',
-            }}
-            className="flex flex-col items-center"
-          >
-            {isDancing && (
-              <span className="block h-5 w-2.5 rounded-sm border border-white/[0.16] bg-[var(--accent-soft)]" />
+
+            {voiceMode === 'armed' && (
+              <span
+                title="Wake phrase ready"
+                className="absolute -right-0.5 top-0 flex h-4 w-4 items-center justify-center border border-[#0F0F12] bg-emerald-500 text-[#0F0F12]"
+              >
+                <Mic className="h-2.5 w-2.5" aria-hidden="true" />
+              </span>
             )}
-            <span
-              className={`block rounded-b-md rounded-t-sm border transition-all duration-200 ${
-                isDancing
-                  ? 'h-4 w-6 border-[var(--accent-color)]/70 bg-[#19191F]'
-                  : 'h-2 w-3.5 border-white/[0.14] bg-[#19191F]'
-              }`}
-            />
           </div>
-        </div>
-      </button>
-    </div>
+        </button>
+      </div>
+    </>
   );
 }
