@@ -146,6 +146,7 @@ export function FloatingAIChat({
     promptText: string;
   } | null>(null);
   const [robotStatus, setRobotStatus] = useState<string | null>(null);
+  const messagesScrollRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const pendingChoiceRef = useRef<{
     candidates: AssistantPlaylistRef[];
@@ -869,7 +870,10 @@ export function FloatingAIChat({
   useEffect(() => {
     if (isOpen) {
       window.requestAnimationFrame(() => {
-        endRef.current?.scrollIntoView({ behavior: 'smooth' });
+        const container = messagesScrollRef.current;
+        if (container) {
+          container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+        }
       });
     }
   }, [isOpen, messages.length, loading, runningActions, voice.liveTranscript, pendingPlaylistChoice, pendingMergeDelete]);
@@ -927,14 +931,14 @@ export function FloatingAIChat({
         <aside
           role="dialog"
           aria-label="Justice music assistant"
-          className={`hud-panel hud-reticles fixed right-3 z-50 flex flex-col overflow-hidden border-[#2C2C36] bg-[#16161C] shadow-[0_24px_80px_rgba(0,0,0,0.85)] transition-all duration-200 md:right-5 ${
-            player.currentTrack
-              ? 'bottom-[calc(7.75rem+env(safe-area-inset-bottom,0px))] md:bottom-[175px]'
-              : 'bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] md:bottom-[110px]'
-          } ${
+          className={`hud-panel hud-reticles fixed left-3 right-3 z-50 flex flex-col overflow-hidden border-[#2C2C36] bg-[#16161C] shadow-[0_24px_80px_rgba(0,0,0,0.85)] transition-all duration-200 sm:left-auto sm:right-4 md:right-6 ${
             expanded
-              ? 'h-[min(78vh,740px)] w-[min(760px,calc(100vw-32px))]'
-              : 'h-[min(560px,calc(100vh-220px))] w-[min(450px,calc(100vw-24px))]'
+              ? player.currentTrack
+                ? 'bottom-[calc(7.75rem+env(safe-area-inset-bottom,0px))] h-[calc(100dvh-10rem)] max-h-[calc(100dvh-9.25rem)] sm:w-[min(700px,calc(100vw-32px))] md:bottom-[92px] md:h-[min(760px,calc(100dvh-152px))] md:max-h-[calc(100dvh-152px)] md:w-[min(1040px,calc(100vw-288px))]'
+                : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] h-[calc(100dvh-7rem)] max-h-[calc(100dvh-6.25rem)] sm:w-[min(700px,calc(100vw-32px))] md:bottom-[24px] md:h-[min(780px,calc(100dvh-88px))] md:max-h-[calc(100dvh-88px)] md:w-[min(1040px,calc(100vw-288px))]'
+              : player.currentTrack
+              ? 'bottom-[calc(7.75rem+env(safe-area-inset-bottom,0px))] h-[min(540px,calc(100dvh-10rem))] max-h-[calc(100dvh-9.25rem)] sm:w-[min(600px,calc(100vw-32px))] md:bottom-[178px] md:h-[min(580px,calc(100dvh-236px))] md:max-h-[calc(100dvh-236px)] md:w-[min(820px,calc(100vw-288px))]'
+              : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] h-[min(560px,calc(100dvh-7rem))] max-h-[calc(100dvh-6.25rem)] sm:w-[min(600px,calc(100vw-32px))] md:bottom-[108px] md:h-[min(620px,calc(100dvh-168px))] md:max-h-[calc(100dvh-168px)] md:w-[min(820px,calc(100vw-288px))]'
           }`}
         >
           {/* Header */}
@@ -1043,7 +1047,7 @@ export function FloatingAIChat({
           ) : (
             <>
               {/* Messages */}
-              <div className="flex-1 space-y-3.5 overflow-y-auto p-4">
+              <div ref={messagesScrollRef} className="flex-1 space-y-3.5 overflow-y-auto p-4">
                 {voice.voiceError && (
                   <div
                     role="alert"

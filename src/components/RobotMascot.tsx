@@ -2394,7 +2394,10 @@ export function RobotMascot({
     if (!dragRef.current.active) return;
     const dx = e.clientX - dragRef.current.startClientX;
     const dy = e.clientY - dragRef.current.startClientY;
-    if (Math.hypot(dx, dy) > 7) dragRef.current.moved = true;
+    if (!dragRef.current.moved) {
+      if (Math.hypot(dx, dy) <= 12) return;
+      dragRef.current.moved = true;
+    }
 
     const { minX, maxX, maxY } = getBounds();
     const nextX = Math.max(minX, Math.min(maxX, dragRef.current.originX + dx));
@@ -2730,7 +2733,7 @@ export function RobotMascot({
           bottom: `${floorOffset}px`,
           width: `${ROBOT_WIDTH}px`,
         }}
-        className="pointer-events-none fixed z-40 select-none"
+        className="pointer-events-none fixed z-[45] select-none"
       >
         {isOverdrive && (
           <div
@@ -2843,6 +2846,12 @@ export function RobotMascot({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onTap();
+            }
+          }}
           aria-label={
             isBirdForm
               ? 'Justice companion transformed into Crimson Bird — tap to chat or grab to interrupt'
