@@ -33,11 +33,11 @@ export function StorageDonutGauge({
   const dashOffset = circumference * (1 - ratio);
 
   const tables = [
-    { label: 'songs', bytes: tableSizes.songs, color: '#e85d3f' },
-    { label: 'playlist_items', bytes: tableSizes.playlist_items, color: '#10b981' },
-    { label: 'playlists', bytes: tableSizes.playlists, color: '#38bdf8' },
-    { label: 'user_playlists', bytes: tableSizes.user_playlists, color: '#f59e0b' },
-    { label: 'youtube_quota_logs', bytes: tableSizes.youtube_quota_logs, color: '#a1a1aa' },
+    { label: 'songs', bytes: tableSizes.songs, color: '#E8926A' },
+    { label: 'playlist_items', bytes: tableSizes.playlist_items, color: '#6EC4A7' },
+    { label: 'playlists', bytes: tableSizes.playlists, color: '#7DA6D6' },
+    { label: 'user_playlists', bytes: tableSizes.user_playlists, color: '#E8926A' },
+    { label: 'youtube_quota_logs', bytes: tableSizes.youtube_quota_logs, color: '#B5ACBE' },
   ];
   const maxTableBytes = Math.max(1, ...tables.map((t) => t.bytes));
 
@@ -59,7 +59,7 @@ export function StorageDonutGauge({
               cy="65"
               r={radius}
               fill="none"
-              stroke={ratio >= 0.85 ? '#f59e0b' : '#e85d3f'}
+              stroke={ratio >= 0.85 ? '#E8926A' : '#E8926A'}
               strokeWidth="12"
               strokeLinecap="round"
               strokeDasharray={circumference}
@@ -67,26 +67,26 @@ export function StorageDonutGauge({
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span className="font-mono text-xl font-bold text-[#F4F1F2] tabular-nums">{pct}%</span>
-            <span className="text-[10px] text-[#A1A1AA]">of 500 MB</span>
+            <span className="font-mono text-xl font-bold text-[#EDE7EC] tabular-nums">{pct}%</span>
+            <span className="text-[10px] text-[#B5ACBE]">of 500 MB</span>
           </div>
         </div>
 
         <div className="grid flex-1 gap-2 sm:grid-cols-2">
-          <div className="rounded-xl border border-white/[0.06] bg-[#09090C] p-3">
-            <p className="text-[11px] text-[#A1A1AA]">Used (Postgres)</p>
-            <p className="mt-0.5 font-mono text-lg font-bold text-[#F4F1F2] tabular-nums">
+          <div className="rounded-xl border border-[#312B3E]/70 bg-[#121016] p-3">
+            <p className="text-[11px] text-[#B5ACBE]">Used (Postgres)</p>
+            <p className="mt-0.5 font-mono text-lg font-bold text-[#EDE7EC] tabular-nums">
               {rpcAvailable ? formatBytesToMb(usedBytes) : '—'}
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.06] bg-[#09090C] p-3">
-            <p className="text-[11px] text-[#A1A1AA]">Remaining (Free Tier)</p>
-            <p className="mt-0.5 font-mono text-lg font-bold text-emerald-400 tabular-nums">
+          <div className="rounded-xl border border-[#312B3E]/70 bg-[#121016] p-3">
+            <p className="text-[11px] text-[#B5ACBE]">Remaining (Free Tier)</p>
+            <p className="mt-0.5 font-mono text-lg font-bold text-[#6EC4A7] tabular-nums">
               {rpcAvailable ? formatBytesToMb(remainingBytes) : '—'}
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.06] bg-[#09090C] px-3 py-2 sm:col-span-2">
-            <p className="text-[11px] text-[#A1A1AA]">
+          <div className="rounded-xl border border-[#312B3E]/70 bg-[#121016] px-3 py-2 sm:col-span-2">
+            <p className="text-[11px] text-[#B5ACBE]">
               {rpcAvailable
                 ? 'Measured live via pg_database_size(current_database())'
                 : 'Run migration 002 in Supabase to enable live pg_database_size() readings.'}
@@ -96,14 +96,14 @@ export function StorageDonutGauge({
       </div>
 
       {rpcAvailable && (
-        <div className="space-y-2 border-t border-white/[0.08] pt-3">
+        <div className="space-y-2 border-t border-[#312B3E] pt-3">
           {tables.map((t) => {
             const barWidth = Math.max(2, Math.round((t.bytes / maxTableBytes) * 100));
             return (
               <div key={t.label} className="space-y-1">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-mono text-[#F4F1F2]">{t.label}</span>
-                  <span className="font-mono text-[#A1A1AA] tabular-nums">{formatBytesToMb(t.bytes)}</span>
+                  <span className="font-mono text-[#EDE7EC]">{t.label}</span>
+                  <span className="font-mono text-[#B5ACBE] tabular-nums">{formatBytesToMb(t.bytes)}</span>
                 </div>
                 <svg viewBox="0 0 100 4" preserveAspectRatio="none" className="h-1.5 w-full overflow-hidden rounded-full">
                   <rect x="0" y="0" width="100" height="4" fill="rgba(255,255,255,0.06)" />
@@ -142,21 +142,21 @@ export function CatalogGrowthChart({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-3 text-[#A1A1AA]">
+        <div className="flex items-center gap-3 text-[#B5ACBE]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-[#e85d3f]" />
+            <span className="h-2 w-2 rounded-sm bg-[#E8926A]" />
             Songs
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-[#38bdf8]" />
+            <span className="h-2 w-2 rounded-sm bg-[#7DA6D6]" />
             Playlists
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-[#10b981]" />
+            <span className="h-2 w-2 rounded-sm bg-[#6EC4A7]" />
             Junction Arrows
           </span>
         </div>
-        <span className="font-mono text-[#F4F1F2] tabular-nums">
+        <span className="font-mono text-[#EDE7EC] tabular-nums">
           {hovered
             ? `${hovered.date.slice(5)}: ${hovered.songs} songs · ${hovered.playlists} playlists · ${hovered.items} arrows`
             : 'Hover bars for daily details'}
@@ -174,7 +174,7 @@ export function CatalogGrowthChart({
           return (
             <g key={step}>
               <line x1={padL} y1={y} x2={width - 10} y2={y} stroke="rgba(255,255,255,0.06)" strokeDasharray="2 3" />
-              <text x={padL - 4} y={y + 3} textAnchor="end" fontSize="9" fill="#71717A" fontFamily="monospace">
+              <text x={padL - 4} y={y + 3} textAnchor="end" fontSize="9" fill="#8B8296" fontFamily="monospace">
                 {Math.round(maxVal * step)}
               </text>
             </g>
@@ -202,16 +202,16 @@ export function CatalogGrowthChart({
                 height={chartH}
                 fill={isHovered ? 'rgba(255,255,255,0.04)' : 'transparent'}
               />
-              <rect x={xBase} y={padT + chartH - hSongs} width={barW} height={hSongs} rx="1" fill="#e85d3f" />
-              <rect x={xBase + barW + 1} y={padT + chartH - hPl} width={barW} height={hPl} rx="1" fill="#38bdf8" />
-              <rect x={xBase + barW * 2 + 2} y={padT + chartH - hItems} width={barW} height={hItems} rx="1" fill="#10b981" />
+              <rect x={xBase} y={padT + chartH - hSongs} width={barW} height={hSongs} rx="1" fill="#E8926A" />
+              <rect x={xBase + barW + 1} y={padT + chartH - hPl} width={barW} height={hPl} rx="1" fill="#7DA6D6" />
+              <rect x={xBase + barW * 2 + 2} y={padT + chartH - hItems} width={barW} height={hItems} rx="1" fill="#6EC4A7" />
               {(i % 2 === 0 || i === data.length - 1) && (
                 <text
                   x={padL + i * groupW + groupW / 2}
                   y={height - 8}
                   textAnchor="middle"
                   fontSize="9"
-                  fill={isHovered ? '#F4F1F2' : '#71717A'}
+                  fill={isHovered ? '#EDE7EC' : '#8B8296'}
                   fontFamily="monospace"
                 >
                   {d.date.slice(5)}
@@ -279,25 +279,25 @@ export function YouTubeQuotaChart({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-3 text-[#A1A1AA]">
+        <div className="flex flex-wrap items-center gap-3 text-[#B5ACBE]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-[#e85d3f]" />
+            <span className="h-2 w-2 rounded-sm bg-[#E8926A]" />
             search.list
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-[#38bdf8]" />
+            <span className="h-2 w-2 rounded-sm bg-[#7DA6D6]" />
             playlistItems.list
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-[#10b981]" />
+            <span className="h-2 w-2 rounded-sm bg-[#6EC4A7]" />
             videos.list
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-[#f59e0b]" />
+            <span className="h-2 w-2 rounded-sm bg-[#E8926A]" />
             playlists.list
           </span>
         </div>
-        <span className="font-mono text-[#F4F1F2] tabular-nums">
+        <span className="font-mono text-[#EDE7EC] tabular-nums">
           {hovered
             ? `${hovered.day.slice(5)}: ${hovered.total.toLocaleString()} / ${dailyLimit.toLocaleString()} u`
             : 'Hover bars for unit breakdown'}
@@ -310,7 +310,7 @@ export function YouTubeQuotaChart({
           return (
             <g key={step}>
               <line x1={padL} y1={y} x2={width - 10} y2={y} stroke="rgba(255,255,255,0.06)" strokeDasharray="2 3" />
-              <text x={padL - 4} y={y + 3} textAnchor="end" fontSize="9" fill="#71717A" fontFamily="monospace">
+              <text x={padL - 4} y={y + 3} textAnchor="end" fontSize="9" fill="#8B8296" fontFamily="monospace">
                 {Math.round(maxVal * step)}
               </text>
             </g>
@@ -345,17 +345,17 @@ export function YouTubeQuotaChart({
                 height={chartH}
                 fill={isHovered ? 'rgba(255,255,255,0.04)' : 'transparent'}
               />
-              {hSearch > 0 && <rect x={x} y={ySearch} width={barW} height={hSearch} fill="#e85d3f" />}
-              {hPlItems > 0 && <rect x={x} y={yPlItems} width={barW} height={hPlItems} fill="#38bdf8" />}
-              {hVideos > 0 && <rect x={x} y={yVideos} width={barW} height={hVideos} fill="#10b981" />}
-              {hPl > 0 && <rect x={x} y={yPl} width={barW} height={hPl} fill="#f59e0b" />}
+              {hSearch > 0 && <rect x={x} y={ySearch} width={barW} height={hSearch} fill="#E8926A" />}
+              {hPlItems > 0 && <rect x={x} y={yPlItems} width={barW} height={hPlItems} fill="#7DA6D6" />}
+              {hVideos > 0 && <rect x={x} y={yVideos} width={barW} height={hVideos} fill="#6EC4A7" />}
+              {hPl > 0 && <rect x={x} y={yPl} width={barW} height={hPl} fill="#E8926A" />}
               {(i % 2 === 0 || i === days.length - 1) && (
                 <text
                   x={padL + i * groupW + groupW / 2}
                   y={height - 8}
                   textAnchor="middle"
                   fontSize="9"
-                  fill={isHovered ? '#F4F1F2' : '#71717A'}
+                  fill={isHovered ? '#EDE7EC' : '#8B8296'}
                   fontFamily="monospace"
                 >
                   {d.day.slice(5)}
@@ -371,7 +371,7 @@ export function YouTubeQuotaChart({
 
 export function HorizontalBarChart({
   items,
-  accentColor = '#e85d3f',
+  accentColor = '#E8926A',
   emptyText = 'No distribution data yet.',
   unitLabel = '',
 }: {
@@ -381,7 +381,7 @@ export function HorizontalBarChart({
   unitLabel?: string;
 }) {
   if (items.length === 0) {
-    return <p className="py-4 text-center text-xs text-[#A1A1AA]">{emptyText}</p>;
+    return <p className="py-4 text-center text-xs text-[#B5ACBE]">{emptyText}</p>;
   }
   const maxVal = Math.max(1, ...items.map((it) => it.value));
 
@@ -392,10 +392,10 @@ export function HorizontalBarChart({
         return (
           <div key={item.label} className="space-y-1">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="truncate font-medium capitalize text-[#F4F1F2]">
+              <span className="truncate font-medium capitalize text-[#EDE7EC]">
                 {item.label.replace(/_/g, ' ')}
               </span>
-              <span className="shrink-0 font-mono text-[11px] text-[#A1A1AA] tabular-nums">
+              <span className="shrink-0 font-mono text-[11px] text-[#B5ACBE] tabular-nums">
                 {item.value.toLocaleString()}
                 {unitLabel ? ` ${unitLabel}` : ''}
               </span>
@@ -432,8 +432,8 @@ export function SessionActivityChart({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between text-[11px]">
-        <span className="text-[#A1A1AA]">7-Day Plays &amp; Active Listeners</span>
-        <span className="font-mono text-[#F4F1F2] tabular-nums">
+        <span className="text-[#B5ACBE]">7-Day Plays &amp; Active Listeners</span>
+        <span className="font-mono text-[#EDE7EC] tabular-nums">
           {hovered
             ? `${hovered.date.slice(5)}: ${hovered.plays} plays · ${hovered.dau} DAU · ${hovered.listenMinutes}m`
             : 'Hover bar to inspect day'}
@@ -463,14 +463,14 @@ export function SessionActivityChart({
                 width={barW}
                 height={h}
                 rx="3"
-                fill={active ? '#e85d3f' : 'rgba(232,93,63,0.65)'}
+                fill={active ? '#E8926A' : 'rgba(232,93,63,0.65)'}
               />
               <text
                 x={padL + i * groupW + groupW / 2}
                 y={height - 7}
                 textAnchor="middle"
                 fontSize="9"
-                fill={active ? '#F4F1F2' : '#71717A'}
+                fill={active ? '#EDE7EC' : '#8B8296'}
                 fontFamily="monospace"
               >
                 {d.date.slice(5)}

@@ -54,7 +54,7 @@ async function compressAvatarFile(file: File): Promise<string> {
     const sx = Math.max(0, ((img.naturalWidth || img.width) - minSide) / 2);
     const sy = Math.max(0, ((img.naturalHeight || img.height) - minSide) / 2);
 
-    ctx.fillStyle = '#09090C';
+    ctx.fillStyle = '#121016';
     ctx.fillRect(0, 0, size, size);
     ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
 
@@ -326,8 +326,8 @@ export function ProfileScreen() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">Profile & Privacy</h1>
-        <p className="mt-1 max-w-2xl text-sm text-[#A1A1AA]">
+        <h1 className="font-display text-3xl font-bold tracking-tight text-[#EDE7EC]">Profile & Privacy</h1>
+        <p className="mt-1 max-w-2xl text-sm text-[#B5ACBE]">
           Manage your Firebase account, unique username, privacy defaults, and evolving listening-preference profile.
         </p>
       </div>
@@ -335,16 +335,16 @@ export function ProfileScreen() {
       {authError && (
         <div
           role="alert"
-          className="flex items-start justify-between gap-3 rounded-2xl border border-[var(--accent-color)]/30 bg-[var(--accent-soft)]/25 p-4 text-sm text-[#F4F1F2]"
+          className="flex items-start justify-between gap-3 rounded-2xl border border-[var(--accent-color)]/30 bg-[var(--accent-soft)]/25 p-4 text-sm text-[#EDE7EC]"
         >
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#E34855]" aria-hidden="true" />
+            <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#E06C88]" aria-hidden="true" />
             <p>{authError}</p>
           </div>
           <button
             type="button"
             onClick={clearAuthError}
-            className="text-xs font-medium text-[#A1A1AA] hover:text-[#F4F1F2]"
+            className="text-xs font-medium text-[#B5ACBE] hover:text-[#EDE7EC]"
           >
             Dismiss
           </button>
@@ -353,14 +353,14 @@ export function ProfileScreen() {
 
       {/* Authentication / Account Card */}
       {!authReady ? (
-        <div className="rounded-2xl border border-white/[0.08] bg-[#121217] p-6 text-sm text-[#A1A1AA]">
+        <div className="rounded-2xl border border-[#312B3E] bg-[#191620] p-6 text-sm text-[#B5ACBE]">
           Checking sign-in session…
         </div>
       ) : !user ? (
-        <section className="flex flex-col gap-5 rounded-2xl border border-white/[0.08] bg-[#121217] p-6 sm:flex-row sm:items-center sm:justify-between">
+        <section className="flex flex-col gap-5 rounded-2xl border border-[#312B3E] bg-[#191620] p-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1.5">
-            <h2 className="text-base font-semibold text-[#F4F1F2]">Sign in to sync across devices</h2>
-            <p className="max-w-xl text-sm leading-relaxed text-[#A1A1AA]">
+            <h2 className="text-base font-semibold text-[#EDE7EC]">Sign in to sync across devices</h2>
+            <p className="max-w-xl text-sm leading-relaxed text-[#B5ACBE]">
               Sign in with Google to save your profile, unique username, privacy settings, playlists, favourites, and lightweight listening events to Cloud Firestore.
             </p>
           </div>
@@ -368,25 +368,25 @@ export function ProfileScreen() {
             type="button"
             onClick={signInWithGoogle}
             disabled={authBusy}
-            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#E34855] px-5 py-3 text-sm font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#E06C88] px-5 py-3 text-sm font-semibold text-[#121016] transition-colors hover:bg-[#E06C88]/90 disabled:opacity-50 whitespace-nowrap"
           >
             <LogIn className="h-4 w-4" aria-hidden="true" />
             {authBusy ? 'Signing in…' : 'Continue with Google'}
           </button>
         </section>
       ) : (
-        <section className="space-y-6 rounded-2xl border border-white/[0.08] bg-[#121217] p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
+        <section className="space-y-6 rounded-2xl border border-[#312B3E] bg-[#191620] p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#312B3E] pb-5">
             <div className="flex min-w-0 items-center gap-4">
               <div className="relative shrink-0">
                 {(profile?.avatarUrl || user.photoURL) ? (
                   <SafeImage
                     src={profile?.avatarUrl || user.photoURL || undefined}
                     alt={profile?.displayName ?? 'Profile picture'}
-                    className="h-16 w-16 rounded-full border border-white/[0.1]"
+                    className="h-16 w-16 rounded-full border border-[#312B3E]"
                   />
                 ) : (
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/[0.08] bg-[#19191F] text-[#A1A1AA]">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#312B3E] bg-[#221E2B] text-[#B5ACBE]">
                     <User className="h-6 w-6" aria-hidden="true" />
                   </div>
                 )}
@@ -396,7 +396,7 @@ export function ProfileScreen() {
                   disabled={photoBusy || authBusy}
                   aria-label="Upload profile photo"
                   title="Change profile photo"
-                  className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-[#09090C] bg-[#E34855] text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-50"
+                  className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-[#121016] bg-[#E06C88] text-[#121016] transition-colors hover:bg-[#E06C88]/90 disabled:opacity-50"
                 >
                   <Camera className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -409,8 +409,8 @@ export function ProfileScreen() {
                 />
               </div>
               <div className="min-w-0">
-                <h2 className="truncate text-lg font-semibold text-[#F4F1F2]">{profile?.displayName ?? user.displayName}</h2>
-                <p className="truncate text-xs text-[#A1A1AA]">
+                <h2 className="truncate text-lg font-semibold text-[#EDE7EC]">{profile?.displayName ?? user.displayName}</h2>
+                <p className="truncate text-xs text-[#B5ACBE]">
                   @{profile?.username ?? 'setting_up'} · {user.email}
                 </p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -418,7 +418,7 @@ export function ProfileScreen() {
                     type="button"
                     onClick={() => photoInputRef.current?.click()}
                     disabled={photoBusy || authBusy}
-                    className="text-xs font-medium text-[#E34855] hover:underline disabled:opacity-50"
+                    className="text-xs font-medium text-[#E06C88] hover:underline disabled:opacity-50"
                   >
                     {photoBusy ? 'Uploading…' : 'Change photo'}
                   </button>
@@ -427,7 +427,7 @@ export function ProfileScreen() {
                       type="button"
                       onClick={handleResetPhoto}
                       disabled={photoBusy || authBusy}
-                      className="text-xs text-[#A1A1AA] hover:text-[#F4F1F2] disabled:opacity-50"
+                      className="text-xs text-[#B5ACBE] hover:text-[#EDE7EC] disabled:opacity-50"
                     >
                       · Use Google photo
                     </button>
@@ -440,7 +440,7 @@ export function ProfileScreen() {
               type="button"
               onClick={signOutUser}
               disabled={authBusy}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-3.5 py-2 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 whitespace-nowrap"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#312B3E] bg-[#221E2B] px-3.5 py-2 text-xs font-medium text-[#EDE7EC] transition-colors hover:border-[#E06C88]/45 whitespace-nowrap"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               Sign out
@@ -450,17 +450,17 @@ export function ProfileScreen() {
           <form onSubmit={handleSaveProfile} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="space-y-1.5">
-                <span className="text-xs font-medium text-[#F4F1F2]">Display name</span>
+                <span className="text-xs font-medium text-[#EDE7EC]">Display name</span>
                 <input
                   type="text"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   maxLength={60}
-                  className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] focus:border-[var(--accent-color)] focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-[#312B3E] bg-[#121016] px-3.5 text-sm text-[#EDE7EC] focus:border-[var(--accent-color)] focus:outline-none"
                 />
               </label>
               <label className="space-y-1.5">
-                <span className="text-xs font-medium text-[#F4F1F2]">Unique username</span>
+                <span className="text-xs font-medium text-[#EDE7EC]">Unique username</span>
                 <input
                   type="text"
                   value={username}
@@ -469,13 +469,13 @@ export function ProfileScreen() {
                     if (saveError) setSaveError(null);
                   }}
                   maxLength={30}
-                  className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 font-mono text-sm text-[#F4F1F2] focus:border-[var(--accent-color)] focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-[#312B3E] bg-[#121016] px-3.5 font-mono text-sm text-[#EDE7EC] focus:border-[var(--accent-color)] focus:outline-none"
                 />
                 {usernameStatus === 'checking' && (
-                  <p className="text-[11px] text-[#A1A1AA]">Checking handle availability…</p>
+                  <p className="text-[11px] text-[#B5ACBE]">Checking handle availability…</p>
                 )}
                 {usernameStatus === 'available' && (
-                  <p className="text-[11px] text-emerald-300">@{username.trim()} is available.</p>
+                  <p className="text-[11px] text-[#6EC4A7]">@{username.trim()} is available.</p>
                 )}
                 {usernameStatus === 'taken' && (
                   <p className="text-[11px] text-[var(--accent-color)]">
@@ -491,49 +491,49 @@ export function ProfileScreen() {
             </div>
 
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-[#F4F1F2]">Bio</span>
+              <span className="text-xs font-medium text-[#EDE7EC]">Bio</span>
               <textarea
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 rows={2}
                 maxLength={240}
                 placeholder="Share a short note about what you enjoy listening to…"
-                className="w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 py-2.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
+                className="w-full rounded-xl border border-[#312B3E] bg-[#121016] px-3.5 py-2.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[var(--accent-color)] focus:outline-none"
               />
             </label>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="space-y-1.5">
-                <span className="text-xs font-medium text-[#F4F1F2]">Favorite artists (comma-separated)</span>
+                <span className="text-xs font-medium text-[#EDE7EC]">Favorite artists (comma-separated)</span>
                 <input
                   type="text"
                   value={artistsText}
                   onChange={(e) => setArtistsText(e.target.value)}
                   placeholder="Up to 10 artists"
-                  className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-[#312B3E] bg-[#121016] px-3.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[var(--accent-color)] focus:outline-none"
                 />
               </label>
               <label className="space-y-1.5">
-                <span className="text-xs font-medium text-[#F4F1F2]">Music interests (comma-separated)</span>
+                <span className="text-xs font-medium text-[#EDE7EC]">Music interests (comma-separated)</span>
                 <input
                   type="text"
                   value={interestsText}
                   onChange={(e) => setInterestsText(e.target.value)}
                   placeholder="e.g. Hindi Indie, Ambient, Acoustic"
-                  className="h-11 w-full rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-[#312B3E] bg-[#121016] px-3.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[var(--accent-color)] focus:outline-none"
                 />
               </label>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <div className="text-xs">
-                {saveMessage && <span className="text-emerald-300">{saveMessage}</span>}
+                {saveMessage && <span className="text-[#6EC4A7]">{saveMessage}</span>}
                 {saveError && <span className="text-[var(--accent-color)]">{saveError}</span>}
               </div>
               <button
                 type="submit"
                 disabled={authBusy || usernameStatus === 'taken' || usernameStatus === 'invalid'}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#F4F1F2] px-4 py-2.5 text-xs font-semibold text-[#09090C] transition-colors hover:bg-white disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#EDE7EC] px-4 py-2.5 text-xs font-semibold text-[#121016] transition-colors hover:bg-[#EDE7EC]/90 disabled:opacity-50 whitespace-nowrap"
               >
                 <Save className="h-3.5 w-3.5" aria-hidden="true" />
                 Save profile
@@ -544,18 +544,18 @@ export function ProfileScreen() {
       )}
 
       {/* Privacy Controls */}
-      <section className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-5 sm:p-6">
+      <section className="space-y-4 rounded-2xl border border-[#312B3E] bg-[#191620] p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4.5 w-4.5 text-[#E34855]" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-[#F4F1F2]">Privacy controls</h2>
+            <ShieldCheck className="h-4.5 w-4.5 text-[#E06C88]" aria-hidden="true" />
+            <h2 className="text-base font-semibold text-[#EDE7EC]">Privacy controls</h2>
           </div>
-          <span className="text-xs text-[#A1A1AA]">
+          <span className="text-xs text-[#B5ACBE]">
             {user ? 'Synced to Firestore' : 'Local preview until signed in'}
           </span>
         </div>
 
-        <div className="divide-y divide-white/[0.06]">
+        <div className="divide-y divide-[#312B3E]/70">
           {(
             [
               {
@@ -587,8 +587,8 @@ export function ProfileScreen() {
           ).map((item) => (
             <div key={item.key} className="flex items-center justify-between gap-4 py-3.5">
               <div>
-                <p className="text-sm font-medium text-[#F4F1F2]">{item.label}</p>
-                <p className="text-xs text-[#A1A1AA]">{item.hint}</p>
+                <p className="text-sm font-medium text-[#EDE7EC]">{item.label}</p>
+                <p className="text-xs text-[#B5ACBE]">{item.hint}</p>
               </div>
               <button
                 type="button"
@@ -597,12 +597,12 @@ export function ProfileScreen() {
                 aria-label={item.label}
                 onClick={() => togglePrivacy(item.key)}
                 className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                  preferences[item.key] ? 'bg-[#E34855]' : 'bg-white/[0.14]'
+                  preferences[item.key] ? 'bg-[#E06C88]' : 'bg-[#473F58]/75'
                 }`}
               >
                 <span
                   className={`absolute top-0.5 h-5 w-5 rounded-full transition-transform ${
-                    preferences[item.key] ? 'left-[22px] bg-[#09090C]' : 'left-0.5 bg-[#F4F1F2]'
+                    preferences[item.key] ? 'left-[22px] bg-[#121016]' : 'left-0.5 bg-[#EDE7EC]'
                   }`}
                 />
               </button>
@@ -612,25 +612,25 @@ export function ProfileScreen() {
       </section>
 
       {/* AI Personalization: Voice & Wake Words */}
-      <section className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-5 sm:p-6">
+      <section className="space-y-4 rounded-2xl border border-[#312B3E] bg-[#191620] p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <Mic className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#E34855]" aria-hidden="true" />
+            <Mic className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#E06C88]" aria-hidden="true" />
             <div>
-              <h2 className="text-base font-semibold text-[#F4F1F2]">Voice & Wake Words</h2>
-              <p className="text-xs text-[#A1A1AA]">
+              <h2 className="text-base font-semibold text-[#EDE7EC]">Voice & Wake Words</h2>
+              <p className="text-xs text-[#B5ACBE]">
                 Set up to {MAX_WAKE_WORDS} custom voice phrases to summon Justice — works in English and Hinglish (like “bhai” or “suno”). Changes apply live without reloading.
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <span className="rounded-lg border border-white/[0.08] bg-[#19191F] px-2.5 py-1 font-mono text-[11px] font-medium text-[#F4F1F2] tabular-nums">
+            <span className="rounded-lg border border-[#312B3E] bg-[#221E2B] px-2.5 py-1 font-mono text-[11px] font-medium text-[#EDE7EC] tabular-nums">
               {wakeConfig.words.length} / {MAX_WAKE_WORDS}
             </span>
             <button
               type="button"
               onClick={resetWakeDefaults}
-              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-white/[0.08] bg-[#19191F] px-2.5 py-1 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:border-[#E34855]/45 hover:text-[#F4F1F2]"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#312B3E] bg-[#221E2B] px-2.5 py-1 text-[11px] font-medium text-[#B5ACBE] transition-colors hover:border-[#E06C88]/45 hover:text-[#EDE7EC]"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
               Reset
@@ -643,14 +643,14 @@ export function ProfileScreen() {
           {wakeConfig.words.map((phrase) => (
             <span
               key={phrase}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E34855]/35 bg-[#761B2B]/25 px-3 py-1.5 text-xs font-medium text-[#F4F1F2]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E06C88]/35 bg-[#4B2233]/25 px-3 py-1.5 text-xs font-medium text-[#EDE7EC]"
             >
               <span>“{phrase}”</span>
               <button
                 type="button"
                 onClick={() => removeWakePhrase(phrase)}
                 aria-label={`Remove wake word ${phrase}`}
-                className="rounded-full p-0.5 text-[#A1A1AA] transition-colors hover:bg-white/10 hover:text-[#F4F1F2]"
+                className="rounded-full p-0.5 text-[#B5ACBE] transition-colors hover:bg-[#EDE7EC]/10 hover:text-[#EDE7EC]"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -680,12 +680,12 @@ export function ProfileScreen() {
                 ? `Limit of ${MAX_WAKE_WORDS} reached — remove one to add`
                 : 'Add a wake word (e.g. bhai, hey bhai, suno)'
             }
-            className="h-11 flex-1 rounded-xl border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[#E34855] focus:outline-none disabled:opacity-50"
+            className="h-11 flex-1 rounded-xl border border-[#312B3E] bg-[#121016] px-3.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[#E06C88] focus:outline-none disabled:opacity-50"
           />
           <button
             type="submit"
             disabled={wakeConfig.words.length >= MAX_WAKE_WORDS || sanitizeWakePhrase(newWakePhrase).length < 2}
-            className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E34855] px-4 text-xs font-semibold text-[#09090C] transition-colors hover:bg-[#E34855]/90 disabled:opacity-45 whitespace-nowrap"
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E06C88] px-4 text-xs font-semibold text-[#121016] transition-colors hover:bg-[#E06C88]/90 disabled:opacity-45 whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             Add phrase
@@ -694,14 +694,14 @@ export function ProfileScreen() {
 
         {/* Quick suggestions */}
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <span className="text-[#A1A1AA]">Quick add:</span>
+          <span className="text-[#B5ACBE]">Quick add:</span>
           {WAKE_SUGGESTIONS.filter((s) => !wakeConfig.words.includes(s)).map((suggestion) => (
             <button
               key={suggestion}
               type="button"
               disabled={wakeConfig.words.length >= MAX_WAKE_WORDS}
               onClick={() => addWakePhrase(suggestion)}
-              className="rounded-lg border border-white/[0.08] bg-[#19191F] px-2.5 py-1 font-medium text-[#A1A1AA] transition-colors hover:border-[#E34855]/45 hover:text-[#F4F1F2] disabled:opacity-40"
+              className="rounded-lg border border-[#312B3E] bg-[#221E2B] px-2.5 py-1 font-medium text-[#B5ACBE] transition-colors hover:border-[#E06C88]/45 hover:text-[#EDE7EC] disabled:opacity-40"
             >
               + {suggestion}
             </button>
@@ -709,8 +709,8 @@ export function ProfileScreen() {
         </div>
 
         {/* Recognition language */}
-        <div className="border-t border-white/[0.08] pt-4">
-          <p className="mb-2 text-xs font-medium text-[#F4F1F2]">Voice recognition language</p>
+        <div className="border-t border-[#312B3E] pt-4">
+          <p className="mb-2 text-xs font-medium text-[#EDE7EC]">Voice recognition language</p>
           <div className="grid gap-2.5 sm:grid-cols-2">
             {WAKE_LANGUAGE_OPTIONS.map((opt) => {
               const active = wakeConfig.lang === opt.id;
@@ -721,12 +721,12 @@ export function ProfileScreen() {
                   onClick={() => changeWakeLang(opt.id)}
                   className={`min-h-[44px] rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
                     active
-                      ? 'border-[#E34855]/55 bg-[#761B2B]/25 text-[#F4F1F2]'
-                      : 'border-white/[0.08] bg-[#19191F] text-[#A1A1AA] hover:text-[#F4F1F2]'
+                      ? 'border-[#E06C88]/55 bg-[#4B2233]/25 text-[#EDE7EC]'
+                      : 'border-[#312B3E] bg-[#221E2B] text-[#B5ACBE] hover:text-[#EDE7EC]'
                   }`}
                 >
-                  <p className="text-xs font-semibold text-[#F4F1F2]">{opt.label}</p>
-                  <p className="mt-0.5 text-[11px] text-[#A1A1AA]">{opt.hint}</p>
+                  <p className="text-xs font-semibold text-[#EDE7EC]">{opt.label}</p>
+                  <p className="mt-0.5 text-[11px] text-[#B5ACBE]">{opt.hint}</p>
                 </button>
               );
             })}
@@ -734,11 +734,11 @@ export function ProfileScreen() {
         </div>
 
         {/* Local TTS Voice */}
-        <div className="border-t border-white/[0.08] pt-4">
+        <div className="border-t border-[#312B3E] pt-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-medium text-[#F4F1F2]">Justice reply voice</p>
-              <p className="mt-0.5 text-[11px] text-[#A1A1AA]">
+              <p className="text-xs font-medium text-[#EDE7EC]">Justice reply voice</p>
+              <p className="mt-0.5 text-[11px] text-[#B5ACBE]">
                 Used automatically when you ask something while no music is playing.
               </p>
             </div>
@@ -748,9 +748,9 @@ export function ProfileScreen() {
                 speakReply('Hi, this is how Justice sounds when no music is playing.')
               }
               disabled={!isSpeechSynthesisSupported()}
-              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 disabled:opacity-40 whitespace-nowrap"
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-[#312B3E] bg-[#221E2B] px-3 py-1.5 text-xs font-medium text-[#EDE7EC] transition-colors hover:border-[#E06C88]/45 disabled:opacity-40 whitespace-nowrap"
             >
-              <Volume2 className="h-3.5 w-3.5 text-[#E34855]" aria-hidden="true" />
+              <Volume2 className="h-3.5 w-3.5 text-[#E06C88]" aria-hidden="true" />
               Test voice
             </button>
           </div>
@@ -767,7 +767,7 @@ export function ProfileScreen() {
                   setWakeHint(`Saved reply voice: ${chosen.name}`);
                 }
               }}
-              className="min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#19191F] px-3.5 py-2.5 text-xs text-[#F4F1F2] focus:border-[#E34855] focus:outline-none"
+              className="min-h-[44px] w-full rounded-xl border border-[#312B3E] bg-[#221E2B] px-3.5 py-2.5 text-xs text-[#EDE7EC] focus:border-[#E06C88] focus:outline-none"
             >
               {availableVoices.map((voice) => (
                 <option key={voice.voiceURI} value={voice.voiceURI}>
@@ -776,21 +776,21 @@ export function ProfileScreen() {
               ))}
             </select>
           ) : (
-            <p className="rounded-xl border border-white/[0.08] bg-[#19191F] px-3.5 py-2.5 text-xs text-[#A1A1AA]">
+            <p className="rounded-xl border border-[#312B3E] bg-[#221E2B] px-3.5 py-2.5 text-xs text-[#B5ACBE]">
               Using your device default speech voice (no extra local voices detected yet).
             </p>
           )}
         </div>
 
-        {wakeHint && <p className="text-xs text-emerald-300">{wakeHint}</p>}
+        {wakeHint && <p className="text-xs text-[#6EC4A7]">{wakeHint}</p>}
       </section>
 
       {/* Compact Music Taste Variables */}
-      <section className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-5 sm:p-6">
+      <section className="space-y-4 rounded-2xl border border-[#312B3E] bg-[#191620] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-[#F4F1F2]">Your music taste</h2>
-            <p className="text-xs text-[#A1A1AA]">
+            <h2 className="text-base font-semibold text-[#EDE7EC]">Your music taste</h2>
+            <p className="text-xs text-[#B5ACBE]">
               Lightweight {TASTE_CATEGORIES.length}-category counters updated automatically as you listen, like, skip, or search
               {user ? ' (saved to your account).' : ' (saved locally on this device).'}
             </p>
@@ -799,7 +799,7 @@ export function ProfileScreen() {
             type="button"
             onClick={resetTasteProfile}
             disabled={tasteProfile.totalSignals === 0}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/45 disabled:opacity-40 whitespace-nowrap"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#312B3E] bg-[#221E2B] px-3 py-1.5 text-xs font-medium text-[#EDE7EC] transition-colors hover:border-[#E06C88]/45 disabled:opacity-40 whitespace-nowrap"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             Reset taste
@@ -807,22 +807,22 @@ export function ProfileScreen() {
         </div>
 
         {topTaste.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-white/[0.1] bg-[#19191F]/50 px-4 py-6 text-center text-xs text-[#A1A1AA]">
+          <p className="rounded-xl border border-dashed border-[#312B3E] bg-[#221E2B]/50 px-4 py-6 text-center text-xs text-[#B5ACBE]">
             Play, like, or search for a few songs to build your compact taste profile across Romantic, Bollywood, Lo-Fi, Pop, Rock, Jazz, and more.
           </p>
         ) : (
-          <div className="grid gap-3 border-t border-white/[0.08] pt-4 sm:grid-cols-2">
+          <div className="grid gap-3 border-t border-[#312B3E] pt-4 sm:grid-cols-2">
             {topTaste.map((item) => {
               const pct = Math.max(8, Math.round((item.score / maxTasteScore) * 100));
               return (
                 <div key={item.key} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#F4F1F2]">{item.label}</span>
-                    <span className="font-mono text-[#A1A1AA] tabular-nums">{item.score}</span>
+                    <span className="font-medium text-[#EDE7EC]">{item.label}</span>
+                    <span className="font-mono text-[#B5ACBE] tabular-nums">{item.score}</span>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-[#312B3E]/55">
                     <div
-                      className="h-full rounded-full bg-[#E34855] transition-all duration-300"
+                      className="h-full rounded-full bg-[#E06C88] transition-all duration-300"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -834,11 +834,11 @@ export function ProfileScreen() {
       </section>
 
       {/* Real Recommendation Profile summary */}
-      <section className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#121217] p-5 sm:p-6">
+      <section className="space-y-4 rounded-2xl border border-[#312B3E] bg-[#191620] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-[#F4F1F2]">Activity summary</h2>
-            <p className="text-xs text-[#A1A1AA]">
+            <h2 className="text-base font-semibold text-[#EDE7EC]">Activity summary</h2>
+            <p className="text-xs text-[#B5ACBE]">
               Saved searches, playlist additions, and overall taste signals.
             </p>
           </div>
@@ -846,29 +846,29 @@ export function ProfileScreen() {
             type="button"
             onClick={clearListeningEvents}
             disabled={recentEvents.length === 0 && tasteProfile.totalSignals === 0}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-3 py-1.5 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[var(--accent-color)]/45 disabled:opacity-40 whitespace-nowrap"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#312B3E] bg-[#221E2B] px-3 py-1.5 text-xs font-medium text-[#EDE7EC] transition-colors hover:border-[var(--accent-color)]/45 disabled:opacity-40 whitespace-nowrap"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             Clear history
           </button>
         </div>
 
-        <div className="grid gap-4 border-t border-white/[0.08] pt-4 sm:grid-cols-3">
+        <div className="grid gap-4 border-t border-[#312B3E] pt-4 sm:grid-cols-3">
           <div>
-            <p className="text-xs text-[#A1A1AA]">Searches saved</p>
-            <p className="mt-1 font-mono text-2xl font-semibold text-[#F4F1F2] tabular-nums">
+            <p className="text-xs text-[#B5ACBE]">Searches saved</p>
+            <p className="mt-1 font-mono text-2xl font-semibold text-[#EDE7EC] tabular-nums">
               {searchEventCount}
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#A1A1AA]">Playlist additions</p>
-            <p className="mt-1 font-mono text-2xl font-semibold text-[#F4F1F2] tabular-nums">
+            <p className="text-xs text-[#B5ACBE]">Playlist additions</p>
+            <p className="mt-1 font-mono text-2xl font-semibold text-[#EDE7EC] tabular-nums">
               {playlistAddCount}
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#A1A1AA]">Taste signals</p>
-            <p className="mt-1 font-mono text-2xl font-semibold text-[#F4F1F2] tabular-nums">
+            <p className="text-xs text-[#B5ACBE]">Taste signals</p>
+            <p className="mt-1 font-mono text-2xl font-semibold text-[#EDE7EC] tabular-nums">
               {tasteProfile.totalSignals}
             </p>
           </div>
@@ -877,11 +877,11 @@ export function ProfileScreen() {
 
       {/* Account Deletion */}
       {user && (
-        <section className="rounded-2xl border border-[#E34855]/30 bg-[#761B2B]/15 p-5 sm:p-6">
+        <section className="rounded-2xl border border-[#E06C88]/30 bg-[#4B2233]/15 p-5 sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-[#F4F1F2]">Delete account</h2>
-              <p className="mt-1 text-xs text-[#A1A1AA]">
+              <h2 className="text-sm font-semibold text-[#EDE7EC]">Delete account</h2>
+              <p className="mt-1 text-xs text-[#B5ACBE]">
                 Permanently deletes your profile, username reservation, playlists, favourites, listening events, and preferences.
               </p>
             </div>
@@ -889,7 +889,7 @@ export function ProfileScreen() {
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="min-h-[44px] shrink-0 rounded-lg border border-[#E34855]/40 bg-[#121217] px-4 py-2 text-xs font-medium text-[#E34855] transition-colors hover:bg-[#761B2B]/35 hover:text-[#F4F1F2] whitespace-nowrap"
+                className="min-h-[44px] shrink-0 rounded-lg border border-[#E06C88]/40 bg-[#191620] px-4 py-2 text-xs font-medium text-[#E06C88] transition-colors hover:bg-[#4B2233]/35 hover:text-[#EDE7EC] whitespace-nowrap"
               >
                 Delete account
               </button>
@@ -898,7 +898,7 @@ export function ProfileScreen() {
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(false)}
-                  className="min-h-[44px] rounded-lg border border-white/[0.08] bg-[#19191F] px-3.5 py-2 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F1F2]"
+                  className="min-h-[44px] rounded-lg border border-[#312B3E] bg-[#221E2B] px-3.5 py-2 text-xs font-medium text-[#B5ACBE] hover:text-[#EDE7EC]"
                 >
                   Cancel
                 </button>
@@ -906,7 +906,7 @@ export function ProfileScreen() {
                   type="button"
                   onClick={handleDeleteAccount}
                   disabled={authBusy}
-                  className="min-h-[44px] rounded-lg bg-[#E34855] px-3.5 py-2 text-xs font-semibold text-[#09090C] hover:bg-[#E34855]/90 disabled:opacity-50"
+                  className="min-h-[44px] rounded-lg bg-[#E06C88] px-3.5 py-2 text-xs font-semibold text-[#121016] hover:bg-[#E06C88]/90 disabled:opacity-50"
                 >
                   Confirm delete
                 </button>

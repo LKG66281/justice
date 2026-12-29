@@ -157,8 +157,8 @@ export function SearchScreen() {
   return (
     <div className="space-y-7">
       <div>
-        <h1 className="font-display text-3xl font-bold tracking-tight text-[#F4F1F2]">Search</h1>
-        <p className="mt-1 text-sm text-[#A1A1AA]">
+        <h1 className="font-display text-3xl font-bold tracking-tight text-[#EDE7EC]">Search</h1>
+        <p className="mt-1 text-sm text-[#B5ACBE]">
           Find songs, artists, albums, YouTube Music tracks, and live radio.
         </p>
       </div>
@@ -173,7 +173,7 @@ export function SearchScreen() {
       >
         <div className="relative flex-1">
           <SearchIcon
-            className="pointer-events-none absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-[#A1A1AA]"
+            className="pointer-events-none absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-[#B5ACBE]"
             aria-hidden="true"
           />
           <input
@@ -181,20 +181,20 @@ export function SearchScreen() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search songs, artists, albums, jazz, bollywood, lofi, radio…"
-            className="h-12 w-full rounded-lg border border-white/[0.08] bg-[#121217] pl-11 pr-4 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
+            className="h-12 w-full rounded-lg border border-[#312B3E] bg-[#191620] pl-11 pr-4 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[var(--accent-color)] focus:outline-none"
           />
         </div>
         <button
           type="submit"
           disabled={loading || !query.trim()}
-          className="hud-btn h-12 bg-[#FF2A3B] px-6 font-display text-xs font-semibold tracking-wider text-[#0F0F12] transition-colors hover:bg-[#FF5533] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+          className="hud-btn h-12 bg-[#E06C88] px-6 font-display text-xs font-semibold tracking-wider text-[#121016] transition-colors hover:bg-[#E8926A] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
         >
           {loading ? 'Searching…' : 'Search'}
         </button>
       </form>
 
       {/* Result type tabs */}
-      <div className="hud-panel-sm flex w-fit items-center gap-1 border-2 border-[#2C2C36] bg-[#16161C] p-1">
+      <div className="hud-panel-sm flex w-fit items-center gap-1 border-2 border-[#312B3E] bg-[#191620] p-1">
         {(['tracks', 'artists', 'albums'] as SearchTab[]).map((tab) => (
           <button
             key={tab}
@@ -205,8 +205,8 @@ export function SearchScreen() {
             }}
             className={`hud-btn min-h-[36px] px-4 py-2 font-display text-xs font-medium capitalize transition-colors whitespace-nowrap ${
               activeTab === tab
-                ? 'bg-[#FF2A3B] text-[#0F0F12]'
-                : 'text-[#A1A1B5] hover:text-[#E6E6EE]'
+                ? 'bg-[#E06C88] text-[#121016]'
+                : 'text-[#B5ACBE] hover:text-[#EDE7EC]'
             }`}
           >
             {tab === 'albums' ? 'Playlists & Albums' : tab}
@@ -215,14 +215,14 @@ export function SearchScreen() {
       </div>
 
       {error && (
-        <div className="flex items-start gap-3 rounded-xl border border-[#E34855]/30 bg-[var(--accent-soft)]/20 p-4 text-sm text-[#F4F1F2]">
-          <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#E34855]" aria-hidden="true" />
+        <div className="flex items-start gap-3 rounded-xl border border-[#E06C88]/30 bg-[var(--accent-soft)]/20 p-4 text-sm text-[#EDE7EC]">
+          <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#E06C88]" aria-hidden="true" />
           <p>{error}</p>
         </div>
       )}
 
       {loading && (
-        <div className="rounded-xl border border-white/[0.08] bg-[#121217] px-5 py-8 text-center text-sm text-[#A1A1AA]">
+        <div className="rounded-xl border border-[#312B3E] bg-[#191620] px-5 py-8 text-center text-sm text-[#B5ACBE]">
           Searching music sources for “{searchedQuery || query}”…
         </div>
       )}
@@ -233,43 +233,43 @@ export function SearchScreen() {
           <button
             type="button"
             onClick={() => setOpenedCollection(null)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F1F2]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 text-xs font-medium text-[#B5ACBE] hover:text-[#EDE7EC]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Back to results
           </button>
 
-          <div className="flex flex-col gap-4 rounded-xl border border-white/[0.08] bg-[#121217] p-5 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-4 rounded-xl border border-[#312B3E] bg-[#191620] p-5 sm:flex-row sm:items-center">
             <SafeImage
               src={openedCollection.artworkUrl}
               alt={openedCollection.title}
-              className="h-20 w-20 shrink-0 rounded-lg border border-white/[0.08]"
+              className="h-20 w-20 shrink-0 rounded-lg border border-[#312B3E]"
             />
             <div className="min-w-0">
-              <p className="text-xs text-[#E34855]">
+              <p className="text-xs text-[#E06C88]">
                 {openedCollection.providerId === 'archive'
                   ? 'Collection'
                   : openedCollection.providerId === 'jamendo'
                   ? 'Album'
                   : 'Playlist'}
               </p>
-              <h2 className="mt-0.5 truncate font-display text-xl font-bold text-[#F4F1F2]">
+              <h2 className="mt-0.5 truncate font-display text-xl font-bold text-[#EDE7EC]">
                 {openedCollection.title}
               </h2>
-              <p className="mt-0.5 text-sm text-[#A1A1AA]">{openedCollection.artist}</p>
+              <p className="mt-0.5 text-sm text-[#B5ACBE]">{openedCollection.artist}</p>
             </div>
           </div>
 
           {collectionLoading ? (
-            <div className="rounded-xl border border-white/[0.08] bg-[#121217] px-5 py-8 text-center text-sm text-[#A1A1AA]">
+            <div className="rounded-xl border border-[#312B3E] bg-[#191620] px-5 py-8 text-center text-sm text-[#B5ACBE]">
               Loading full-length tracks…
             </div>
           ) : collectionTracks.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-6 py-8 text-center text-sm text-[#A1A1AA]">
+            <div className="rounded-xl border border-dashed border-[#473F58]/75 bg-[#191620]/50 px-6 py-8 text-center text-sm text-[#B5ACBE]">
               No playable audio files were returned for this collection.
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
+            <div className="divide-y divide-[#312B3E]/70 overflow-hidden rounded-xl border border-[#312B3E] bg-[#191620]">
               {collectionTracks.map((track) => (
                 <TrackRow key={track.id} track={track} queueContext={collectionTracks} />
               ))}
@@ -281,12 +281,12 @@ export function SearchScreen() {
       {/* Results: Tracks */}
       {!loading && !openedCollection && searchedQuery && activeTab === 'tracks' && (
         tracks.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-6 py-10 text-center text-sm text-[#A1A1AA]">
+          <div className="rounded-xl border border-dashed border-[#473F58]/75 bg-[#191620]/50 px-6 py-10 text-center text-sm text-[#B5ACBE]">
             No matching tracks or stations found for “{searchedQuery}”. Try another keyword.
           </div>
         ) : (
           <div className="space-y-3">
-            <p className="text-xs text-[#A1A1AA]">
+            <p className="text-xs text-[#B5ACBE]">
               Showing {tracks.length} playable results for “{searchedQuery}”
               {sourceCounts
                 ? ` · ${Object.entries(sourceCounts)
@@ -295,7 +295,7 @@ export function SearchScreen() {
                     .join(', ')}`
                 : ''}
             </p>
-            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
+            <div className="divide-y divide-[#312B3E]/70 overflow-hidden rounded-xl border border-[#312B3E] bg-[#191620]">
               {tracks.map((track) => (
                 <TrackRow key={track.id} track={track} queueContext={tracks} />
               ))}
@@ -306,7 +306,7 @@ export function SearchScreen() {
                   type="button"
                   disabled={loadingMore}
                   onClick={() => executeSearch(searchedQuery, 'tracks', sourceFilter, page + 1, true)}
-                  className="min-h-[44px] rounded-lg border border-white/[0.08] bg-[#121217] px-5 py-2.5 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/40 hover:bg-[#19191F] disabled:opacity-50"
+                  className="min-h-[44px] rounded-lg border border-[#312B3E] bg-[#191620] px-5 py-2.5 text-xs font-medium text-[#EDE7EC] transition-colors hover:border-[#E06C88]/40 hover:bg-[#221E2B] disabled:opacity-50"
                 >
                   {loadingMore ? 'Loading more…' : 'Load more results'}
                 </button>
@@ -319,7 +319,7 @@ export function SearchScreen() {
       {/* Results: Artists */}
       {!loading && !openedCollection && searchedQuery && activeTab === 'artists' && (
         artists.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-6 py-10 text-center text-sm text-[#A1A1AA]">
+          <div className="rounded-xl border border-dashed border-[#473F58]/75 bg-[#191620]/50 px-6 py-10 text-center text-sm text-[#B5ACBE]">
             No artists found for “{searchedQuery}”.
           </div>
         ) : (
@@ -330,12 +330,12 @@ export function SearchScreen() {
                   key={artist.id}
                   type="button"
                   onClick={() => jumpToTrackSearch(artist.name)}
-                  className="flex min-h-[44px] items-center gap-3.5 rounded-xl border border-white/[0.08] bg-[#121217] p-4 text-left transition-colors hover:border-[#E34855]/45 hover:bg-[#19191F]"
+                  className="flex min-h-[44px] items-center gap-3.5 rounded-xl border border-[#312B3E] bg-[#191620] p-4 text-left transition-colors hover:border-[#E06C88]/45 hover:bg-[#221E2B]"
                 >
-                  <SafeImage src={artist.artworkUrl} alt={artist.name} className="h-11 w-11 shrink-0 rounded-full border border-white/[0.08]" />
+                  <SafeImage src={artist.artworkUrl} alt={artist.name} className="h-11 w-11 shrink-0 rounded-full border border-[#312B3E]" />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[#F4F1F2]">{artist.name}</p>
-                    <p className="mt-0.5 truncate text-xs text-[#A1A1AA]">
+                    <p className="truncate text-sm font-semibold text-[#EDE7EC]">{artist.name}</p>
+                    <p className="mt-0.5 truncate text-xs text-[#B5ACBE]">
                       {artist.genres.length > 0 ? artist.genres[0] : 'Artist'}
                     </p>
                   </div>
@@ -348,7 +348,7 @@ export function SearchScreen() {
                   type="button"
                   disabled={loadingMore}
                   onClick={() => executeSearch(searchedQuery, 'artists', sourceFilter, page + 1, true)}
-                  className="min-h-[44px] rounded-lg border border-white/[0.08] bg-[#121217] px-5 py-2.5 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/40 hover:bg-[#19191F] disabled:opacity-50"
+                  className="min-h-[44px] rounded-lg border border-[#312B3E] bg-[#191620] px-5 py-2.5 text-xs font-medium text-[#EDE7EC] transition-colors hover:border-[#E06C88]/40 hover:bg-[#221E2B] disabled:opacity-50"
                 >
                   {loadingMore ? 'Loading more…' : 'Load more artists'}
                 </button>
@@ -361,7 +361,7 @@ export function SearchScreen() {
       {/* Results: Playlists & Albums (clickable to expand real tracks!) */}
       {!loading && !openedCollection && searchedQuery && activeTab === 'albums' && (
         albums.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-6 py-10 text-center text-sm text-[#A1A1AA]">
+          <div className="rounded-xl border border-dashed border-[#473F58]/75 bg-[#191620]/50 px-6 py-10 text-center text-sm text-[#B5ACBE]">
             No playlists or albums found for “{searchedQuery}”.
           </div>
         ) : (
@@ -372,7 +372,7 @@ export function SearchScreen() {
                   key={album.id}
                   type="button"
                   onClick={() => openAlbumOrPlaylist(album)}
-                  className="group overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217] text-left transition-colors hover:border-[#E34855]/45"
+                  className="group overflow-hidden rounded-xl border border-[#312B3E] bg-[#191620] text-left transition-colors hover:border-[#E06C88]/45"
                 >
                   <div className="aspect-square overflow-hidden">
                     <SafeImage
@@ -382,12 +382,12 @@ export function SearchScreen() {
                     />
                   </div>
                   <div className="p-3.5">
-                    <p className="truncate text-sm font-semibold text-[#F4F1F2]">{album.title}</p>
-                    <p className="mt-0.5 truncate text-xs text-[#A1A1AA]">
+                    <p className="truncate text-sm font-semibold text-[#EDE7EC]">{album.title}</p>
+                    <p className="mt-0.5 truncate text-xs text-[#B5ACBE]">
                       {album.artist}
                       {album.trackCount ? ` · ${album.trackCount} tracks` : ''}
                     </p>
-                    <p className="mt-1 text-[11px] text-[#E34855]">
+                    <p className="mt-1 text-[11px] text-[#E06C88]">
                       {album.providerId === 'archive' ? 'Open collection' : 'Open tracks'}
                     </p>
                   </div>
@@ -400,7 +400,7 @@ export function SearchScreen() {
                   type="button"
                   disabled={loadingMore}
                   onClick={() => executeSearch(searchedQuery, 'albums', sourceFilter, page + 1, true)}
-                  className="min-h-[44px] rounded-lg border border-white/[0.08] bg-[#121217] px-5 py-2.5 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/40 hover:bg-[#19191F] disabled:opacity-50"
+                  className="min-h-[44px] rounded-lg border border-[#312B3E] bg-[#191620] px-5 py-2.5 text-xs font-medium text-[#EDE7EC] transition-colors hover:border-[#E06C88]/40 hover:bg-[#221E2B] disabled:opacity-50"
                 >
                   {loadingMore ? 'Loading more…' : 'Load more collections'}
                 </button>
@@ -412,14 +412,14 @@ export function SearchScreen() {
 
       {!searchedQuery && !loading && (
         <div className="space-y-3">
-          <h2 className="font-display text-sm font-semibold text-[#E6E6EE]">Moods &amp; Categories</h2>
+          <h2 className="font-display text-sm font-semibold text-[#EDE7EC]">Moods &amp; Categories</h2>
           <div className="flex flex-wrap gap-2.5">
             {CATEGORY_CHIPS.map((chip) => (
               <button
                 key={chip.label}
                 type="button"
                 onClick={() => jumpToTrackSearch(chip.query)}
-                className="hud-btn min-h-[42px] border-2 border-[#2C2C36] bg-[#16161C] px-4 py-2 font-display text-xs font-medium text-[#E6E6EE] transition-colors hover:border-[#FF2A3B]/70 hover:bg-[#1C1C24] whitespace-nowrap"
+                className="hud-btn min-h-[42px] border-2 border-[#312B3E] bg-[#191620] px-4 py-2 font-display text-xs font-medium text-[#EDE7EC] transition-colors hover:border-[#E06C88]/70 hover:bg-[#221E2B] whitespace-nowrap"
               >
                 {chip.label}
               </button>

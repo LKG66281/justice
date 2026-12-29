@@ -389,21 +389,21 @@ export function CatalogPlaylistsPanel() {
     <div className="space-y-6">
       {/* Active auto-queued playlist source */}
       {activeCatalogPlaylistSource && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--accent-color)]/35 bg-[#121217] px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--accent-color)]/35 bg-[#191620] px-4 py-3 text-xs">
           <div className="min-w-0">
-            <p className="font-medium text-[#F4F1F2]">
+            <p className="font-medium text-[#EDE7EC]">
               {activeCatalogPlaylistSource.origin === 'seed_auto_queue'
                 ? 'Auto-queued from '
                 : 'Playing from '}
               <span className="text-[var(--accent-color)]">{activeCatalogPlaylistSource.name}</span>
             </p>
-            <p className="mt-0.5 text-[#A1A1AA]">{activeCatalogPlaylistSource.reason}</p>
+            <p className="mt-0.5 text-[#B5ACBE]">{activeCatalogPlaylistSource.reason}</p>
           </div>
           <button
             type="button"
             onClick={() => setActiveCatalogPlaylistSource(null)}
             aria-label="Dismiss active playlist source"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2]"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#B5ACBE] hover:bg-[#221E2B] hover:text-[#EDE7EC]"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -412,14 +412,14 @@ export function CatalogPlaylistsPanel() {
 
       {/* Daily YouTube quota readout */}
       {quota && (
-        <div className="rounded-xl border border-white/[0.08] bg-[#121217] p-4">
+        <div className="rounded-xl border border-[#312B3E] bg-[#191620] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-medium text-[#F4F1F2]">Daily YouTube Quota Guard</span>
-            <span className="font-mono text-[#A1A1AA] tabular-nums">
+            <span className="font-medium text-[#EDE7EC]">Daily YouTube Quota Guard</span>
+            <span className="font-mono text-[#B5ACBE] tabular-nums">
               {quota.totalUnitsUsed.toLocaleString()} / {quota.dailyCap.toLocaleString()} units ({quotaPct}%)
             </span>
           </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#09090C]">
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#121016]">
             <div
               className={`h-full rounded-full bg-[var(--accent-color)] transition-all ${
                 quotaPct >= 100
@@ -448,7 +448,7 @@ export function CatalogPlaylistsPanel() {
               }`}
             />
           </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[#A1A1AA] tabular-nums">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[#B5ACBE] tabular-nums">
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               <span>search.list: {quota.buckets['search.list']}</span>
               <span>playlistItems.list: {quota.buckets['playlistItems.list']}</span>
@@ -459,7 +459,7 @@ export function CatalogPlaylistsPanel() {
                 type="button"
                 disabled={deduping}
                 onClick={() => void handleRunDedupe()}
-                className="inline-flex min-h-[30px] items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#09090C] px-2.5 text-[11px] font-medium text-[#F4F1F2] transition-colors hover:border-[var(--accent-color)]/45 disabled:opacity-50"
+                className="inline-flex min-h-[30px] items-center gap-1.5 rounded-lg border border-[#312B3E] bg-[#121016] px-2.5 text-[11px] font-medium text-[#EDE7EC] transition-colors hover:border-[var(--accent-color)]/45 disabled:opacity-50"
               >
                 <GitMerge className={`h-3 w-3 text-[var(--accent-color)] ${deduping ? 'animate-spin' : ''}`} />
                 {deduping ? 'Merging…' : 'Merge & Dedupe Now'}
@@ -472,11 +472,11 @@ export function CatalogPlaylistsPanel() {
       {/* Import YouTube playlist */}
       <form
         onSubmit={handleImportYouTube}
-        className="space-y-3 rounded-xl border border-white/[0.08] bg-[#121217] p-5"
+        className="space-y-3 rounded-xl border border-[#312B3E] bg-[#191620] p-5"
       >
         <div className="flex items-center gap-2">
           <Youtube className="h-4 w-4 text-[var(--accent-color)]" aria-hidden="true" />
-          <h2 className="font-display text-sm font-semibold text-[#F4F1F2]">
+          <h2 className="font-display text-sm font-semibold text-[#EDE7EC]">
             Import YouTube Playlist
           </h2>
         </div>
@@ -486,27 +486,27 @@ export function CatalogPlaylistsPanel() {
             value={ytInput}
             onChange={(e) => setYtInput(e.target.value)}
             placeholder="YouTube playlist ID or URL"
-            className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
+            className="h-11 rounded-lg border border-[#312B3E] bg-[#121016] px-3.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[var(--accent-color)] focus:outline-none"
           />
           <input
             type="text"
             value={ytCustomName}
             onChange={(e) => setYtCustomName(e.target.value)}
             placeholder="Custom name (optional)"
-            className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
+            className="h-11 rounded-lg border border-[#312B3E] bg-[#121016] px-3.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[var(--accent-color)] focus:outline-none"
           />
           <input
             type="text"
             value={ytTags}
             onChange={(e) => setYtTags(e.target.value)}
             placeholder="Tags (e.g. phonk, gym)"
-            className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
+            className="h-11 rounded-lg border border-[#312B3E] bg-[#121016] px-3.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[var(--accent-color)] focus:outline-none"
           />
           <select
             value={ytSyncMode}
             onChange={(e) => setYtSyncMode(e.target.value as CatalogPlaylistSyncMode)}
             aria-label="YouTube sync mode"
-            className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3 text-xs font-medium text-[#F4F1F2] focus:border-[var(--accent-color)] focus:outline-none"
+            className="h-11 rounded-lg border border-[#312B3E] bg-[#121016] px-3 text-xs font-medium text-[#EDE7EC] focus:border-[var(--accent-color)] focus:outline-none"
           >
             <option value="append_only">Append only</option>
             <option value="mirror">Mirror</option>
@@ -514,7 +514,7 @@ export function CatalogPlaylistsPanel() {
           <button
             type="submit"
             disabled={importing || !ytInput.trim()}
-            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-color)] px-4 text-sm font-semibold text-[#09090C] transition-colors hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-color)] px-4 text-sm font-semibold text-[#121016] transition-colors hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
           >
             <RefreshCw className={`h-4 w-4 ${importing ? 'animate-spin' : ''}`} aria-hidden="true" />
             {importing ? 'Importing' : 'Import'}
@@ -525,27 +525,27 @@ export function CatalogPlaylistsPanel() {
       {/* Create manual shared catalog playlist */}
       <form
         onSubmit={handleCreateManual}
-        className="grid gap-3 rounded-xl border border-white/[0.08] bg-[#121217] p-5 sm:grid-cols-[1.2fr_1fr_auto_auto]"
+        className="grid gap-3 rounded-xl border border-[#312B3E] bg-[#191620] p-5 sm:grid-cols-[1.2fr_1fr_auto_auto]"
       >
         <input
           type="text"
           value={manualName}
           onChange={(e) => setManualName(e.target.value)}
           placeholder="New catalog playlist name"
-          className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
+          className="h-11 rounded-lg border border-[#312B3E] bg-[#121016] px-3.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[var(--accent-color)] focus:outline-none"
         />
         <input
           type="text"
           value={manualTags}
           onChange={(e) => setManualTags(e.target.value)}
           placeholder="Tags (romantic, lofi, hindi)"
-          className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3.5 text-sm text-[#F4F1F2] placeholder:text-[#71717A] focus:border-[var(--accent-color)] focus:outline-none"
+          className="h-11 rounded-lg border border-[#312B3E] bg-[#121016] px-3.5 text-sm text-[#EDE7EC] placeholder:text-[#8B8296] focus:border-[var(--accent-color)] focus:outline-none"
         />
         <select
           value={manualSyncMode}
           onChange={(e) => setManualSyncMode(e.target.value as CatalogPlaylistSyncMode)}
           aria-label="Manual playlist sync mode"
-          className="h-11 rounded-lg border border-white/[0.08] bg-[#09090C] px-3 text-xs font-medium text-[#F4F1F2] focus:border-[var(--accent-color)] focus:outline-none"
+          className="h-11 rounded-lg border border-[#312B3E] bg-[#121016] px-3 text-xs font-medium text-[#EDE7EC] focus:border-[var(--accent-color)] focus:outline-none"
         >
           <option value="append_only">Append only</option>
           <option value="mirror">Mirror</option>
@@ -553,7 +553,7 @@ export function CatalogPlaylistsPanel() {
         <button
           type="submit"
           disabled={creating || !manualName.trim()}
-          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#19191F] px-4 text-sm font-medium text-[#F4F1F2] transition-colors hover:border-[var(--accent-color)]/45 disabled:opacity-50 whitespace-nowrap"
+          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-[#312B3E] bg-[#221E2B] px-4 text-sm font-medium text-[#EDE7EC] transition-colors hover:border-[var(--accent-color)]/45 disabled:opacity-50 whitespace-nowrap"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           Create
@@ -562,10 +562,12 @@ export function CatalogPlaylistsPanel() {
 
       {notice && (
         <div
+          role={notice.kind === 'error' ? 'alert' : 'status'}
+          aria-live={notice.kind === 'error' ? 'assertive' : 'polite'}
           className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
             notice.kind === 'error'
-              ? 'border-[#F18A48]/40 bg-[#121217] text-[#F4F1F2]'
-              : 'border-[var(--accent-color)]/35 bg-[#121217] text-[#F4F1F2]'
+              ? 'border-[#E8926A]/40 bg-[#191620] text-[#EDE7EC]'
+              : 'border-[var(--accent-color)]/35 bg-[#191620] text-[#EDE7EC]'
           }`}
         >
           <span>{notice.text}</span>
@@ -573,7 +575,7 @@ export function CatalogPlaylistsPanel() {
             type="button"
             onClick={() => setNotice(null)}
             aria-label="Dismiss message"
-            className="text-[#A1A1AA] hover:text-[#F4F1F2]"
+            className="text-[#B5ACBE] hover:text-[#EDE7EC]"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -582,15 +584,15 @@ export function CatalogPlaylistsPanel() {
 
       {/* Playlist list */}
       {loading ? (
-        <div className="rounded-xl border border-white/[0.08] bg-[#121217] px-6 py-10 text-center text-xs text-[#A1A1AA]">
+        <div className="rounded-xl border border-[#312B3E] bg-[#191620] px-6 py-10 text-center text-xs text-[#B5ACBE]">
           Loading shared catalog playlists…
         </div>
       ) : playlists.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-6 py-12 text-center">
-          <p className="font-display text-sm font-medium text-[#F4F1F2]">
+        <div className="rounded-xl border border-dashed border-[#473F58]/75 bg-[#191620]/50 px-6 py-12 text-center">
+          <p className="font-display text-sm font-medium text-[#EDE7EC]">
             No shared catalog playlists yet
           </p>
-          <p className="mt-1 text-xs text-[#A1A1AA]">
+          <p className="mt-1 text-xs text-[#B5ACBE]">
             Import a YouTube playlist ID above or create a manual playlist to enable 0-quota auto-queueing.
           </p>
         </div>
@@ -602,7 +604,7 @@ export function CatalogPlaylistsPanel() {
             const isBusy = busyId === pl.id;
 
             return (
-              <div key={pl.id} className="rounded-xl border border-white/[0.08] bg-[#121217] p-5">
+              <div key={pl.id} className="rounded-xl border border-[#312B3E] bg-[#191620] p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <button
                     type="button"
@@ -610,28 +612,28 @@ export function CatalogPlaylistsPanel() {
                     className="min-h-[44px] min-w-0 flex-1 text-left"
                   >
                     <div className="flex items-center gap-2">
-                      <h3 className="truncate font-display text-base font-semibold text-[#F4F1F2]">
+                      <h3 className="truncate font-display text-base font-semibold text-[#EDE7EC]">
                         {pl.custom_name || pl.name}
                       </h3>
                       {expanded ? (
-                        <ChevronUp className="h-4 w-4 shrink-0 text-[#A1A1AA]" aria-hidden="true" />
+                        <ChevronUp className="h-4 w-4 shrink-0 text-[#B5ACBE]" aria-hidden="true" />
                       ) : (
-                        <ChevronDown className="h-4 w-4 shrink-0 text-[#A1A1AA]" aria-hidden="true" />
+                        <ChevronDown className="h-4 w-4 shrink-0 text-[#B5ACBE]" aria-hidden="true" />
                       )}
                     </div>
                     {pl.custom_name && pl.custom_name.toLowerCase() !== (pl.source_title || pl.name).toLowerCase() && (
-                      <p className="mt-0.5 truncate text-[11px] text-[#A1A1AA]">
+                      <p className="mt-0.5 truncate text-[11px] text-[#B5ACBE]">
                         Canonical: {pl.source_title || pl.name}
                       </p>
                     )}
-                    <p className="mt-0.5 text-xs text-[#A1A1AA] tabular-nums">
+                    <p className="mt-0.5 text-xs text-[#B5ACBE] tabular-nums">
                       {pl.source_type} · {pl.track_count} track{pl.track_count === 1 ? '' : 's'}
                       {pl.last_synced_at
                         ? ` · Synced ${formatRelativeTime(pl.last_synced_at)}`
                         : ''}
                     </p>
                     {pl.tags.length > 0 && (
-                      <p className="mt-1.5 truncate font-mono text-[11px] text-[#71717A]">
+                      <p className="mt-1.5 truncate font-mono text-[11px] text-[#8B8296]">
                         {pl.tags.join(' · ')}
                       </p>
                     )}
@@ -642,7 +644,7 @@ export function CatalogPlaylistsPanel() {
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleToggleSyncMode(pl)}
-                      className="min-h-[36px] rounded-lg border border-white/[0.08] bg-[#09090C] px-2.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:border-[var(--accent-color)]/35 hover:text-[#F4F1F2] disabled:opacity-50 whitespace-nowrap"
+                      className="min-h-[36px] rounded-lg border border-[#312B3E] bg-[#121016] px-2.5 text-[11px] font-medium text-[#B5ACBE] transition-colors hover:border-[var(--accent-color)]/35 hover:text-[#EDE7EC] disabled:opacity-50 whitespace-nowrap"
                     >
                       {pl.sync_mode === 'mirror' ? 'Mirror' : 'Append only'}
                     </button>
@@ -653,7 +655,7 @@ export function CatalogPlaylistsPanel() {
                         onClick={() => void handleSyncPlaylist(pl)}
                         aria-label={`Sync ${pl.name}`}
                         title="Sync from YouTube"
-                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] bg-[#09090C] text-[#A1A1AA] hover:text-[#F4F1F2] disabled:opacity-50"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#312B3E] bg-[#121016] text-[#B5ACBE] hover:text-[#EDE7EC] disabled:opacity-50"
                       >
                         <RefreshCw
                           className={`h-3.5 w-3.5 ${isBusy ? 'animate-spin' : ''}`}
@@ -666,7 +668,7 @@ export function CatalogPlaylistsPanel() {
                       disabled={isBusy || pl.track_count === 0}
                       onClick={() => void handlePlayPlaylist(pl, 0)}
                       aria-label={`Play ${pl.name}`}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-color)] text-[#09090C] transition-colors hover:opacity-90 disabled:opacity-40"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-color)] text-[#121016] transition-colors hover:opacity-90 disabled:opacity-40"
                     >
                       <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                     </button>
@@ -675,7 +677,7 @@ export function CatalogPlaylistsPanel() {
                       disabled={isBusy}
                       onClick={() => void handleDeletePlaylist(pl)}
                       aria-label={`Delete ${pl.name}`}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[var(--accent-color)] disabled:opacity-50"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-[#B5ACBE] hover:bg-[#221E2B] hover:text-[var(--accent-color)] disabled:opacity-50"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -683,13 +685,13 @@ export function CatalogPlaylistsPanel() {
                 </div>
 
                 {expanded && (
-                  <div className="mt-4 border-t border-white/[0.08] pt-3">
+                  <div className="mt-4 border-t border-[#312B3E] pt-3">
                     {!detail ? (
-                      <p className="py-3 text-xs text-[#A1A1AA]">Loading tracks…</p>
+                      <p className="py-3 text-xs text-[#B5ACBE]">Loading tracks…</p>
                     ) : detail.tracks.length === 0 ? (
-                      <p className="py-3 text-xs text-[#A1A1AA]">No songs in this playlist yet.</p>
+                      <p className="py-3 text-xs text-[#B5ACBE]">No songs in this playlist yet.</p>
                     ) : (
-                      <div className="divide-y divide-white/[0.05]">
+                      <div className="divide-y divide-[#312B3E]/70">
                         {detail.tracks.map((track, idx) => (
                           <div
                             key={`${pl.id}:${track.providerTrackId}`}
@@ -700,18 +702,18 @@ export function CatalogPlaylistsPanel() {
                               onClick={() => void handlePlayPlaylist(pl, idx)}
                               className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
                             >
-                              <span className="w-5 shrink-0 text-right font-mono text-[11px] text-[#A1A1AA] tabular-nums">
+                              <span className="w-5 shrink-0 text-right font-mono text-[11px] text-[#B5ACBE] tabular-nums">
                                 {idx + 1}
                               </span>
                               <SafeImage
                                 src={track.artworkUrl}
                                 alt={track.title}
                                 accentColor={track.accentColor}
-                                className="h-9 w-9 shrink-0 rounded-md border border-white/[0.08]"
+                                className="h-9 w-9 shrink-0 rounded-md border border-[#312B3E]"
                               />
                               <div className="min-w-0">
-                                <p className="truncate text-sm text-[#F4F1F2]">{track.title}</p>
-                                <p className="truncate text-xs text-[#A1A1AA]">{track.artist}</p>
+                                <p className="truncate text-sm text-[#EDE7EC]">{track.title}</p>
+                                <p className="truncate text-xs text-[#B5ACBE]">{track.artist}</p>
                               </div>
                             </button>
                             <div className="flex items-center gap-0.5">
@@ -720,7 +722,7 @@ export function CatalogPlaylistsPanel() {
                                 disabled={isBusy || idx === 0}
                                 onClick={() => void handleReorderTrack(pl.id, idx, -1)}
                                 aria-label={`Move ${track.title} up`}
-                                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2] disabled:opacity-25"
+                                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#B5ACBE] hover:bg-[#221E2B] hover:text-[#EDE7EC] disabled:opacity-25"
                               >
                                 <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
@@ -729,7 +731,7 @@ export function CatalogPlaylistsPanel() {
                                 disabled={isBusy || idx === detail.tracks.length - 1}
                                 onClick={() => void handleReorderTrack(pl.id, idx, 1)}
                                 aria-label={`Move ${track.title} down`}
-                                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[#F4F1F2] disabled:opacity-25"
+                                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#B5ACBE] hover:bg-[#221E2B] hover:text-[#EDE7EC] disabled:opacity-25"
                               >
                                 <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
@@ -738,7 +740,7 @@ export function CatalogPlaylistsPanel() {
                                 disabled={isBusy}
                                 onClick={() => void handleRemoveTrack(pl.id, track.providerTrackId)}
                                 aria-label={`Remove ${track.title}`}
-                                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-[#19191F] hover:text-[var(--accent-color)] disabled:opacity-25"
+                                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#B5ACBE] hover:bg-[#221E2B] hover:text-[var(--accent-color)] disabled:opacity-25"
                               >
                                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>

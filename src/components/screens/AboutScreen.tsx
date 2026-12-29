@@ -35,8 +35,8 @@ export function AboutScreen() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl font-bold tracking-tight text-[#E6E6EE]">About Justice</h1>
-        <p className="mt-1 max-w-2xl text-sm text-[#A1A1B5]">
+        <h1 className="font-display text-3xl font-bold tracking-tight text-[#EDE7EC]">About Justice</h1>
+        <p className="mt-1 max-w-2xl text-sm text-[#B5ACBE]">
           Fast, private music discovery, synchronized listening rooms, smart database caching, and automatic voice control.
         </p>
       </div>
@@ -44,8 +44,8 @@ export function AboutScreen() {
       {/* Database & Storage Architecture */}
       <section className="hud-panel hud-reticles space-y-4 p-5 sm:p-6">
         <div className="flex items-center gap-2">
-          <Database className="h-4.5 w-4.5 text-[#FF2A3B]" aria-hidden="true" />
-          <h2 className="font-display text-base font-semibold text-[#E6E6EE]">
+          <Database className="h-4.5 w-4.5 text-[#E06C88]" aria-hidden="true" />
+          <h2 className="font-display text-base font-semibold text-[#EDE7EC]">
             Database & How Everything Is Stored
           </h2>
         </div>
@@ -53,12 +53,12 @@ export function AboutScreen() {
           {DATABASE_ARCHITECTURE.map((item) => (
             <div
               key={item.title}
-              className="hud-panel-sm border-[#2C2C36] bg-[#0F0F12]/80 p-4"
+              className="hud-panel-sm border-[#312B3E] bg-[#121016]/80 p-4"
             >
-              <h3 className="font-display text-xs font-semibold tracking-wide text-[#FF7B54]">
+              <h3 className="font-display text-xs font-semibold tracking-wide text-[#F0A890]">
                 {item.title}
               </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#A1A1B5]">{item.detail}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#B5ACBE]">{item.detail}</p>
             </div>
           ))}
         </div>
@@ -67,16 +67,16 @@ export function AboutScreen() {
       {/* Music Sources */}
       <section className="hud-panel space-y-3 p-5 sm:p-6">
         <div className="flex items-center gap-2">
-          <Disc3 className="h-4.5 w-4.5 text-[#FF2A3B]" aria-hidden="true" />
-          <h2 className="font-display text-base font-semibold text-[#E6E6EE]">Music Sources</h2>
+          <Disc3 className="h-4.5 w-4.5 text-[#E06C88]" aria-hidden="true" />
+          <h2 className="font-display text-base font-semibold text-[#EDE7EC]">Music Sources</h2>
         </div>
-        <div className="divide-y divide-[#2C2C36] border-t border-[#2C2C36]">
+        <div className="divide-y divide-[#312B3E] border-t border-[#312B3E]">
           {MUSIC_SOURCES.map((src) => (
             <div key={src.name} className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-baseline sm:gap-2">
-              <span className="font-display text-xs font-semibold text-[#E6E6EE] sm:min-w-[165px]">
+              <span className="font-display text-xs font-semibold text-[#EDE7EC] sm:min-w-[165px]">
                 {src.name}
               </span>
-              <span className="text-xs text-[#A1A1B5]">{src.detail}</span>
+              <span className="text-xs text-[#B5ACBE]">{src.detail}</span>
             </div>
           ))}
         </div>
@@ -85,24 +85,24 @@ export function AboutScreen() {
       <div className="grid gap-4 md:grid-cols-2">
         <section className="hud-panel p-5 sm:p-6">
           <div className="flex items-center gap-2">
-            <Cpu className="h-4.5 w-4.5 text-[#FF2A3B]" aria-hidden="true" />
-            <h2 className="font-display text-base font-semibold text-[#E6E6EE]">
+            <Cpu className="h-4.5 w-4.5 text-[#E06C88]" aria-hidden="true" />
+            <h2 className="font-display text-base font-semibold text-[#EDE7EC]">
               Companion Modes: Normal vs Dynamic
             </h2>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-[#A1A1B5]">
-            Switch anytime from the header toggle. <strong className="text-[#E6E6EE]">Normal Mode</strong> is tuned for low-end devices and battery saving with a clean resting companion. <strong className="text-[#E6E6EE]">Dynamic Mode</strong> is built for devices with higher RAM, unlocking T-Rex fireball battles, Crow ambushes, Giant Mech katana &amp; portal duels, bird transformations, and free-roam flight.
+          <p className="mt-2 text-xs leading-relaxed text-[#B5ACBE]">
+            Switch anytime from the header toggle. <strong className="text-[#EDE7EC]">Normal Mode</strong> is tuned for low-end devices and battery saving with a clean resting companion. <strong className="text-[#EDE7EC]">Dynamic Mode</strong> is built for devices with higher RAM, unlocking T-Rex fireball battles, Crow ambushes, Giant Mech katana &amp; portal duels, bird transformations, and free-roam flight.
           </p>
         </section>
 
         <section className="hud-panel p-5 sm:p-6">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4.5 w-4.5 text-[#FF5533]" aria-hidden="true" />
-            <h2 className="font-display text-base font-semibold text-[#E6E6EE]">
+            <Sparkles className="h-4.5 w-4.5 text-[#E8926A]" aria-hidden="true" />
+            <h2 className="font-display text-base font-semibold text-[#EDE7EC]">
               Justice Voice &amp; AI Assistant
             </h2>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-[#A1A1B5]">
+          <p className="mt-2 text-xs leading-relaxed text-[#B5ACBE]">
             Search and play songs, import YouTube playlists into the shared catalog, manage queues, or message chat groups by text or voice using custom wake words in Profile—even while the companion is battling on screen.
           </p>
         </section>
@@ -111,16 +111,16 @@ export function AboutScreen() {
       <section className="hud-panel p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4.5 w-4.5 text-[#FF2A3B]" aria-hidden="true" />
-            <h2 className="font-display text-base font-semibold text-[#E6E6EE]">Privacy by Default</h2>
+            <ShieldCheck className="h-4.5 w-4.5 text-[#E06C88]" aria-hidden="true" />
+            <h2 className="font-display text-base font-semibold text-[#EDE7EC]">Privacy by Default</h2>
           </div>
-          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#7E7E90]">
-            <Layers className="h-3 w-3 text-[#FF5533]" aria-hidden="true" />
-            <Zap className="h-3 w-3 text-[#FF2A3B]" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#8B8296]">
+            <Layers className="h-3 w-3 text-[#E8926A]" aria-hidden="true" />
+            <Zap className="h-3 w-3 text-[#E06C88]" aria-hidden="true" />
             Member-Only Groups
           </span>
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-[#A1A1B5]">
+        <p className="mt-2 text-xs leading-relaxed text-[#B5ACBE]">
           Activity sharing and public profiles start turned off. Chat groups are strictly member-only, and you can export or delete your account and cloud data anytime from Profile.
         </p>
       </section>

@@ -46,7 +46,7 @@ export function AudioVisualizer({ className = 'h-16 w-full', bars = 36 }: AudioV
         const x = i * (barWidth + gap);
         const y = (h - barHeight) / 2;
 
-        ctx.fillStyle = hasData ? accentColor : 'rgba(255, 255, 255, 0.10)';
+        ctx.fillStyle = hasData ? accentColor : 'rgba(237, 231, 236, 0.10)';
         ctx.globalAlpha = hasData ? 0.35 + raw * 0.65 : 0.5;
         ctx.beginPath();
         ctx.roundRect(x, y, barWidth, barHeight, 2);

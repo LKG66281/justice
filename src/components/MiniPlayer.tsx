@@ -26,9 +26,9 @@ function MiniWaveform({ playing }: { playing: boolean }) {
           className={`block w-[2px] ${
             playing
               ? idx % 2 === 0
-                ? 'animate-mini-wave bg-[#FF2A3B]'
-                : 'animate-mini-wave bg-[#FF5533]'
-              : 'scale-y-[0.28] bg-[#2C2C36]'
+                ? 'animate-mini-wave bg-[#E06C88]'
+                : 'animate-mini-wave bg-[#E8926A]'
+              : 'scale-y-[0.28] bg-[#312B3E]'
           }`}
         />
       ))}
@@ -92,21 +92,21 @@ export function MiniPlayer() {
   const liked = likedIds.includes(currentTrack.id);
 
   return (
-    <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-[35] max-w-full overflow-hidden border-t-2 border-[#2C2C36] bg-[#16161C] shadow-[0_-10px_28px_rgba(0,0,0,0.65)] md:bottom-0 md:left-60">
+    <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-[35] max-w-full overflow-hidden border-t-2 border-[#312B3E] bg-[#191620] shadow-[0_-10px_28px_rgba(0,0,0,0.65)] md:bottom-0 md:left-60">
       {/* Dual-layer live fetching + crimson/ember playback progress bar */}
       <div
-        className="relative h-[3px] w-full overflow-hidden bg-[#0F0F12]"
+        className="relative h-[3px] w-full overflow-hidden bg-[#121016]"
         aria-label={`Fetched ${Math.round(bufferedPercent)}%`}
       >
         <div
-          className={`absolute inset-y-0 left-0 bg-[#2C2C36] transition-[width] duration-300 ${
+          className={`absolute inset-y-0 left-0 bg-[#312B3E] transition-[width] duration-300 ${
             isBuffering ? 'animate-pulse' : ''
           }`}
           style={{ width: `${Math.max(isBuffering ? 8 : 0, Math.min(100, bufferedPercent))}%` }}
         />
         <div
           className={`relative h-full transition-[width] duration-200 ${
-            isSyncedRoom ? 'bg-emerald-400' : 'bg-gradient-to-r from-[#FF2A3B] to-[#FF5533]'
+            isSyncedRoom ? 'bg-[#6EC4A7]' : 'bg-gradient-to-r from-[#E06C88] to-[#E8926A]'
           } ${currentTrack.isLive && isPlaying ? 'opacity-85' : ''}`}
           style={{ width: `${progress}%` }}
         />
@@ -127,18 +127,18 @@ export function MiniPlayer() {
             src={currentTrack.artworkUrl}
             alt={currentTrack.title}
             accentColor={currentTrack.accentColor}
-            className="h-9 w-9 shrink-0 border-2 border-[#2C2C36] md:h-10 md:w-10"
+            className="h-9 w-9 shrink-0 border-2 border-[#312B3E] md:h-10 md:w-10"
           />
           <div className="min-w-0 flex-1 overflow-hidden">
-            <p className="truncate text-sm font-semibold text-[#E6E6EE]">{currentTrack.title}</p>
-            <p className="truncate font-mono text-[11px] text-[#7E7E90]">
+            <p className="truncate text-sm font-semibold text-[#EDE7EC]">{currentTrack.title}</p>
+            <p className="truncate font-mono text-[11px] text-[#8B8296]">
               {isBuffering && !currentTrack.isDemoSynth ? (
-                <span className="text-[#FF5533]">
+                <span className="text-[#E8926A]">
                   Buffering… {bufferedPercent > 0 ? `${bufferedPercent}%` : ''}
                 </span>
               ) : isSyncedRoom ? (
                 <>
-                  {currentTrack.artist} · <span className="text-emerald-300">LIVE · {roomName}</span>
+                  {currentTrack.artist} · <span className="text-[#6EC4A7]">LIVE · {roomName}</span>
                 </>
               ) : (
                 <>
@@ -160,7 +160,7 @@ export function MiniPlayer() {
             }}
             aria-label="Open playback queue"
             title="Queue"
-            className="flex h-10 w-9 items-center justify-center border border-transparent text-[#7E7E90] transition-colors hover:border-[#2C2C36] hover:bg-[#0F0F12] hover:text-[#E6E6EE] sm:w-10"
+            className="flex h-10 w-9 items-center justify-center border border-transparent text-[#8B8296] transition-colors hover:border-[#312B3E] hover:bg-[#121016] hover:text-[#EDE7EC] sm:w-10"
           >
             <ListMusic className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -170,22 +170,22 @@ export function MiniPlayer() {
             onClick={() => toggleLike(currentTrack)}
             aria-label={liked ? 'Remove from favourites' : 'Save to favourites'}
             className={`hidden h-10 w-10 items-center justify-center border border-transparent transition-colors sm:flex ${
-              liked ? 'text-[#FF2A3B]' : 'text-[#7E7E90] hover:border-[#2C2C36] hover:bg-[#0F0F12] hover:text-[#E6E6EE]'
+              liked ? 'text-[#E06C88]' : 'text-[#8B8296] hover:border-[#312B3E] hover:bg-[#121016] hover:text-[#EDE7EC]'
             }`}
           >
             <Heart className={`h-4 w-4 ${liked ? 'fill-current' : ''}`} aria-hidden="true" />
           </button>
 
           {isSyncedRoom && (
-            <span className="hidden items-center gap-1 border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300 sm:inline-flex">
-              <Radio className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+            <span className="hidden items-center gap-1 border border-[#6EC4A7]/40 bg-[#6EC4A7]/14 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6EC4A7] sm:inline-flex">
+              <Radio className="h-3 w-3 text-[#6EC4A7]" aria-hidden="true" />
               LIVE
             </span>
           )}
 
           <span
             className={`hidden font-mono text-[11px] tabular-nums lg:inline ${
-              currentTrack.isLive ? 'font-semibold text-[#FF2A3B]' : 'text-[#7E7E90]'
+              currentTrack.isLive ? 'font-semibold text-[#E06C88]' : 'text-[#8B8296]'
             }`}
           >
             {currentTrack.isLive
@@ -202,9 +202,9 @@ export function MiniPlayer() {
                 onClick={() => leaveRoom()}
                 aria-label="Leave synced room"
                 title="Leave listening room"
-                className="hud-btn flex h-10 items-center gap-1 border-2 border-[#2C2C36] bg-[#0F0F12] px-2.5 text-xs font-semibold text-[#E6E6EE] transition-colors hover:border-[#FF2A3B] hover:text-[#FF2A3B] sm:px-3"
+                className="hud-btn flex h-10 items-center gap-1 border-2 border-[#312B3E] bg-[#121016] px-2.5 text-xs font-semibold text-[#EDE7EC] transition-colors hover:border-[#E06C88] hover:text-[#E06C88] sm:px-3"
               >
-                <LogOut className="h-3.5 w-3.5 shrink-0 text-[#FF2A3B]" aria-hidden="true" />
+                <LogOut className="h-3.5 w-3.5 shrink-0 text-[#E06C88]" aria-hidden="true" />
                 <span>Leave</span>
               </button>
             ) : (
@@ -212,7 +212,7 @@ export function MiniPlayer() {
                 type="button"
                 onClick={togglePlayPause}
                 aria-label={isBuffering ? 'Buffering' : isPlaying ? 'Pause' : 'Play'}
-                className="hud-btn flex h-10 w-10 items-center justify-center bg-[#FF2A3B] text-[#0F0F12] shadow-[0_0_16px_rgba(255,42,59,0.35)] transition-colors hover:bg-[#FF5533]"
+                className="hud-btn flex h-10 w-10 items-center justify-center bg-[#E06C88] text-[#121016] shadow-[0_0_16px_rgba(224, 108, 136, 0.35)] transition-colors hover:bg-[#E8926A]"
               >
                 {isBuffering && isPlaying ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -240,7 +240,7 @@ export function MiniPlayer() {
               disabled={isSyncedRoom && roomQueueLen === 0 && !currentTrack}
               aria-label={isSyncedRoom ? 'Next song in room' : 'Next track'}
               title={isSyncedRoom ? 'Skip to next song in room' : 'Next track'}
-              className="flex h-10 w-9 items-center justify-center border border-transparent text-[#E6E6EE] transition-colors hover:border-[#2C2C36] hover:bg-[#0F0F12] hover:text-[#FF2A3B] disabled:opacity-40 sm:w-10"
+              className="flex h-10 w-9 items-center justify-center border border-transparent text-[#EDE7EC] transition-colors hover:border-[#312B3E] hover:bg-[#121016] hover:text-[#E06C88] disabled:opacity-40 sm:w-10"
             >
               <SkipForward className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -251,7 +251,7 @@ export function MiniPlayer() {
               type="button"
               onClick={toggleMute}
               aria-label={isMuted ? 'Unmute' : 'Mute'}
-              className="flex h-9 w-9 items-center justify-center text-[#7E7E90] transition-colors hover:bg-[#0F0F12] hover:text-[#E6E6EE]"
+              className="flex h-9 w-9 items-center justify-center text-[#8B8296] transition-colors hover:bg-[#121016] hover:text-[#EDE7EC]"
             >
               {isMuted || volume === 0 ? (
                 <VolumeX className="h-4 w-4" aria-hidden="true" />

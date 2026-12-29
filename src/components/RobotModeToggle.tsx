@@ -44,18 +44,18 @@ export function RobotModeToggle({ compact = false }: { compact?: boolean }) {
           ? 'Dynamic mode active (recommended for devices with good RAM). Click to switch to Normal low-end mode.'
           : 'Normal mode active (optimized for low-end devices). Click to switch to Dynamic high-RAM mode.'
       }
-      className={`hud-btn group inline-flex shrink-0 items-center gap-2 border-2 bg-[#0F0F12] font-mono text-[10px] font-semibold uppercase tracking-wider transition-colors whitespace-nowrap ${
+      className={`hud-btn group inline-flex shrink-0 items-center gap-2 border-2 bg-[#121016] font-mono text-[10px] font-semibold uppercase tracking-wider transition-colors whitespace-nowrap ${
         compact ? 'min-h-[32px] px-2 py-1' : 'min-h-[32px] px-3 py-1'
       } ${
         isDynamic
-          ? 'border-[#FF2A3B] text-[#E6E6EE] shadow-[0_0_12px_rgba(255,42,59,0.28)] hover:bg-[#16161C]'
-          : 'border-[#2C2C36] text-[#A1A1B5] hover:border-[#FF5533] hover:text-[#E6E6EE]'
+          ? 'border-[#E06C88] text-[#EDE7EC] shadow-[0_0_12px_rgba(224, 108, 136, 0.28)] hover:bg-[#191620]'
+          : 'border-[#312B3E] text-[#B5ACBE] hover:border-[#E8926A] hover:text-[#EDE7EC]'
       }`}
     >
       {isDynamic ? (
-        <Zap className="h-3.5 w-3.5 shrink-0 text-[#FF2A3B]" aria-hidden="true" />
+        <Zap className="h-3.5 w-3.5 shrink-0 text-[#E06C88]" aria-hidden="true" />
       ) : (
-        <Shield className="h-3.5 w-3.5 shrink-0 text-[#7E7E90]" aria-hidden="true" />
+        <Shield className="h-3.5 w-3.5 shrink-0 text-[#8B8296]" aria-hidden="true" />
       )}
 
       <span className="font-display text-[10px] tracking-wide">
@@ -66,12 +66,12 @@ export function RobotModeToggle({ compact = false }: { compact?: boolean }) {
       <span
         aria-hidden="true"
         className={`relative inline-flex h-3.5 w-7 shrink-0 items-center border transition-colors ${
-          isDynamic ? 'border-[#FF2A3B] bg-[#4A0E16]' : 'border-[#2C2C36] bg-[#16161C]'
+          isDynamic ? 'border-[#E06C88] bg-[#4B2233]' : 'border-[#312B3E] bg-[#191620]'
         }`}
       >
         <span
           className={`block h-2 w-2.5 transition-transform duration-150 ${
-            isDynamic ? 'translate-x-[14px] bg-[#FF2A3B]' : 'translate-x-[2px] bg-[#7E7E90]'
+            isDynamic ? 'translate-x-[14px] bg-[#E06C88]' : 'translate-x-[2px] bg-[#8B8296]'
           }`}
         />
       </span>

@@ -330,7 +330,7 @@ export function HomeScreen() {
         <div className="flex flex-col justify-between py-2 lg:py-4">
           <div className="space-y-4">
             <p className="font-display text-xs font-semibold tracking-[0.18em] text-[var(--accent-color)]">JUSTICE</p>
-            <h1 className="font-display text-4xl font-bold tracking-tight text-[#F4F1F2] sm:text-5xl lg:text-[52px] lg:leading-[1.08]">
+            <h1 className="font-display text-4xl font-bold tracking-tight text-[#EDE7EC] sm:text-5xl lg:text-[52px] lg:leading-[1.08]">
               Made for listening together.
             </h1>
           </div>
@@ -339,7 +339,7 @@ export function HomeScreen() {
             <button
               type="button"
               onClick={() => setActiveScreen('search')}
-              className="hud-btn inline-flex min-h-[44px] items-center gap-2 bg-[#FF2A3B] px-5 py-3 font-display text-xs font-semibold tracking-wider text-[#0F0F12] transition-colors hover:bg-[#FF5533] whitespace-nowrap"
+              className="hud-btn inline-flex min-h-[44px] items-center gap-2 bg-[#E06C88] px-5 py-3 font-display text-xs font-semibold tracking-wider text-[#121016] transition-colors hover:bg-[#E8926A] whitespace-nowrap"
             >
               Start Listening
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -347,21 +347,21 @@ export function HomeScreen() {
             <button
               type="button"
               onClick={() => setActiveScreen('discover')}
-              className="hud-btn inline-flex min-h-[44px] items-center gap-2 border-2 border-[#2C2C36] bg-[#16161C] px-5 py-3 font-display text-xs font-medium text-[#E6E6EE] transition-colors hover:border-[#FF2A3B]/65 hover:bg-[#1C1C24] whitespace-nowrap"
+              className="hud-btn inline-flex min-h-[44px] items-center gap-2 border-2 border-[#312B3E] bg-[#191620] px-5 py-3 font-display text-xs font-medium text-[#EDE7EC] transition-colors hover:border-[#E06C88]/65 hover:bg-[#221E2B] whitespace-nowrap"
             >
-              <Sparkles className="h-4 w-4 text-[#FF2A3B]" aria-hidden="true" />
+              <Sparkles className="h-4 w-4 text-[#E06C88]" aria-hidden="true" />
               Explore Moods
             </button>
           </div>
         </div>
 
-        <div className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
+        <div className="relative overflow-hidden rounded-xl border border-[#312B3E] bg-[#191620]">
           <SafeImage
             src={EDITORIAL_IMAGES.heroVinyl}
             alt="Minimalist turntable playing vinyl in warm tungsten light"
             className="h-64 w-full sm:h-80 lg:h-full lg:min-h-[340px]"
           />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#09090C]/70 via-[#09090C]/15 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#121016]/70 via-[#121016]/15 to-transparent" />
         </div>
       </section>
 
@@ -370,7 +370,7 @@ export function HomeScreen() {
         <section className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F4F1F2]">
+              <h2 className="font-display text-2xl font-semibold tracking-tight text-[#EDE7EC]">
                 Suggested for your mood
               </h2>
             </div>
@@ -381,18 +381,18 @@ export function HomeScreen() {
                 lastMoodFetchBucketRef.current = -1;
                 setMoodMixSeed((n) => n + 1);
               }}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121217] px-3 py-1.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-[#E34855]/40 hover:text-[#F4F1F2] disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#312B3E] bg-[#191620] px-3 py-1.5 text-xs font-medium text-[#B5ACBE] transition-colors hover:border-[#E06C88]/40 hover:text-[#EDE7EC] disabled:opacity-50 whitespace-nowrap"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${moodMixLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
               Refresh mix
             </button>
           </div>
           {moodMixLoading && moodMixTracks.length === 0 ? (
-            <div className="rounded-xl border border-white/[0.08] bg-[#121217] px-5 py-8 text-center text-sm text-[#A1A1AA]">
+            <div className="rounded-xl border border-[#312B3E] bg-[#191620] px-5 py-8 text-center text-sm text-[#B5ACBE]">
               Building your mood mix…
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
+            <div className="divide-y divide-[#312B3E]/70 overflow-hidden rounded-xl border border-[#312B3E] bg-[#191620]">
               {moodMixTracks.map((track) => (
                 <TrackRow key={track.id} track={track} queueContext={moodMixTracks} />
               ))}
@@ -405,14 +405,14 @@ export function HomeScreen() {
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F4F1F2]">
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#EDE7EC]">
               Trending Now
             </h2>
-            <p className="mt-1 text-sm text-[#A1A1AA]">
+            <p className="mt-1 text-sm text-[#B5ACBE]">
               Explore by timeframe and genre
             </p>
           </div>
-          <div className="hud-panel-sm flex items-center gap-1 border-2 border-[#2C2C36] bg-[#16161C] p-1">
+          <div className="hud-panel-sm flex items-center gap-1 border-2 border-[#312B3E] bg-[#191620] p-1">
             {(
               [
                 { id: 'week', label: 'Week' },
@@ -426,8 +426,8 @@ export function HomeScreen() {
                 onClick={() => setTrendTime(opt.id)}
                 className={`hud-btn min-h-[34px] px-3 py-1.5 font-display text-xs font-medium transition-colors whitespace-nowrap ${
                   trendTime === opt.id
-                    ? 'bg-[#FF2A3B] text-[#0F0F12]'
-                    : 'text-[#A1A1B5] hover:text-[#E6E6EE]'
+                    ? 'bg-[#E06C88] text-[#121016]'
+                    : 'text-[#B5ACBE] hover:text-[#EDE7EC]'
                 }`}
               >
                 {opt.label}
@@ -444,8 +444,8 @@ export function HomeScreen() {
               onClick={() => setTrendGenre(genre)}
               className={`hud-btn min-h-[36px] border-2 px-3 py-1.5 font-display text-xs font-medium transition-colors whitespace-nowrap ${
                 trendGenre === genre
-                  ? 'border-[#FF2A3B] bg-[#4A0E16]/55 text-[#E6E6EE]'
-                  : 'border-[#2C2C36] bg-[#16161C] text-[#A1A1B5] hover:border-[#FF5533]/60 hover:text-[#E6E6EE]'
+                  ? 'border-[#E06C88] bg-[#4B2233]/55 text-[#EDE7EC]'
+                  : 'border-[#312B3E] bg-[#191620] text-[#B5ACBE] hover:border-[#E8926A]/60 hover:text-[#EDE7EC]'
               }`}
             >
               {genre}
@@ -454,16 +454,16 @@ export function HomeScreen() {
         </div>
 
         {trendingLoading ? (
-          <div className="rounded-xl border border-white/[0.08] bg-[#121217] px-5 py-8 text-center text-sm text-[#A1A1AA]">
+          <div className="rounded-xl border border-[#312B3E] bg-[#191620] px-5 py-8 text-center text-sm text-[#B5ACBE]">
             Loading trending tracks…
           </div>
         ) : trendingError || trendingTracks.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-5 py-8 text-center text-sm text-[#A1A1AA]">
+          <div className="rounded-xl border border-dashed border-[#473F58]/75 bg-[#191620]/50 px-5 py-8 text-center text-sm text-[#B5ACBE]">
             {trendingError || `No trending tracks returned for ${trendGenre}. Try another genre or timeframe.`}
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
+            <div className="divide-y divide-[#312B3E]/70 overflow-hidden rounded-xl border border-[#312B3E] bg-[#191620]">
               {trendingTracks.map((track) => (
                 <TrackRow key={track.id} track={track} queueContext={trendingTracks} />
               ))}
@@ -476,7 +476,7 @@ export function HomeScreen() {
                   onClick={() =>
                     loadTrending({ time: trendTime, genre: trendGenre, page: trendPage + 1, append: true })
                   }
-                  className="min-h-[44px] rounded-lg border border-white/[0.08] bg-[#121217] px-5 py-2.5 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/40 hover:bg-[#19191F] disabled:opacity-50"
+                  className="min-h-[44px] rounded-lg border border-[#312B3E] bg-[#191620] px-5 py-2.5 text-xs font-medium text-[#EDE7EC] transition-colors hover:border-[#E06C88]/40 hover:bg-[#221E2B] disabled:opacity-50"
                 >
                   {trendingMoreLoading ? 'Loading more…' : 'Load more tracks'}
                 </button>
@@ -491,19 +491,19 @@ export function HomeScreen() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <Radio className="h-5 w-5 text-[#E34855]" aria-hidden="true" />
-              <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F4F1F2]">
+              <Radio className="h-5 w-5 text-[#E06C88]" aria-hidden="true" />
+              <h2 className="font-display text-2xl font-semibold tracking-tight text-[#EDE7EC]">
                 Live Radio
               </h2>
             </div>
-            <p className="mt-1 text-sm text-[#A1A1AA]">
+            <p className="mt-1 text-sm text-[#B5ACBE]">
               Global live music stations streaming right now
             </p>
           </div>
           <button
             type="button"
             onClick={() => setActiveScreen('discover')}
-            className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F1F2] whitespace-nowrap"
+            className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#B5ACBE] transition-colors hover:text-[#EDE7EC] whitespace-nowrap"
           >
             Browse all moods
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -518,8 +518,8 @@ export function HomeScreen() {
               onClick={() => setRadioTag(tag.id)}
               className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 radioTag === tag.id
-                  ? 'border-[#E34855]/60 bg-[#761B2B]/25 text-[#F4F1F2]'
-                  : 'border-white/[0.08] bg-[#121217] text-[#A1A1AA] hover:border-white/[0.16] hover:text-[#F4F1F2]'
+                  ? 'border-[#E06C88]/60 bg-[#4B2233]/25 text-[#EDE7EC]'
+                  : 'border-[#312B3E] bg-[#191620] text-[#B5ACBE] hover:border-[#473F58] hover:text-[#EDE7EC]'
               }`}
             >
               {tag.label}
@@ -528,16 +528,16 @@ export function HomeScreen() {
         </div>
 
         {radioLoading ? (
-          <div className="rounded-xl border border-white/[0.08] bg-[#121217] px-5 py-8 text-center text-sm text-[#A1A1AA]">
+          <div className="rounded-xl border border-[#312B3E] bg-[#191620] px-5 py-8 text-center text-sm text-[#B5ACBE]">
             Tuning in to live radio directory…
           </div>
         ) : radioError || radioStations.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-white/[0.12] bg-[#121217]/50 px-5 py-8 text-center text-sm text-[#A1A1AA]">
+          <div className="rounded-xl border border-dashed border-[#473F58]/75 bg-[#191620]/50 px-5 py-8 text-center text-sm text-[#B5ACBE]">
             {radioError || 'No HTTPS stations matched this category right now.'}
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
+            <div className="divide-y divide-[#312B3E]/70 overflow-hidden rounded-xl border border-[#312B3E] bg-[#191620]">
               {radioStations.map((station) => (
                 <TrackRow key={station.id} track={station} queueContext={radioStations} />
               ))}
@@ -548,7 +548,7 @@ export function HomeScreen() {
                   type="button"
                   disabled={radioMoreLoading}
                   onClick={() => loadRadio({ tag: radioTag, page: radioPage + 1, append: true })}
-                  className="min-h-[44px] rounded-lg border border-white/[0.08] bg-[#121217] px-5 py-2.5 text-xs font-medium text-[#F4F1F2] transition-colors hover:border-[#E34855]/40 hover:bg-[#19191F] disabled:opacity-50"
+                  className="min-h-[44px] rounded-lg border border-[#312B3E] bg-[#191620] px-5 py-2.5 text-xs font-medium text-[#EDE7EC] transition-colors hover:border-[#E06C88]/40 hover:bg-[#221E2B] disabled:opacity-50"
                 >
                   {radioMoreLoading ? 'Loading stations…' : 'Load more stations'}
                 </button>
@@ -563,28 +563,28 @@ export function HomeScreen() {
         <section className="space-y-4">
           <div className="flex items-end justify-between gap-4">
             <div>
-              <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F4F1F2]">
+              <h2 className="font-display text-2xl font-semibold tracking-tight text-[#EDE7EC]">
                 Popular Tracks
               </h2>
-              <p className="mt-1 text-sm text-[#A1A1AA]">
+              <p className="mt-1 text-sm text-[#B5ACBE]">
                 Fresh independent releases across pop, rock, acoustic, and chill
               </p>
             </div>
             <button
               type="button"
               onClick={() => setActiveScreen('search')}
-              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F1F2] whitespace-nowrap"
+              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#B5ACBE] hover:text-[#EDE7EC] whitespace-nowrap"
             >
               Browse more
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
           {jamendoLoading ? (
-            <div className="rounded-xl border border-white/[0.08] bg-[#121217] px-5 py-8 text-center text-sm text-[#A1A1AA]">
+            <div className="rounded-xl border border-[#312B3E] bg-[#191620] px-5 py-8 text-center text-sm text-[#B5ACBE]">
               Loading tracks…
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
+            <div className="divide-y divide-[#312B3E]/70 overflow-hidden rounded-xl border border-[#312B3E] bg-[#191620]">
               {jamendoTracks.map((track) => (
                 <TrackRow key={track.id} track={track} queueContext={jamendoTracks} />
               ))}
@@ -599,30 +599,30 @@ export function HomeScreen() {
           <div className="flex items-end justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <Youtube className="h-5 w-5 text-[#E34855]" aria-hidden="true" />
-                <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F4F1F2]">
+                <Youtube className="h-5 w-5 text-[#E06C88]" aria-hidden="true" />
+                <h2 className="font-display text-2xl font-semibold tracking-tight text-[#EDE7EC]">
                   YouTube Music Charts
                 </h2>
               </div>
-              <p className="mt-1 text-sm text-[#A1A1AA]">
+              <p className="mt-1 text-sm text-[#B5ACBE]">
                 Music-category tracks via official embedded audio stream
               </p>
             </div>
             <button
               type="button"
               onClick={() => setActiveScreen('search')}
-              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#A1A1AA] hover:text-[#F4F1F2] whitespace-nowrap"
+              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#B5ACBE] hover:text-[#EDE7EC] whitespace-nowrap"
             >
               Search YouTube Music
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
           {youtubeLoading ? (
-            <div className="rounded-xl border border-white/[0.08] bg-[#121217] px-5 py-8 text-center text-sm text-[#A1A1AA]">
+            <div className="rounded-xl border border-[#312B3E] bg-[#191620] px-5 py-8 text-center text-sm text-[#B5ACBE]">
               Loading YouTube Music tracks…
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
+            <div className="divide-y divide-[#312B3E]/70 overflow-hidden rounded-xl border border-[#312B3E] bg-[#191620]">
               {youtubeVideos.map((track) => (
                 <TrackRow key={track.id} track={track} queueContext={youtubeVideos} />
               ))}
@@ -635,13 +635,13 @@ export function HomeScreen() {
       <section className="space-y-5">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#F4F1F2]">Mood Collections</h2>
-            <p className="mt-1 text-sm text-[#A1A1AA]">Pick a mood to start exploring</p>
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#EDE7EC]">Mood Collections</h2>
+            <p className="mt-1 text-sm text-[#B5ACBE]">Pick a mood to start exploring</p>
           </div>
           <button
             type="button"
             onClick={() => setActiveScreen('discover')}
-            className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F1F2] whitespace-nowrap"
+            className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#B5ACBE] transition-colors hover:text-[#EDE7EC] whitespace-nowrap"
           >
             View Discover
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -654,7 +654,7 @@ export function HomeScreen() {
               key={col.id}
               type="button"
               onClick={() => openMoodSearch(col.searchQuery)}
-              className="hud-panel group overflow-hidden border-[#2C2C36] bg-[#16161C] text-left transition-colors hover:border-[#FF2A3B]/65"
+              className="hud-panel group overflow-hidden border-[#312B3E] bg-[#191620] text-left transition-colors hover:border-[#E06C88]/65"
             >
               <div className="aspect-[4/3] overflow-hidden">
                 <SafeImage
@@ -665,8 +665,8 @@ export function HomeScreen() {
                 />
               </div>
               <div className="p-4">
-                <h3 className="font-display text-sm font-semibold text-[#E6E6EE]">{col.title}</h3>
-                <p className="mt-1 text-xs text-[#A1A1B5]">{col.subtitle}</p>
+                <h3 className="font-display text-sm font-semibold text-[#EDE7EC]">{col.title}</h3>
+                <p className="mt-1 text-xs text-[#B5ACBE]">{col.subtitle}</p>
               </div>
             </button>
           ))}
@@ -677,10 +677,10 @@ export function HomeScreen() {
       <section className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-display text-xl font-semibold tracking-tight text-[#F4F1F2]">
+            <h2 className="font-display text-xl font-semibold tracking-tight text-[#EDE7EC]">
               Ambient Soundscapes
             </h2>
-            <p className="mt-1 text-xs text-[#A1A1AA]">
+            <p className="mt-1 text-xs text-[#B5ACBE]">
               Built-in focus pads ready whenever you need calm background audio.
             </p>
           </div>
@@ -690,44 +690,44 @@ export function HomeScreen() {
               playTrack(demoTracks[0], demoTracks, { preserveQueue: true });
               setFullPlayerOpen(true);
             }}
-            className="min-h-[36px] text-xs font-medium text-[#A1A1AA] transition-colors hover:text-[#F4F1F2] whitespace-nowrap"
+            className="min-h-[36px] text-xs font-medium text-[#B5ACBE] transition-colors hover:text-[#EDE7EC] whitespace-nowrap"
           >
             Open Player
           </button>
         </div>
 
-        <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#121217]">
+        <div className="divide-y divide-[#312B3E]/70 overflow-hidden rounded-xl border border-[#312B3E] bg-[#191620]">
           {demoTracks.map((track) => {
             const active = currentTrack?.id === track.id;
             return (
-              <div key={track.id} className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-[#19191F]/50 sm:px-5">
+              <div key={track.id} className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-[#221E2B]/50 sm:px-5">
                 <button
                   type="button"
                   onClick={() => (active ? togglePlayPause() : playTrack(track, demoTracks, { preserveQueue: true }))}
                   className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3.5 text-left"
                 >
-                  <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-white/[0.08]">
+                  <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-[#312B3E]">
                     <SafeImage src={track.artworkUrl} alt={track.title} accentColor={track.accentColor} className="h-full w-full" />
                     <div
-                      className={`absolute inset-0 flex items-center justify-center bg-[#09090C]/70 transition-opacity ${
+                      className={`absolute inset-0 flex items-center justify-center bg-[#121016]/70 transition-opacity ${
                         active ? 'opacity-100' : 'opacity-0 hover:opacity-100'
                       }`}
                     >
                       {active && isPlaying ? (
-                        <Pause className="h-4 w-4 fill-[#E34855] text-[#E34855]" aria-hidden="true" />
+                        <Pause className="h-4 w-4 fill-[#E06C88] text-[#E06C88]" aria-hidden="true" />
                       ) : (
-                        <Play className="ml-0.5 h-4 w-4 fill-[#F4F1F2] text-[#F4F1F2]" aria-hidden="true" />
+                        <Play className="ml-0.5 h-4 w-4 fill-[#EDE7EC] text-[#EDE7EC]" aria-hidden="true" />
                       )}
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <p className={`truncate text-sm font-medium ${active ? 'text-[#E34855]' : 'text-[#F4F1F2]'}`}>
+                    <p className={`truncate text-sm font-medium ${active ? 'text-[#E06C88]' : 'text-[#EDE7EC]'}`}>
                       {track.title}
                     </p>
-                    <p className="truncate text-xs text-[#A1A1AA]">{track.mood}</p>
+                    <p className="truncate text-xs text-[#B5ACBE]">{track.mood}</p>
                   </div>
                 </button>
-                <span className="font-mono text-xs text-[#A1A1AA] tabular-nums">
+                <span className="font-mono text-xs text-[#B5ACBE] tabular-nums">
                   {formatDuration(track.durationSec)}
                 </span>
               </div>
