@@ -3,19 +3,36 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { VoiceMode } from '../hooks/useWakeWordVoice';
 import type { RobotMood } from '../lib/moodPrompts';
 import {
+  ROBOT_COMMAND_EVENT,
+  type RobotCommandEventDetail,
+  type RobotCompanionCommand,
+} from '../lib/robotEvents';
+import {
   playBounceSound,
   playFireballSound,
   playLightningSound,
   playPortalSound,
   playSlashSound,
   playThrowSound,
+  playVoiceChime,
 } from '../lib/voiceAssistant';
 import { ROBOT_LIGHTNING_EVENT, type RobotLightningEventDetail } from './RobotModeToggle';
 
 type RobotMode = 'normal' | 'dynamic';
-type DynamicEventKind = 'trex_duel' | 'crow_duel' | 'boss_katana_portal' | 'bird_transform' | 'elephant_overdrive';
+type DynamicEventKind =
+  | 'trex_duel'
+  | 'crow_duel'
+  | 'boss_katana_portal'
+  | 'bird_transform'
+  | 'elephant_overdrive'
+  | 'girl_visit'
+  | 'coffee_hangout'
+  | 'party_dance';
+
 type EnemyKind = 'crow' | 'trex' | 'boss_robot' | 'elephant';
-type WeaponKind = 'bolt' | 'arc' | 'fireball' | 'shockring' | 'feather';
+type WeaponKind = 'bolt' | 'arc' | 'fireball' | 'shockring' | 'feather' | 'heart_bolt';
+type FriendActivity = 'idle' | 'coffee' | 'dance' | 'assist_fight' | 'leaving';
+type FriendExpression = 'normal' | 'happy' | 'blush' | 'sip' | 'fight';
 
 interface ActiveEnemy {
   id: number;
@@ -30,13 +47,32 @@ interface ActiveEnemy {
   hitFlash?: boolean;
 }
 
+interface FriendCompanionState {
+  active: boolean;
+  x: number;
+  y: number; // px from bottom floor upward
+  facing: -1 | 1;
+  targetX: number | null;
+  targetY: number | null;
+  stayUntil: number;
+  activity: FriendActivity;
+  expr: FriendExpression;
+  sipping: boolean;
+}
+
+interface CoffeeTableState {
+  x: number; // viewport left edge of table center-anchor
+  endsAt: number;
+  sipPhase: number;
+}
+
 interface ActiveProjectile {
   kind: WeaponKind;
   fromX: number;
   fromY: number; // viewport top-left
   toX: number;
   toY: number;
-  progress: number; // 0..1
+  progress: number;
   color: string;
 }
 
@@ -97,8 +133,11 @@ const WALL_BOUNCE = 0.62;
 const FLOOR_FRICTION = 0.78;
 const ROBOT_WIDTH = 94;
 const ROBOT_HEIGHT = 96;
-const DANCE_DURATION_MS = 14000;
+const GIRL_WIDTH = 82;
+const TABLE_WIDTH = 114;
 const DANCE_STYLES_COUNT = 5;
+const DANCE_STEP_INTERVAL_MS = 2200;
+const DANCE_DURATION_MS = 16500;
 
 let cachedSafeBottom: number | null = null;
 function getSafeAreaBottomPx(): number {
@@ -127,7 +166,17 @@ function getFloorOffsetPx(hasBottomPlayer: boolean): number {
   return hasBottomPlayer ? 124 + safeBottom : 68 + safeBottom;
 }
 
-/** 1. Pixel-Art Shadow Crow (hovering mid-screen adversary) */
+function getMoodBirdDurationMs(mood: RobotMood): number {
+  if (mood === 'chill' || mood === 'sad') {
+    return 26000 + Math.round(Math.random() * 14000); // 26–40s chill flight
+  }
+  if (mood === 'happy' || mood === 'neutral') {
+    return 20000 + Math.round(Math.random() * 12000); // 20–32s soaring
+  }
+  return 17000 + Math.round(Math.random() * 9000); // 17–26s swift flight
+}
+
+/** 1. Pixel-Art Shadow Crow */
 function PixelCrowSprite({ flap }: { flap: boolean }) {
   return (
     <svg viewBox="0 0 24 18" width="78" height="58" className="pixelated drop-shadow-[0_6px_12px_rgba(0,0,0,0.85)]" shapeRendering="crispEdges" aria-hidden="true">
@@ -160,45 +209,36 @@ function PixelCrowSprite({ flap }: { flap: boolean }) {
   );
 }
 
-/** 2. Towering Cyber T-Rex Pixel Boss (shoots fireball from jaw) */
+/** 2. Towering Cyber T-Rex Pixel Boss */
 function PixelTRexSprite({ step, jawOpen, charging }: { step: boolean; jawOpen?: boolean; charging?: boolean }) {
   return (
     <svg viewBox="0 0 36 30" width="132" height="110" className="pixelated drop-shadow-[0_10px_18px_rgba(0,0,0,0.9)]" shapeRendering="crispEdges" aria-hidden="true">
-      {/* Spiked Tail */}
       <rect x="0" y="15" width="5" height="4" fill="#1A1A23" />
       <rect x="4" y="13" width="6" height="6" fill="#23232F" />
       <rect x="2" y="13" width="2" height="2" fill="#FF2A3B" />
       <rect x="6" y="11" width="2" height="2" fill="#FF5533" />
-      {/* Massive Torso & Armored Belly */}
       <rect x="9" y="11" width="12" height="11" fill="#1C1C26" />
       <rect x="11" y="13" width="8" height="8" fill="#2C2C3A" />
       <rect x="13" y="15" width="5" height="5" fill="#4A0E16" />
-      {/* Glowing Cyber Core */}
       <rect x="15" y="16" width="3" height="3" fill={charging ? '#FF7B54' : '#FF2A3B'} />
-      {/* Dorsal Spine Plates */}
       <rect x="10" y="8" width="2" height="3" fill="#FF2A3B" />
       <rect x="13" y="7" width="2" height="4" fill="#FF5533" />
       <rect x="16" y="6" width="2" height="5" fill="#FF2A3B" />
-      {/* Tiny Cyber Forearms */}
       <rect x="20" y="15" width="4" height="2" fill="#47475A" />
       <rect x="23" y="16" width="2" height="2" fill="#FF5533" />
-      {/* Heavy Armored Head & Snapping Jaw */}
       <rect x="19" y="3" width="13" height="6" fill="#1C1C26" />
       <rect x="20" y="4" width="11" height="4" fill="#2C2C3A" />
       <rect x="22" y="1" width="2" height="2" fill="#FF2A3B" />
       <rect x="26" y="4" width="3" height="2" fill="#FF2A3B" />
       <rect x="27" y="4" width="1" height="1" fill="#FF7B54" />
-      {/* Upper Teeth */}
       <rect x="23" y="9" width="1" height="2" fill="#E6E6EE" />
       <rect x="26" y="9" width="1" height="2" fill="#E6E6EE" />
       <rect x="29" y="9" width="1" height="2" fill="#E6E6EE" />
-      {/* Lower Jaw (opens wide when shooting fireball) */}
       <g transform={jawOpen ? 'translate(0, 3)' : 'translate(0, 0)'}>
         <rect x="21" y="10" width="11" height="3" fill="#16161C" />
         <rect x="24" y="9" width="1" height="1" fill="#E6E6EE" />
         <rect x="28" y="9" width="1" height="1" fill="#E6E6EE" />
       </g>
-      {/* Fireball Charge inside Open Mouth */}
       {(jawOpen || charging) && (
         <>
           <rect x="29" y="9" width="5" height="4" fill="#FF5533" />
@@ -206,7 +246,6 @@ function PixelTRexSprite({ step, jawOpen, charging }: { step: boolean; jawOpen?:
           <rect x="32" y="10" width="2" height="2" fill="#FFF1B8" />
         </>
       )}
-      {/* Heavy Mech Legs */}
       <rect x="10" y={step ? '21' : '22'} width="4" height="7" fill="#16161C" />
       <rect x="10" y={step ? '27' : '28'} width="5" height="2" fill="#FF2A3B" />
       <rect x="16" y={step ? '22' : '21'} width="4" height="7" fill="#23232F" />
@@ -215,7 +254,7 @@ function PixelTRexSprite({ step, jawOpen, charging }: { step: boolean; jawOpen?:
   );
 }
 
-/** 3. Giant Enemy Boss Robot with Katana (noticeably BIGGER than player companion!) */
+/** 3. Giant Enemy Boss Robot with Katana */
 function PixelBossRobotSprite({ swinging, hitFlash }: { swinging?: boolean; hitFlash?: boolean }) {
   return (
     <svg
@@ -226,31 +265,25 @@ function PixelBossRobotSprite({ swinging, hitFlash }: { swinging?: boolean; hitF
       shapeRendering="crispEdges"
       aria-hidden="true"
     >
-      {/* Towering Boss Crown & Dual Horns */}
       <rect x="9" y="1" width="3" height="4" fill="#FF5533" />
       <rect x="24" y="1" width="3" height="4" fill="#FF5533" />
       <rect x="11" y="4" width="14" height="9" fill="#181822" />
       <rect x="10" y="6" width="16" height="5" fill="#252534" />
-      {/* Boss Visor */}
       <rect x="12" y="7" width="12" height="4" fill="#0F0F12" />
       <rect x="13" y="8" width="4" height="2" fill="#FF5533" />
       <rect x="19" y="8" width="4" height="2" fill="#FF5533" />
-      {/* Massive Shoulder Pauldrons */}
       <rect x="4" y="13" width="6" height="6" fill="#2C2C36" />
       <rect x="26" y="13" width="6" height="6" fill="#2C2C36" />
       <rect x="5" y="12" width="3" height="2" fill="#FF2A3B" />
       <rect x="28" y="12" width="3" height="2" fill="#FF2A3B" />
-      {/* Heavy Armored Chest & Reactor */}
       <rect x="10" y="13" width="16" height="12" fill="#1D1D28" />
       <rect x="12" y="15" width="12" height="8" fill="#121218" />
       <rect x="15" y="17" width="6" height="4" fill="#FF5533" />
       <rect x="17" y="18" width="2" height="2" fill="#FFF1B8" />
-      {/* Heavy Legs */}
       <rect x="10" y="25" width="5" height="10" fill="#252534" />
       <rect x="21" y="25" width="5" height="10" fill="#252534" />
       <rect x="9" y="34" width="6" height="3" fill="#FF2A3B" />
       <rect x="21" y="34" width="6" height="3" fill="#FF2A3B" />
-      {/* Giant Plasma Katana Held in Front Arm */}
       <g transform={swinging ? 'translate(28, 16) rotate(42 0 0)' : 'translate(28, 14) rotate(-25 0 0)'}>
         <rect x="0" y="0" width="3" height="5" fill="#47475A" />
         <rect x="-1" y="0" width="5" height="2" fill="#FF7B54" />
@@ -261,32 +294,25 @@ function PixelBossRobotSprite({ swinging, hitFlash }: { swinging?: boolean; hitF
   );
 }
 
-/** 4. Armored Cyber-Elephant Boss (tusks + plasma trunk blaster) */
+/** 4. Armored Cyber-Elephant Boss */
 function PixelElephantSprite({ step, charging }: { step: boolean; charging?: boolean }) {
   return (
     <svg viewBox="0 0 36 28" width="132" height="102" className="pixelated drop-shadow-[0_10px_18px_rgba(0,0,0,0.9)]" shapeRendering="crispEdges" aria-hidden="true">
-      {/* Massive Armored Back & Saddle Reactor */}
       <rect x="4" y="6" width="19" height="13" fill="#232330" />
       <rect x="6" y="8" width="15" height="9" fill="#313142" />
       <rect x="9" y="5" width="8" height="3" fill="#FF2A3B" />
       <rect x="12" y="10" width="4" height="4" fill={charging ? '#FF7B54' : '#FF2A3B'} />
-      {/* Tail */}
       <rect x="1" y="10" width="3" height="2" fill="#16161C" />
       <rect x="0" y="12" width="2" height="3" fill="#FF5533" />
-      {/* Heavy Head & Large Armored Ear */}
       <rect x="18" y="4" width="10" height="11" fill="#1A1A24" />
       <rect x="15" y="5" width="5" height="9" fill="#4A0E16" />
       <rect x="16" y="6" width="3" height="7" fill="#2C2C36" />
-      {/* Glowing Eye */}
       <rect x="24" y="7" width="3" height="2" fill="#FF2A3B" />
-      {/* Sharp Ivory/Ember Tusks */}
       <rect x="25" y="13" width="6" height="2" fill="#E6E6EE" />
       <rect x="30" y="11" width="3" height="2" fill="#FF7B54" />
-      {/* Raised Mechanical Trunk Cannon */}
       <rect x="28" y="8" width="4" height="7" fill="#2C2C36" />
       <rect x="31" y={charging ? '5' : '7'} width="4" height="3" fill="#3E3E4D" />
       {charging && <rect x="34" y="4" width="3" height="4" fill="#FF5533" />}
-      {/* 4 Pillar Legs */}
       <rect x="5" y={step ? '19' : '20'} width="4" height="7" fill="#16161C" />
       <rect x="5" y="25" width="4" height="2" fill="#FF2A3B" />
       <rect x="11" y={step ? '20' : '19'} width="4" height="7" fill="#252532" />
@@ -299,11 +325,10 @@ function PixelElephantSprite({ step, charging }: { step: boolean; charging?: boo
   );
 }
 
-/** 5. Crimson Phoenix / Falcon Bird Transformation Sprite (roams across screen!) */
+/** 5. Crimson Phoenix / Falcon Bird Transformation Sprite */
 function PixelBirdFormSprite({ flap }: { flap: boolean }) {
   return (
     <svg viewBox="0 0 32 22" width="90" height="62" className="pixelated drop-shadow-[0_8px_16px_rgba(255,42,59,0.55)]" shapeRendering="crispEdges" aria-hidden="true">
-      {/* Sweeping Upper Wings */}
       {flap ? (
         <>
           <rect x="3" y="1" width="12" height="3" fill="#FF2A3B" />
@@ -320,14 +345,11 @@ function PixelBirdFormSprite({ flap }: { flap: boolean }) {
           <rect x="18" y="15" width="7" height="2" fill="#FF5533" />
         </>
       )}
-      {/* Tail Ember Feathers */}
       <rect x="0" y="9" width="7" height="3" fill="#FF5533" />
       <rect x="2" y="11" width="6" height="2" fill="#FF7B54" />
-      {/* Armored Falcon Body */}
       <rect x="9" y="8" width="13" height="6" fill="#16161C" />
       <rect x="11" y="9" width="9" height="4" fill="#2C2C36" />
       <rect x="14" y="10" width="4" height="2" fill="#FF2A3B" />
-      {/* Horned Falcon Head & Beak */}
       <rect x="20" y="5" width="7" height="6" fill="#16161C" />
       <rect x="19" y="3" width="3" height="2" fill="#FF2A3B" />
       <rect x="24" y="7" width="2" height="2" fill="#FF7B54" />
@@ -337,18 +359,258 @@ function PixelBirdFormSprite({ flap }: { flap: boolean }) {
   );
 }
 
-/** Upgraded Bigger Demon Robot Pixel Sprite with HUGE Layered Demon Wings, Katana & Overdrive/Lag states */
+/** 6. Pixel Coffee Table + Twin Cafe Stools + Steaming Coffee Cups */
+function PixelCoffeeTableSprite({ sipPhase }: { sipPhase: number }) {
+  const steamOffset = sipPhase % 2;
+  return (
+    <div className="relative flex flex-col items-center">
+      {/* Pixel Steam wisps floating over table */}
+      <div className="pointer-events-none mb-0.5 flex gap-10">
+        <span className="animate-coffee-steam h-2 w-1.5 bg-[#E6E6EE]/70" />
+        <span className="animate-coffee-steam h-2 w-1.5 bg-[#FF7B54]/75 [animation-delay:650ms]" />
+      </div>
+      <svg
+        viewBox="0 0 38 22"
+        width="114"
+        height="66"
+        className="pixelated drop-shadow-[0_10px_18px_rgba(0,0,0,0.85)]"
+        shapeRendering="crispEdges"
+        aria-hidden="true"
+      >
+        {/* Left & Right Cafe Stools */}
+        <rect x="1" y="14" width="6" height="2" fill="#FF2A3B" />
+        <rect x="2" y="16" width="4" height="1" fill="#2C2C36" />
+        <rect x="3" y="17" width="2" height="4" fill="#1C1C24" />
+        <rect x="2" y="21" width="4" height="1" fill="#47475A" />
+
+        <rect x="31" y="14" width="6" height="2" fill="#FF4D8D" />
+        <rect x="32" y="16" width="4" height="1" fill="#2C2C36" />
+        <rect x="33" y="17" width="2" height="4" fill="#1C1C24" />
+        <rect x="32" y="21" width="4" height="1" fill="#47475A" />
+
+        {/* Coffee Mugs resting on table (plus subtle coaster plates) */}
+        <rect x="10" y="6" width="5" height="1" fill="#7E7E90" />
+        <rect x="11" y="3" width="3" height="3" fill="#E6E6EE" />
+        <rect x="12" y="4" width="2" height="1" fill="#FF5533" />
+        <rect x="10" y="4" width="1" height="1" fill="#E6E6EE" />
+        {/* Warm Steam dots */}
+        <rect x="12" y={steamOffset === 0 ? '1' : '0'} width="1" height="1" fill="#E6E6EE" opacity="0.8" />
+
+        <rect x="23" y="6" width="5" height="1" fill="#7E7E90" />
+        <rect x="24" y="3" width="3" height="3" fill="#FF7B54" />
+        <rect x="24" y="4" width="2" height="1" fill="#FFF1B8" />
+        <rect x="27" y="4" width="1" height="1" fill="#FF7B54" />
+        <rect x="25" y={steamOffset === 0 ? '0' : '1'} width="1" height="1" fill="#FFF1B8" opacity="0.8" />
+
+        {/* Center Dessert / Cyber-Croissant Plate */}
+        <rect x="17" y="5" width="4" height="2" fill="#47475A" />
+        <rect x="18" y="4" width="2" height="1" fill="#FF7B54" />
+
+        {/* Tabletop */}
+        <rect x="7" y="7" width="24" height="2" fill="#3E3E4D" />
+        <rect x="8" y="9" width="22" height="2" fill="#1C1C24" />
+        <rect x="9" y="8" width="20" height="1" fill="#FF5533" opacity="0.45" />
+
+        {/* Pedestal & Weighted Base */}
+        <rect x="18" y="11" width="2" height="9" fill="#2C2C36" />
+        <rect x="17" y="12" width="4" height="2" fill="#16161C" />
+        <rect x="13" y="20" width="12" height="2" fill="#16161C" />
+        <rect x="14" y="21" width="10" height="1" fill="#FF2A3B" />
+      </svg>
+    </div>
+  );
+}
+
+/** 7. Companion Cyber Girl Robot Sprite (obsidian + coral-rose + pigtails + visor) */
+function PixelGirlRobotSprite({
+  expr,
+  isDancing,
+  danceStep,
+  wingFrame,
+  blink,
+  facing,
+  isDrinkingCoffee,
+  isSipping,
+  isAssistFight,
+}: {
+  expr: FriendExpression;
+  isDancing: boolean;
+  danceStep: number;
+  wingFrame: 0 | 1;
+  blink: boolean;
+  facing: -1 | 1;
+  isDrinkingCoffee: boolean;
+  isSipping: boolean;
+  isAssistFight: boolean;
+}) {
+  const wingY = wingFrame === 0 ? -1 : 1;
+  const pose = isDancing ? danceStep % 5 : -1;
+
+  return (
+    <svg
+      viewBox="-10 -4 48 34"
+      width={GIRL_WIDTH}
+      height="74"
+      className="pixelated overflow-visible drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)]"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {/* Sleek Cyber Fairy-Thruster Wings */}
+      <g transform={`translate(0, ${wingY})`}>
+        <rect x="-5" y="7" width="8" height="3" fill="#23232F" />
+        <rect x="-7" y="8" width="5" height="2" fill="#FF4D8D" />
+        <rect x="-5" y="11" width="6" height="2" fill="#FF7B54" opacity="0.85" />
+        <rect x="25" y="7" width="8" height="3" fill="#23232F" />
+        <rect x="30" y="8" width="5" height="2" fill="#FF4D8D" />
+        <rect x="27" y="11" width="6" height="2" fill="#FF7B54" opacity="0.85" />
+      </g>
+
+      {/* Twin Cyber Pigtails & Cat-Ear / Headphone Crest */}
+      <rect x="6" y="0" width="2" height="3" fill="#FF4D8D" />
+      <rect x="8" y="2" width="2" height="2" fill="#FF7B54" />
+      <rect x="20" y="0" width="2" height="3" fill="#FF4D8D" />
+      <rect x="18" y="2" width="2" height="2" fill="#FF7B54" />
+
+      {/* Side Twin Pigtails */}
+      <rect x="2" y="7" width="3" height="6" fill="#252534" />
+      <rect x="1" y="12" width="3" height="5" fill="#FF4D8D" />
+      <rect x="2" y="17" width="2" height="2" fill="#FF7B54" />
+
+      <rect x="23" y="7" width="3" height="6" fill="#252534" />
+      <rect x="24" y="12" width="3" height="5" fill="#FF4D8D" />
+      <rect x="24" y="17" width="2" height="2" fill="#FF7B54" />
+
+      {/* Head Armor & Heart/Star Crest */}
+      <rect x="7" y="4" width="14" height="2" fill="#47475A" />
+      <rect x="5" y="6" width="18" height="9" fill="#16161C" />
+      <rect x="13" y="4" width="2" height="2" fill="#FF4D8D" />
+
+      {/* Visor */}
+      <rect x="7" y="7" width="14" height="7" fill="#0F0F12" />
+
+      {/* Expressions */}
+      {isDancing || expr === 'happy' ? (
+        <>
+          {/* Joyful curved eyes ^_^ */}
+          <rect x="9" y="9" width="1" height="1" fill="#FF7B54" />
+          <rect x="10" y="8" width="1" height="1" fill="#FF4D8D" />
+          <rect x="11" y="9" width="1" height="1" fill="#FF7B54" />
+          <rect x="16" y="9" width="1" height="1" fill="#FF7B54" />
+          <rect x="17" y="8" width="1" height="1" fill="#FF4D8D" />
+          <rect x="18" y="9" width="1" height="1" fill="#FF7B54" />
+          {/* Rosy blush */}
+          <rect x="8" y="11" width="2" height="1" fill="#FF4D8D" opacity="0.7" />
+          <rect x="18" y="11" width="2" height="1" fill="#FF4D8D" opacity="0.7" />
+          <rect x="12" y="12" width="4" height="1" fill="#FF7B54" />
+        </>
+      ) : expr === 'fight' || isAssistFight ? (
+        <>
+          <rect x="9" y="9" width="3" height="2" fill="#FF2A3B" />
+          <rect x="16" y="9" width="3" height="2" fill="#FF2A3B" />
+          <rect x="12" y="12" width="4" height="1" fill="#FF5533" />
+        </>
+      ) : expr === 'sip' || isDrinkingCoffee ? (
+        <>
+          {/* Cozy happy sipping eyes */}
+          <rect x="9" y="10" width="3" height="1" fill="#FF7B54" />
+          <rect x="16" y="10" width="3" height="1" fill="#FF7B54" />
+          <rect x="8" y="11" width="2" height="1" fill="#FF4D8D" opacity="0.8" />
+          <rect x="18" y="11" width="2" height="1" fill="#FF4D8D" opacity="0.8" />
+          <rect x="13" y="12" width="2" height="1" fill="#FFF1B8" />
+        </>
+      ) : (
+        <>
+          {blink ? (
+            <>
+              <rect x="9" y="10" width="3" height="1" fill="#FF4D8D" />
+              <rect x="16" y="10" width="3" height="1" fill="#FF4D8D" />
+            </>
+          ) : (
+            <>
+              <rect x="9" y="8" width="3" height="3" fill="#FF4D8D" />
+              <rect x="10" y="8" width="1" height="1" fill="#FFF1B8" />
+              <rect x="16" y="8" width="3" height="3" fill="#FF4D8D" />
+              <rect x="17" y="8" width="1" height="1" fill="#FFF1B8" />
+            </>
+          )}
+          <rect x="8" y="11" width="2" height="1" fill="#FF7B54" opacity="0.6" />
+          <rect x="18" y="11" width="2" height="1" fill="#FF7B54" opacity="0.6" />
+          <rect x="12" y="12" width="4" height="1" fill="#FF7B54" />
+        </>
+      )}
+
+      {/* Sleek Cyber Jacket & Glowing Heart Core */}
+      <rect x="8" y="15" width="12" height="7" fill="#23232D" />
+      <rect x="10" y="16" width="8" height="5" fill="#16161C" />
+      <rect x="12" y="17" width="4" height="3" fill="#FF4D8D" />
+      <rect x="13" y="18" width="2" height="1" fill="#FFF1B8" />
+
+      {/* Stylish flared skirt trim */}
+      <rect x="7" y="21" width="14" height="2" fill="#FF4D8D" opacity="0.9" />
+
+      {/* Arms tailored by Activity or Dance Step */}
+      {isDrinkingCoffee ? (
+        <g transform={facing === -1 ? 'translate(0, 0)' : 'translate(22, 0)'}>
+          <rect x={facing === -1 ? '3' : '0'} y={isSipping ? '13' : '16'} width="3" height="3" fill="#FF7B54" />
+          <rect x={facing === -1 ? '2' : '1'} y={isSipping ? '14' : '17'} width="2" height="2" fill="#FFF1B8" />
+        </g>
+      ) : isAssistFight ? (
+        <g transform={facing === 1 ? 'translate(20, 16)' : 'translate(-2, 16)'}>
+          <rect x="0" y="0" width="7" height="2" fill="#FF4D8D" />
+          <rect x={facing === 1 ? '6' : '-2'} y="-1" width="3" height="4" fill="#FFF1B8" />
+        </g>
+      ) : isDancing ? (
+        <>
+          {/* Dynamic partner dance arm poses across 5 steps */}
+          <rect
+            x="4"
+            y={pose === 0 || pose === 2 ? '11' : pose === 1 ? '14' : pose === 3 ? '17' : '13'}
+            width="3"
+            height="4"
+            fill="#FF4D8D"
+          />
+          <rect
+            x="21"
+            y={pose === 0 || pose === 4 ? '11' : pose === 1 ? '17' : pose === 2 ? '12' : '15'}
+            width="3"
+            height="4"
+            fill="#FF7B54"
+          />
+          {/* Floating Pixel Note */}
+          <rect x="24" y="0" width="2" height="4" fill="#FF4D8D" />
+          <rect x="23" y="3" width="2" height="2" fill="#FFF1B8" />
+        </>
+      ) : (
+        <>
+          <rect x="5" y="16" width="3" height="4" fill="#2C2C36" />
+          <rect x="20" y="16" width="3" height="4" fill="#2C2C36" />
+        </>
+      )}
+
+      {/* Cyber Legs & Boots */}
+      <rect x="10" y="23" width="3" height="4" fill="#2C2C36" />
+      <rect x="15" y="23" width="3" height="4" fill="#2C2C36" />
+      <rect x="9" y="27" width="4" height="2" fill="#FF4D8D" />
+      <rect x="15" y="27" width="4" height="2" fill="#FF4D8D" />
+    </svg>
+  );
+}
+
+/** 8. Main Demon Robot Pixel Sprite with Wings, Katana, Coffee Mug & 5-Step Dance Poses */
 function DemonRobotPixelSprite({
   mood,
   voiceMode,
   isPlaying,
   isDancing,
+  danceStep,
   isVictory,
   isCharging,
   isOverdrive,
   isBlocking,
   isLagged,
   hasKatana,
+  isDrinkingCoffee,
+  isSipping,
   isBounced,
   isThrown,
   blink,
@@ -362,12 +624,15 @@ function DemonRobotPixelSprite({
   voiceMode: VoiceMode;
   isPlaying: boolean;
   isDancing: boolean;
+  danceStep: number;
   isVictory: boolean;
   isCharging: boolean;
   isOverdrive: boolean;
   isBlocking: boolean;
   isLagged: boolean;
   hasKatana: boolean;
+  isDrinkingCoffee: boolean;
+  isSipping: boolean;
   isBounced: boolean;
   isThrown: boolean;
   blink: boolean;
@@ -389,12 +654,13 @@ function DemonRobotPixelSprite({
       ? '#FF2A3B'
       : mood === 'sad'
       ? '#7FA8D9'
-      : mood === 'chill' || mood === 'happy' || isVictory
+      : mood === 'chill' || mood === 'happy' || isVictory || isDrinkingCoffee
       ? '#FF7B54'
       : '#FF2A3B';
 
   const wingY = wingFrame === 0 ? -2 : 1;
   const wingSpread = isOverdrive || isCharging || isDancing || isVictory ? 1 : 0;
+  const pose = isDancing ? danceStep % 5 : -1;
 
   return (
     <svg
@@ -405,7 +671,6 @@ function DemonRobotPixelSprite({
       shapeRendering="crispEdges"
       aria-hidden="true"
     >
-      {/* Overdrive / Block Energy Barrier */}
       {isBlocking && (
         <rect x="2" y="2" width="24" height="26" fill="none" stroke="#FF7B54" strokeWidth="1.5" opacity="0.85" />
       )}
@@ -415,7 +680,6 @@ function DemonRobotPixelSprite({
 
       {/* HUGE Layered Cyber-Demon Bat Wings */}
       <g transform={`translate(${wingSpread ? -1 : 0}, ${wingY})`}>
-        {/* Left Giant Wing */}
         <rect x="-12" y="4" width="6" height="2" fill="#FF2A3B" />
         <rect x="-13" y="6" width="5" height="2" fill="#FF5533" />
         <rect x="-9" y="6" width="14" height="3" fill="#16161C" />
@@ -426,7 +690,6 @@ function DemonRobotPixelSprite({
         <rect x="-1" y="16" width="3" height="2" fill="#2C2C36" />
       </g>
       <g transform={`translate(${wingSpread ? 1 : 0}, ${wingY})`}>
-        {/* Right Giant Wing */}
         <rect x="34" y="4" width="6" height="2" fill="#FF2A3B" />
         <rect x="36" y="6" width="5" height="2" fill="#FF5533" />
         <rect x="23" y="6" width="14" height="3" fill="#16161C" />
@@ -451,18 +714,16 @@ function DemonRobotPixelSprite({
       <rect x="5" y="7" width="18" height="9" fill="#16161C" />
       <rect x="4" y="9" width="1" height="5" fill="#2C2C36" />
       <rect x="23" y="9" width="1" height="5" fill="#2C2C36" />
-      {/* Crown crest jewel */}
       <rect x="13" y="5" width="2" height="2" fill={hornGlow ? '#FF7B54' : '#FF2A3B'} />
       <rect x="6" y="7" width="1" height="1" fill="#7E7E90" />
       <rect x="21" y="7" width="1" height="1" fill="#7E7E90" />
 
-      {/* Recessed Obsidian Visor Screen */}
+      {/* Recessed Obsidian Visor */}
       <rect x="7" y="8" width="14" height="7" fill="#0F0F12" />
 
       {/* Visor Expression Matrix */}
       {isLagged ? (
         <>
-          {/* X_X Lagged / Electric Overload Glitch Face */}
           <rect x="8" y="9" width="1" height="1" fill="#00E5FF" />
           <rect x="10" y="9" width="1" height="1" fill="#00E5FF" />
           <rect x="9" y="10" width="1" height="1" fill="#FF2A3B" />
@@ -525,7 +786,7 @@ function DemonRobotPixelSprite({
             );
           })}
         </>
-      ) : isDancing || isVictory || mood === 'happy' ? (
+      ) : isDancing || isVictory || isDrinkingCoffee || mood === 'happy' ? (
         <>
           <rect x="9" y="10" width="1" height="1" fill="#FF7B54" />
           <rect x="10" y="9" width="1" height="1" fill="#FF7B54" />
@@ -588,11 +849,41 @@ function DemonRobotPixelSprite({
       <rect x="10" y="17" width="8" height="5" fill="#16161C" />
       <rect x="12" y="18" width="4" height="3" fill={isLagged ? '#00E5FF' : isCharging || isOverdrive ? '#FF7B54' : '#FF2A3B'} />
       <rect x="13" y="19" width="2" height="1" fill="#E6E6EE" opacity="0.8" />
-      {/* Shoulder plates */}
       <rect x="5" y="16" width="3" height="4" fill="#2C2C36" />
       <rect x="20" y="16" width="3" height="4" fill="#2C2C36" />
       <rect x="5" y="16" width="1" height="1" fill="#FF2A3B" />
       <rect x="22" y="16" width="1" height="1" fill="#FF2A3B" />
+
+      {/* Dance pose arms & pixel music note */}
+      {isDancing && (
+        <>
+          <rect
+            x="2"
+            y={pose === 0 || pose === 2 ? '11' : pose === 1 ? '14' : pose === 3 ? '18' : '12'}
+            width="3"
+            height="4"
+            fill="#FF5533"
+          />
+          <rect
+            x="23"
+            y={pose === 0 || pose === 4 ? '11' : pose === 1 ? '18' : pose === 2 ? '12' : '15'}
+            width="3"
+            height="4"
+            fill="#FF7B54"
+          />
+          <rect x="25" y="-1" width="2" height="4" fill="#FF2A3B" />
+          <rect x="24" y="2" width="2" height="2" fill="#FFF1B8" />
+        </>
+      )}
+
+      {/* Holding Steaming Coffee Cup during Coffee Break */}
+      {isDrinkingCoffee && (
+        <g transform={facing === 1 ? 'translate(22, 0)' : 'translate(2, 0)'}>
+          <rect x="0" y={isSipping ? '13' : '16'} width="3" height="3" fill="#E6E6EE" />
+          <rect x="0.5" y={isSipping ? '13' : '16'} width="2" height="1" fill="#FF5533" />
+          <rect x="3" y={isSipping ? '14' : '17'} width="1" height="1" fill="#E6E6EE" />
+        </g>
+      )}
 
       {/* Crimson Energy Katana when dueling Boss Robot */}
       {hasKatana && (
@@ -662,12 +953,14 @@ export function RobotMascot({
   const [squash, setSquash] = useState({ sx: 1, sy: 1 });
   const [isBouncedFace, setIsBouncedFace] = useState(false);
 
-  // Lightning & Lag Glitch State (on toggling Normal <-> Dynamic)
+  // Lightning & Lag Glitch State
   const [lightningBolt, setLightningBolt] = useState<LightningBoltFX | null>(null);
   const [isLagged, setIsLagged] = useState(false);
 
-  // Dynamic Mode Choreographed Mid-Screen Stage State
+  // Dynamic Combat, Bird, Girl Companion & Coffee Table Stage State
   const [enemy, setEnemy] = useState<ActiveEnemy | null>(null);
+  const [friend, setFriend] = useState<FriendCompanionState | null>(null);
+  const [coffeeTable, setCoffeeTable] = useState<CoffeeTableState | null>(null);
   const [shot, setShot] = useState<ActiveProjectile | null>(null);
   const [portals, setPortals] = useState<PortalFX[]>([]);
   const [slashes, setSlashes] = useState<SlashFX[]>([]);
@@ -679,8 +972,10 @@ export function RobotMascot({
   const [hasKatana, setHasKatana] = useState(false);
   const [isBirdForm, setIsBirdForm] = useState(false);
   const [hiddenInPortal, setHiddenInPortal] = useState(false);
+  const [demonSipping, setDemonSipping] = useState(false);
 
   const isDancing = tempDancing;
+  const isDrinkingCoffee = Boolean(coffeeTable);
 
   const xRef = useRef(x);
   const yRef = useRef(yFromFloor);
@@ -696,6 +991,7 @@ export function RobotMascot({
   const hasBottomRef = useRef(hasBottomPlayer);
   const handledDanceNonceRef = useRef(danceNonce);
   const modeRef = useRef<RobotMode>(effectiveMode);
+  const moodRef = useRef<RobotMood>(mood);
 
   // Dynamic stage / timeline management refs
   const activeEventRef = useRef<DynamicEventKind | null>(null);
@@ -705,8 +1001,14 @@ export function RobotMascot({
   const entityIdRef = useRef(1);
   const enemyRef = useRef<ActiveEnemy | null>(null);
   const enemyTargetRef = useRef<{ x: number; y: number } | null>(null);
+  const friendRef = useRef<FriendCompanionState | null>(null);
+  const coffeeTableRef = useRef<CoffeeTableState | null>(null);
   const sparksRef = useRef<Spark[]>([]);
   const birdModeRef = useRef(false);
+  const birdEndsAtRef = useRef(0);
+  const nextBirdWaypointAtRef = useRef(0);
+  const nextFriendHangoutAtRef = useRef(0);
+  const explicitCommandActiveRef = useRef(false);
   const lagTimerRef = useRef<number | null>(null);
   const boltTimerRef = useRef<number | null>(null);
 
@@ -715,7 +1017,10 @@ export function RobotMascot({
   hasBottomRef.current = hasBottomPlayer;
   tempDancingRef.current = tempDancing;
   modeRef.current = effectiveMode;
+  moodRef.current = mood;
   enemyRef.current = enemy;
+  friendRef.current = friend;
+  coffeeTableRef.current = coffeeTable;
   sparksRef.current = sparks;
   birdModeRef.current = isBirdForm;
 
@@ -757,7 +1062,7 @@ export function RobotMascot({
         vy: Math.sin(ang) * spd,
         life: 0,
         maxLife: 0.4 + Math.random() * 0.3,
-        color: i % 4 === 0 ? '#FFF1B8' : i % 3 === 0 ? '#FF7B54' : i % 2 === 0 ? '#FF5533' : color,
+        color: i % 4 === 0 ? '#FFF1B8' : i % 3 === 0 ? '#FF7B54' : i % 2 === 0 ? '#FF4D8D' : color,
         size: i % 2 === 0 ? 6 : 4,
       });
     }
@@ -770,28 +1075,66 @@ export function RobotMascot({
     return id;
   }, []);
 
-  const clearDynamicAnimation = useCallback(() => {
-    for (const id of eventTimersRef.current) {
-      window.clearTimeout(id);
+  const endCoffeeTable = useCallback(() => {
+    coffeeTableRef.current = null;
+    setCoffeeTable(null);
+    setDemonSipping(false);
+    if (friendRef.current) {
+      const updated: FriendCompanionState = {
+        ...friendRef.current,
+        activity: 'idle',
+        expr: 'happy',
+        sipping: false,
+      };
+      friendRef.current = updated;
+      setFriend(updated);
     }
-    eventTimersRef.current = [];
-    activeEventRef.current = null;
-    enemyRef.current = null;
-    enemyTargetRef.current = null;
-    birdModeRef.current = false;
-    setEnemy(null);
-    setShot(null);
-    setPortals([]);
-    setSlashes([]);
-    setIsCharging(false);
-    setIsVictory(false);
-    setIsOverdrive(false);
-    setIsBlocking(false);
-    setHasKatana(false);
-    setIsBirdForm(false);
-    setHiddenInPortal(false);
-    cruiseTargetRef.current = null;
   }, []);
+
+  const clearDynamicAnimation = useCallback(
+    (preserveFriend = false) => {
+      for (const id of eventTimersRef.current) {
+        window.clearTimeout(id);
+      }
+      eventTimersRef.current = [];
+      activeEventRef.current = null;
+      explicitCommandActiveRef.current = false;
+      enemyRef.current = null;
+      enemyTargetRef.current = null;
+      birdModeRef.current = false;
+      birdEndsAtRef.current = 0;
+      coffeeTableRef.current = null;
+      setCoffeeTable(null);
+      setDemonSipping(false);
+      setEnemy(null);
+      setShot(null);
+      setPortals([]);
+      setSlashes([]);
+      setIsCharging(false);
+      setIsVictory(false);
+      setIsOverdrive(false);
+      setIsBlocking(false);
+      setHasKatana(false);
+      setIsBirdForm(false);
+      setHiddenInPortal(false);
+      cruiseTargetRef.current = null;
+
+      if (!preserveFriend) {
+        friendRef.current = null;
+        setFriend(null);
+      } else if (friendRef.current) {
+        const updated: FriendCompanionState = {
+          ...friendRef.current,
+          activity: 'idle',
+          expr: 'happy',
+          sipping: false,
+        };
+        friendRef.current = updated;
+        setFriend(updated);
+      }
+    },
+    []
+  );
 
   const stopTempDance = useCallback(() => {
     if (danceEndTimerRef.current !== null) {
@@ -800,27 +1143,215 @@ export function RobotMascot({
     }
     setTempDancing(false);
     setTiltAngle(0);
+    if (friendRef.current && friendRef.current.activity === 'dance') {
+      const updated: FriendCompanionState = {
+        ...friendRef.current,
+        activity: 'idle',
+        expr: 'happy',
+      };
+      friendRef.current = updated;
+      setFriend(updated);
+    }
   }, []);
 
-  const startDanceSequence = useCallback(() => {
-    if (dragRef.current.active) return;
-    clearDynamicAnimation();
-    if (danceEndTimerRef.current !== null) {
-      window.clearTimeout(danceEndTimerRef.current);
-      danceEndTimerRef.current = null;
+  /** Summon the Girl Robot companion with an extended multi-second stay (26–48 seconds!) */
+  const summonFriend = useCallback(
+    (options?: { stayMs?: number; activity?: FriendActivity; targetX?: number; targetY?: number }) => {
+      const b = getBounds();
+      const stayMs = options?.stayMs ?? 26000 + Math.round(Math.random() * 22000); // 26–48 seconds!
+      const stayUntil = Math.max(friendRef.current?.stayUntil ?? 0, Date.now() + stayMs);
+      const arriveFromRight = xRef.current < b.midX;
+      const defaultStartX = arriveFromRight ? Math.min(b.maxX, xRef.current + 120) : Math.max(b.minX, xRef.current - 110);
+      const targetX =
+        options?.targetX ??
+        Math.max(b.minX + 12, Math.min(b.maxX - 12, xRef.current + (arriveFromRight ? 92 : -92)));
+      const targetY = options?.targetY ?? Math.min(b.maxCruiseY, Math.max(12, yRef.current));
+
+      if (!friendRef.current || !friendRef.current.active) {
+        playPortalSound();
+        spawnBurst(
+          defaultStartX + GIRL_WIDTH / 2,
+          b.h - b.floorOffset - targetY - 36,
+          '#FF4D8D',
+          18
+        );
+      }
+
+      const nextFriend: FriendCompanionState = {
+        active: true,
+        x: friendRef.current?.active ? friendRef.current.x : defaultStartX,
+        y: friendRef.current?.active ? friendRef.current.y : targetY,
+        facing: targetX > xRef.current ? -1 : 1,
+        targetX,
+        targetY,
+        stayUntil,
+        activity: options?.activity ?? 'idle',
+        expr: options?.activity === 'coffee' ? 'sip' : 'happy',
+        sipping: false,
+      };
+      friendRef.current = nextFriend;
+      setFriend(nextFriend);
+      nextFriendHangoutAtRef.current = Date.now() + 5500 + Math.random() * 4500;
+      return nextFriend;
+    },
+    [getBounds, spawnBurst]
+  );
+
+  const dismissFriend = useCallback(() => {
+    const cur = friendRef.current;
+    if (!cur) return;
+    const b = getBounds();
+    playPortalSound();
+    spawnBurst(cur.x + GIRL_WIDTH / 2, b.h - b.floorOffset - cur.y - 36, '#FF4D8D', 20);
+    friendRef.current = null;
+    setFriend(null);
+    if (coffeeTableRef.current) {
+      endCoffeeTable();
     }
-    thrownRef.current = false;
-    setIsThrown(false);
-    vxRef.current = 0;
-    vyRef.current = 0;
-    yRef.current = 0;
-    setYFromFloor(0);
-    setDanceStyleIdx((prev) => (prev + 1) % DANCE_STYLES_COUNT);
-    setTempDancing(true);
-    danceEndTimerRef.current = window.setTimeout(() => {
+  }, [endCoffeeTable, getBounds, spawnBurst]);
+
+  /** Start a 5-step choreographed dance (solo OR synced with Girl Robot!) */
+  const startDanceSequence = useCallback(
+    (withFriend?: boolean) => {
+      if (dragRef.current.active) return;
+      clearDynamicAnimation(true);
+      if (danceEndTimerRef.current !== null) {
+        window.clearTimeout(danceEndTimerRef.current);
+        danceEndTimerRef.current = null;
+      }
+
+      const b = getBounds();
+      thrownRef.current = false;
+      setIsThrown(false);
+      vxRef.current = 0;
+      vyRef.current = 0;
+      yRef.current = 0;
+      setYFromFloor(0);
+      setDanceStyleIdx((prev) => (prev + 1) % DANCE_STYLES_COUNT);
+      setTempDancing(true);
+
+      const shouldJoinFriend =
+        typeof withFriend === 'boolean'
+          ? withFriend
+          : Boolean(friendRef.current?.active) || (modeRef.current === 'dynamic' && Math.random() < 0.45);
+
+      if (shouldJoinFriend) {
+        const partnerOnRight = xRef.current + ROBOT_WIDTH + 96 <= b.maxX;
+        const partnerX = partnerOnRight
+          ? Math.min(b.maxX, xRef.current + 92)
+          : Math.max(b.minX, xRef.current - 92);
+        summonFriend({
+          stayMs: 28000 + Math.round(Math.random() * 14000),
+          activity: 'dance',
+          targetX: partnerX,
+          targetY: 0,
+        });
+        setFacing(partnerOnRight ? 1 : -1);
+      }
+
+      danceEndTimerRef.current = window.setTimeout(() => {
+        stopTempDance();
+      }, DANCE_DURATION_MS);
+    },
+    [clearDynamicAnimation, getBounds, stopTempDance, summonFriend]
+  );
+
+  /** Start Coffee Table + Dual Coffee Break scene! */
+  const startCoffeeBreak = useCallback(
+    (durationMs?: number) => {
+      if (dragRef.current.active) return;
       stopTempDance();
-    }, DANCE_DURATION_MS);
-  }, [clearDynamicAnimation, stopTempDance]);
+      clearDynamicAnimation(true);
+      explicitCommandActiveRef.current = true;
+      activeEventRef.current = 'coffee_hangout';
+
+      const b = getBounds();
+      // Center table neatly inside screen bounds so both robots fit cleanly flanking it!
+      const clampedTableX = Math.max(
+        b.minX + 86,
+        Math.min(b.maxX - TABLE_WIDTH - 12, b.midX - TABLE_WIDTH / 2)
+      );
+      const breakMs = durationMs ?? 15000 + Math.round(Math.random() * 8000); // 15–23s cozy cafe break!
+      const endsAt = Date.now() + breakMs;
+
+      const demonSeatX = clampedTableX - 72;
+      const girlSeatX = clampedTableX + TABLE_WIDTH - 10;
+
+      cruiseTargetRef.current = { x: demonSeatX, y: 2 };
+      setFacing(1);
+
+      summonFriend({
+        stayMs: breakMs + 14000, // She stays around even after finishing coffee!
+        activity: 'coffee',
+        targetX: girlSeatX,
+        targetY: 2,
+      });
+
+      const tbl: CoffeeTableState = {
+        x: clampedTableX,
+        endsAt,
+        sipPhase: 0,
+      };
+      coffeeTableRef.current = tbl;
+      setCoffeeTable(tbl);
+      playVoiceChime('wake');
+
+      scheduleStageTimer(() => {
+        if (activeEventRef.current !== 'coffee_hangout') return;
+        endCoffeeTable();
+        activeEventRef.current = null;
+        explicitCommandActiveRef.current = false;
+        nextEventAtRef.current = Date.now() + 9000 + Math.random() * 5000;
+      }, breakMs);
+    },
+    [clearDynamicAnimation, endCoffeeTable, getBounds, scheduleStageTimer, stopTempDance, summonFriend]
+  );
+
+  /** Start Extended Variable-Duration Crimson Bird Form */
+  const startBirdTransform = useCallback(
+    (explicitDurationMs?: number) => {
+      if (dragRef.current.active) return;
+      stopTempDance();
+      clearDynamicAnimation(true);
+      explicitCommandActiveRef.current = Boolean(explicitDurationMs);
+      activeEventRef.current = 'bird_transform';
+
+      const b = getBounds();
+      const durationMs = explicitDurationMs ?? getMoodBirdDurationMs(moodRef.current);
+      birdEndsAtRef.current = Date.now() + durationMs;
+      cruiseTargetRef.current = { x: b.midX, y: b.midY };
+
+      scheduleStageTimer(() => {
+        if (activeEventRef.current !== 'bird_transform') return;
+        const curB = getBounds();
+        playPortalSound();
+        spawnBurst(
+          xRef.current + ROBOT_WIDTH / 2,
+          curB.h - curB.floorOffset - yRef.current - 44,
+          '#FF5533',
+          22
+        );
+        setIsBirdForm(true);
+        birdModeRef.current = true;
+        nextBirdWaypointAtRef.current = Date.now() + 200;
+      }, 480);
+
+      scheduleStageTimer(() => {
+        if (activeEventRef.current !== 'bird_transform') return;
+        const curB = getBounds();
+        playPortalSound();
+        spawnBurst(
+          xRef.current + ROBOT_WIDTH / 2,
+          curB.h - curB.floorOffset - yRef.current - 44,
+          '#FF2A3B',
+          20
+        );
+        clearDynamicAnimation(true);
+        nextEventAtRef.current = Date.now() + 9000 + Math.random() * 5000;
+      }, durationMs);
+    },
+    [clearDynamicAnimation, getBounds, scheduleStageTimer, spawnBurst, stopTempDance]
+  );
 
   const dragRef = useRef<{
     active: boolean;
@@ -840,21 +1371,52 @@ export function RobotMascot({
     samples: [],
   });
 
-  // External dance trigger ("dance", AI tool)
+  // Legacy danceNonce prop support
   useEffect(() => {
     if (danceNonce === handledDanceNonceRef.current) return;
     handledDanceNonceRef.current = danceNonce;
     startDanceSequence();
   }, [danceNonce, startDanceSequence]);
 
-  // Rotate through dance loops during triggered dance
+  // Fast 5-step choreography step rotation during dance (all 5 moves clearly perform!)
   useEffect(() => {
     if (!isDancing) return;
     const id = window.setInterval(() => {
-      setDanceStyleIdx((prev) => (prev + 1) % DANCE_STYLES_COUNT);
-    }, 3400);
+      setDanceStyleIdx((prev) => {
+        const next = (prev + 1) % DANCE_STYLES_COUNT;
+        if (next === 3) {
+          setFacing((f) => (f === 1 ? -1 : 1));
+        }
+        return next;
+      });
+    }, DANCE_STEP_INTERVAL_MS);
     return () => window.clearInterval(id);
   }, [isDancing]);
+
+  // Coffee Break periodic mug-sip animation for both Demon Robot & Girl Robot
+  useEffect(() => {
+    if (!isDrinkingCoffee) return;
+    const id = window.setInterval(() => {
+      setDemonSipping((s) => !s);
+      if (coffeeTableRef.current) {
+        const nextTbl: CoffeeTableState = {
+          ...coffeeTableRef.current,
+          sipPhase: coffeeTableRef.current.sipPhase + 1,
+        };
+        coffeeTableRef.current = nextTbl;
+        setCoffeeTable(nextTbl);
+      }
+      if (friendRef.current && friendRef.current.activity === 'coffee') {
+        const updated: FriendCompanionState = {
+          ...friendRef.current,
+          sipping: !friendRef.current.sipping,
+        };
+        friendRef.current = updated;
+        setFriend(updated);
+      }
+    }, 1650);
+    return () => window.clearInterval(id);
+  }, [isDrinkingCoffee]);
 
   // Lightning strike from Toggle -> Hits Robot -> Robot becomes Lagged
   useEffect(() => {
@@ -878,9 +1440,8 @@ export function RobotMascot({
       spawnBurst(targetX, targetY, '#00E5FF', 20);
       triggerSquash(0.75, false);
 
-      // Clear active dynamic animation if switching down to Normal
       if (detail.targetMode === 'normal') {
-        clearDynamicAnimation();
+        clearDynamicAnimation(false);
         yRef.current = 18;
         setYFromFloor(18);
       } else {
@@ -904,10 +1465,10 @@ export function RobotMascot({
     };
   }, [getBounds, spawnBurst, clearDynamicAnimation]);
 
-  // Reset stage neatly if switching to Normal
+  // Reset stage neatly if switching to Normal mode
   useEffect(() => {
     if (effectiveMode !== 'dynamic') {
-      clearDynamicAnimation();
+      clearDynamicAnimation(false);
       thrownRef.current = false;
       setIsThrown(false);
       yRef.current = 18;
@@ -921,7 +1482,7 @@ export function RobotMascot({
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      clearDynamicAnimation();
+      clearDynamicAnimation(false);
       if (danceEndTimerRef.current !== null) window.clearTimeout(danceEndTimerRef.current);
       if (boltTimerRef.current !== null) window.clearTimeout(boltTimerRef.current);
       if (lagTimerRef.current !== null) window.clearTimeout(lagTimerRef.current);
@@ -962,11 +1523,68 @@ export function RobotMascot({
     };
   }, []);
 
-  /** Launch one of 5 Dynamic Mode mid-screen spectacles! */
+  /** Helper: If Girl Robot is present during a boss battle, she assists with a heart-plasma shot! */
+  const triggerFriendBossAssist = useCallback(
+    (enemyCenterX: number, enemyCenterY: number, delayMs: number) => {
+      if (!friendRef.current || !friendRef.current.active) return;
+      const curFriend = friendRef.current;
+      const updated: FriendCompanionState = {
+        ...curFriend,
+        activity: 'assist_fight',
+        expr: 'fight',
+        facing: enemyCenterX > curFriend.x ? 1 : -1,
+      };
+      friendRef.current = updated;
+      setFriend(updated);
+
+      scheduleStageTimer(() => {
+        const f = friendRef.current;
+        if (!f || !enemyRef.current) return;
+        const b = getBounds();
+        const fx = f.x + GIRL_WIDTH / 2;
+        const fy = b.h - b.floorOffset - f.y - 40;
+        playFireballSound();
+        spawnBurst(fx, fy, '#FF4D8D', 10);
+        setShot({
+          kind: 'heart_bolt',
+          fromX: fx,
+          fromY: fy,
+          toX: enemyCenterX,
+          toY: enemyCenterY,
+          progress: 1,
+          color: '#FF4D8D',
+        });
+        spawnBurst(enemyCenterX, enemyCenterY, '#FF4D8D', 14);
+      }, delayMs);
+    },
+    [getBounds, scheduleStageTimer, spawnBurst]
+  );
+
+  /** Launch mid-screen boss battles, extended bird flight, Girl Robot visits, or coffee breaks! */
   const launchDynamicSpectacle = useCallback(
-    (kind: DynamicEventKind) => {
-      clearDynamicAnimation();
+    (kind: DynamicEventKind, explicitTriggered = false) => {
+      if (kind === 'bird_transform') {
+        startBirdTransform(explicitTriggered ? 32000 : undefined);
+        return;
+      }
+      if (kind === 'coffee_hangout') {
+        startCoffeeBreak(explicitTriggered ? 18000 : undefined);
+        return;
+      }
+      if (kind === 'girl_visit') {
+        summonFriend({ stayMs: 28000 + Math.round(Math.random() * 20000) });
+        nextEventAtRef.current = Date.now() + 9000;
+        return;
+      }
+      if (kind === 'party_dance') {
+        startDanceSequence(true);
+        return;
+      }
+
+      stopTempDance();
+      clearDynamicAnimation(true);
       activeEventRef.current = kind;
+      explicitCommandActiveRef.current = explicitTriggered;
 
       const { minX, maxX, midX, midY } = getBounds();
       const stageLeftX = Math.max(minX + 16, midX - 115);
@@ -974,7 +1592,6 @@ export function RobotMascot({
       const eid = entityIdRef.current++;
 
       if (kind === 'trex_duel') {
-        // 1) Giant Cyber T-Rex walks to MID-SCREEN -> opens jaw -> shoots fireball -> Robot shields & blasts back
         const fromLeft = Math.random() < 0.65;
         const startX = fromLeft ? minX - 140 : maxX + 110;
         const trexX = fromLeft ? stageLeftX - 15 : stageRightX - 25;
@@ -995,7 +1612,6 @@ export function RobotMascot({
         enemyTargetRef.current = { x: trexX, y: 0 };
         cruiseTargetRef.current = { x: robotStandX, y: 26 };
 
-        // Step 2 (1.5s): Arrived in middle -> open jaws & charge fireball
         scheduleStageTimer(() => {
           if (activeEventRef.current !== 'trex_duel' || !enemyRef.current) return;
           setFacing(enemyRef.current.x > xRef.current ? 1 : -1);
@@ -1004,7 +1620,6 @@ export function RobotMascot({
           setIsBlocking(true);
         }, 1500);
 
-        // Step 3 (2.15s): T-Rex fires Fireball through its mouth toward our Robot!
         scheduleStageTimer(() => {
           const cur = enemyRef.current;
           if (activeEventRef.current !== 'trex_duel' || !cur) return;
@@ -1015,29 +1630,22 @@ export function RobotMascot({
           const robY = b.h - b.floorOffset - yRef.current - 44;
 
           playFireballSound();
-          setShot({
-            kind: 'fireball',
-            fromX: mouthX,
-            fromY: mouthY,
-            toX: robX,
-            toY: robY,
-            progress: 1,
-            color: '#FF5533',
-          });
+          setShot({ kind: 'fireball', fromX: mouthX, fromY: mouthY, toX: robX, toY: robY, progress: 1, color: '#FF5533' });
           spawnBurst(mouthX, mouthY, '#FF7B54', 10);
 
           scheduleStageTimer(() => {
             setShot(null);
             spawnBurst(robX, robY, '#FF5533', 14);
             triggerSquash(0.65, false);
-            // Robot leaps upward slightly to dodge/counter
             cruiseTargetRef.current = { x: robotStandX, y: Math.min(b.maxCruiseY, 118) };
           }, 340);
         }, 2150);
 
-        // Step 4 (3.0s): Robot charges wings & shoots Twin Crimson Nova back at T-Rex!
         scheduleStageTimer(() => {
-          if (activeEventRef.current !== 'trex_duel' || !enemyRef.current) return;
+          const cur = enemyRef.current;
+          if (activeEventRef.current !== 'trex_duel' || !cur) return;
+          const b = getBounds();
+          triggerFriendBossAssist(cur.x + 66, b.h - b.floorOffset - cur.y - 52, 200);
           setIsBlocking(false);
           setIsCharging(true);
           setIsOverdrive(true);
@@ -1063,12 +1671,11 @@ export function RobotMascot({
 
           scheduleStageTimer(() => setShot(null), 260);
           scheduleStageTimer(() => {
-            clearDynamicAnimation();
+            clearDynamicAnimation(true);
             nextEventAtRef.current = Date.now() + 8500 + Math.random() * 4500;
           }, 1350);
         }, 3550);
       } else if (kind === 'crow_duel') {
-        // 2) Shadow Crow swoops to MID-SCREEN, hovers so user sees it, fires feather darts, Robot zaps it
         const fromLeft = Math.random() < 0.5;
         const startX = fromLeft ? minX - 90 : maxX + 90;
         const crowHoverX = fromLeft ? midX - 80 : midX + 20;
@@ -1087,7 +1694,6 @@ export function RobotMascot({
         enemyTargetRef.current = { x: crowHoverX, y: midY + 12 };
         cruiseTargetRef.current = { x: robXTarget, y: Math.max(40, midY - 24) };
 
-        // Pause in mid-screen -> Crow fires dark feather bolt
         scheduleStageTimer(() => {
           const cur = enemyRef.current;
           if (activeEventRef.current !== 'crow_duel' || !cur) return;
@@ -1101,10 +1707,10 @@ export function RobotMascot({
           setShot({ kind: 'feather', fromX: cx, fromY: cy, toX: rx, toY: ry, progress: 1, color: '#FF5533' });
           spawnBurst(rx, ry, '#FF5533', 10);
           setIsCharging(true);
+          triggerFriendBossAssist(cx, cy, 400);
           scheduleStageTimer(() => setShot(null), 260);
         }, 1750);
 
-        // Robot finishes Crow with electric arc in mid-screen!
         scheduleStageTimer(() => {
           const cur = enemyRef.current;
           if (activeEventRef.current !== 'crow_duel' || !cur) return;
@@ -1124,13 +1730,11 @@ export function RobotMascot({
 
           scheduleStageTimer(() => setShot(null), 240);
           scheduleStageTimer(() => {
-            clearDynamicAnimation();
+            clearDynamicAnimation(true);
             nextEventAtRef.current = Date.now() + 8000 + Math.random() * 4500;
           }, 1250);
         }, 2750);
       } else if (kind === 'boss_katana_portal') {
-        // 3) Giant Enemy Mech Robot + Katana Fight + Portal Disappear & Ambush BEHIND Boss!
-        const bossLeft = true;
         const startX = minX - 130;
         const bossMidX = Math.max(minX + 64, midX - 95);
         const robFrontX = Math.min(maxX - 20, midX + 55);
@@ -1141,7 +1745,7 @@ export function RobotMascot({
           kind: 'boss_robot',
           x: startX,
           y: 0,
-          facing: bossLeft ? 1 : -1,
+          facing: 1,
           animFrame: 0,
           swingingKatana: false,
           hitFlash: false,
@@ -1152,7 +1756,6 @@ export function RobotMascot({
         cruiseTargetRef.current = { x: robFrontX, y: 6 };
         setHasKatana(true);
 
-        // Katana Clash 1 in mid-screen!
         scheduleStageTimer(() => {
           if (activeEventRef.current !== 'boss_katana_portal' || !enemyRef.current) return;
           const b = getBounds();
@@ -1166,9 +1769,9 @@ export function RobotMascot({
           playSlashSound();
           setSlashes([{ id: entityIdRef.current++, x: clashX - 28, y: clashY - 28, angle: -35, size: 78, color: '#FF5533' }]);
           spawnBurst(clashX, clashY, '#FFF1B8', 18);
+          triggerFriendBossAssist(bossMidX + 56, clashY, 500);
         }, 1400);
 
-        // Katana Clash 2 -> Boss heavy swing -> Robot opens PORTAL in front of itself & VANISHES!
         scheduleStageTimer(() => {
           if (activeEventRef.current !== 'boss_katana_portal' || !enemyRef.current) return;
           const b = getBounds();
@@ -1181,26 +1784,21 @@ export function RobotMascot({
           spawnBurst(portal1X + 32, b.h - b.floorOffset - 50, '#FF2A3B', 14);
         }, 2350);
 
-        // Robot vanishes inside portal -> 2nd Portal opens BEHIND Giant Boss!
         scheduleStageTimer(() => {
           if (activeEventRef.current !== 'boss_katana_portal' || !enemyRef.current) return;
           const b = getBounds();
           setHiddenInPortal(true);
           enemyRef.current = { ...enemyRef.current, swingingKatana: true };
           setEnemy(enemyRef.current);
-          // Swing at empty air where robot was
           const emptyX = bossMidX + 96;
           const emptyY = b.h - b.floorOffset - 58;
           playSlashSound();
           setSlashes([{ id: entityIdRef.current++, x: emptyX - 24, y: emptyY - 24, angle: 40, size: 72, color: '#FF7B54' }]);
 
-          // Open Portal #2 BEHIND Boss!
           scheduleStageTimer(() => {
             if (activeEventRef.current !== 'boss_katana_portal') return;
             playPortalSound();
-            setPortals([
-              { id: entityIdRef.current++, x: behindBossX + 8, bottomY: 10, color: '#FF2A3B', scale: 1.1 },
-            ]);
+            setPortals([{ id: entityIdRef.current++, x: behindBossX + 8, bottomY: 10, color: '#FF2A3B', scale: 1.1 }]);
             xRef.current = behindBossX;
             setX(behindBossX);
             yRef.current = 10;
@@ -1210,7 +1808,6 @@ export function RobotMascot({
           }, 450);
         }, 2950);
 
-        // Robot warps OUT behind Boss -> Devastating Backstab Katana Finisher!
         scheduleStageTimer(() => {
           const cur = enemyRef.current;
           if (activeEventRef.current !== 'boss_katana_portal' || !cur) return;
@@ -1242,58 +1839,12 @@ export function RobotMascot({
           }, 520);
 
           scheduleStageTimer(() => {
-            clearDynamicAnimation();
+            clearDynamicAnimation(true);
             nextEventAtRef.current = Date.now() + 9000 + Math.random() * 4500;
           }, 1850);
         }, 3950);
-      } else if (kind === 'bird_transform') {
-        // 4) Robot opens mini portal -> Transforms into Crimson Falcon Bird & roams freely across screen!
-        const b = getBounds();
-        const centerX = midX;
-        cruiseTargetRef.current = { x: centerX, y: midY };
-
-        scheduleStageTimer(() => {
-          if (activeEventRef.current !== 'bird_transform') return;
-          const curB = getBounds();
-          playPortalSound();
-          spawnBurst(
-            xRef.current + ROBOT_WIDTH / 2,
-            curB.h - curB.floorOffset - yRef.current - 44,
-            '#FF5533',
-            20
-          );
-          setIsBirdForm(true);
-          birdModeRef.current = true;
-          cruiseTargetRef.current = { x: curB.minX + 36, y: curB.maxCruiseY - 20 };
-        }, 700);
-
-        scheduleStageTimer(() => {
-          if (activeEventRef.current !== 'bird_transform') return;
-          const curB = getBounds();
-          cruiseTargetRef.current = { x: curB.maxX - 36, y: Math.max(70, curB.maxCruiseY * 0.55) };
-        }, 2350);
-
-        scheduleStageTimer(() => {
-          if (activeEventRef.current !== 'bird_transform') return;
-          const curB = getBounds();
-          cruiseTargetRef.current = { x: b.midX, y: curB.maxCruiseY - 30 };
-        }, 4000);
-
-        scheduleStageTimer(() => {
-          if (activeEventRef.current !== 'bird_transform') return;
-          const curB = getBounds();
-          playPortalSound();
-          spawnBurst(
-            xRef.current + ROBOT_WIDTH / 2,
-            curB.h - curB.floorOffset - yRef.current - 44,
-            '#FF2A3B',
-            18
-          );
-          clearDynamicAnimation();
-          nextEventAtRef.current = Date.now() + 8500 + Math.random() * 4500;
-        }, 5650);
       } else {
-        // 5) Armored Cyber-Elephant Boss arrives mid-screen -> fires trunk plasma ring -> Demon Overdrive takedown
+        // elephant_overdrive
         const fromRight = Math.random() < 0.5;
         const startX = fromRight ? maxX + 120 : minX - 140;
         const eleX = fromRight ? stageRightX - 30 : stageLeftX - 10;
@@ -1333,6 +1884,7 @@ export function RobotMascot({
           playFireballSound();
           setShot({ kind: 'shockring', fromX: trunkX, fromY: trunkY, toX: robX, toY: robY, progress: 1, color: '#FF7B54' });
           spawnBurst(robX, robY, '#FF7B54', 12);
+          triggerFriendBossAssist(cur.x + 66, b.h - b.floorOffset - cur.y - 50, 420);
 
           scheduleStageTimer(() => {
             setShot(null);
@@ -1363,16 +1915,80 @@ export function RobotMascot({
 
           scheduleStageTimer(() => setShot(null), 260);
           scheduleStageTimer(() => {
-            clearDynamicAnimation();
+            clearDynamicAnimation(true);
             nextEventAtRef.current = Date.now() + 9000 + Math.random() * 4500;
           }, 1350);
         }, 3450);
       }
     },
-    [clearDynamicAnimation, getBounds, scheduleStageTimer, spawnBurst]
+    [
+      clearDynamicAnimation,
+      getBounds,
+      scheduleStageTimer,
+      spawnBurst,
+      startBirdTransform,
+      startCoffeeBreak,
+      startDanceSequence,
+      stopTempDance,
+      summonFriend,
+      triggerFriendBossAssist,
+    ]
   );
 
-  // Scheduler for 5 mid-screen Dynamic Mode events (NOTE: does NOT pause or block song playback!)
+  // Listen for AI Assistant & Voice Companion Commands (dance, girl robot, coffee table, bird, boss fights)
+  useEffect(() => {
+    const onCommand = (evt: Event) => {
+      const detail = (evt as CustomEvent<RobotCommandEventDetail>).detail;
+      if (!detail) return;
+      const action: RobotCompanionCommand = detail.action;
+
+      switch (action) {
+        case 'dance':
+          startDanceSequence(detail.withFriend);
+          break;
+        case 'dual_dance':
+          startDanceSequence(true);
+          break;
+        case 'call_friend':
+          summonFriend({ stayMs: detail.durationMs ?? 34000 });
+          break;
+        case 'coffee_break':
+          launchDynamicSpectacle('coffee_hangout', true);
+          break;
+        case 'transform_bird':
+          launchDynamicSpectacle('bird_transform', true);
+          break;
+        case 'normal_form': {
+          const b = getBounds();
+          playPortalSound();
+          spawnBurst(xRef.current + ROBOT_WIDTH / 2, b.h - b.floorOffset - yRef.current - 44, '#FF2A3B', 18);
+          stopTempDance();
+          clearDynamicAnimation(true);
+          break;
+        }
+        case 'dismiss_friend':
+          dismissFriend();
+          break;
+        case 'fight_trex':
+          launchDynamicSpectacle('trex_duel', true);
+          break;
+        case 'fight_boss':
+          launchDynamicSpectacle('boss_katana_portal', true);
+          break;
+        case 'fight_crow':
+          launchDynamicSpectacle('crow_duel', true);
+          break;
+        case 'fight_elephant':
+          launchDynamicSpectacle('elephant_overdrive', true);
+          break;
+      }
+    };
+
+    window.addEventListener(ROBOT_COMMAND_EVENT, onCommand);
+    return () => window.removeEventListener(ROBOT_COMMAND_EVENT, onCommand);
+  }, [clearDynamicAnimation, dismissFriend, getBounds, launchDynamicSpectacle, spawnBurst, startDanceSequence, stopTempDance, summonFriend]);
+
+  // Scheduler for Dynamic Mode events + Girl Robot random hangouts (NOTE: never pauses music!)
   useEffect(() => {
     if (!isDynamic) return;
     const reducedMotion =
@@ -1381,9 +1997,12 @@ export function RobotMascot({
     if (reducedMotion) return;
 
     const EVENT_ROTATION: DynamicEventKind[] = [
+      'girl_visit',
       'trex_duel',
-      'boss_katana_portal',
+      'coffee_hangout',
       'bird_transform',
+      'boss_katana_portal',
+      'party_dance',
       'crow_duel',
       'elephant_overdrive',
     ];
@@ -1400,17 +2019,43 @@ export function RobotMascot({
       ) {
         return;
       }
-      if (Date.now() < nextEventAtRef.current) return;
+
+      const now = Date.now();
+
+      // While Girl Robot is visiting, occasionally do cozy activities together before next boss!
+      if (friendRef.current && friendRef.current.active && now > nextFriendHangoutAtRef.current) {
+        if (now < friendRef.current.stayUntil - 6000) {
+          const roll = Math.random();
+          if (roll < 0.36) {
+            startCoffeeBreak();
+            return;
+          }
+          if (roll < 0.68) {
+            startDanceSequence(true);
+            return;
+          }
+        }
+        nextFriendHangoutAtRef.current = now + 7000;
+      }
+
+      if (now < nextEventAtRef.current) return;
 
       const idx = nextEventIdxRef.current % EVENT_ROTATION.length;
       nextEventIdxRef.current += 1;
-      launchDynamicSpectacle(EVENT_ROTATION[idx]);
+      const picked = EVENT_ROTATION[idx];
+      // Skip girl_visit if she is already visiting
+      if (picked === 'girl_visit' && friendRef.current?.active) {
+        const alt = EVENT_ROTATION[(idx + 1) % EVENT_ROTATION.length];
+        launchDynamicSpectacle(alt, false);
+      } else {
+        launchDynamicSpectacle(picked, false);
+      }
     }, 650);
 
     return () => window.clearInterval(scheduler);
-  }, [isDynamic, isOpen, dragging, isLagged, launchDynamicSpectacle]);
+  }, [isDynamic, isOpen, dragging, isLagged, launchDynamicSpectacle, startCoffeeBreak, startDanceSequence]);
 
-  // Unified physics loop: throwable gravity/bounces, smooth mid-screen enemy approach, bird roam & sparks
+  // Unified Physics Loop: throwable gravity/bounces, smooth enemy glide, Girl Robot AI, bird roaming & sparks
   useEffect(() => {
     let rafId = 0;
     let last = performance.now();
@@ -1418,6 +2063,7 @@ export function RobotMascot({
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      const wallTime = Date.now();
 
       setFloatPhase((p) => p + dt * (isPlaying ? 3.2 : 2.1));
 
@@ -1430,7 +2076,9 @@ export function RobotMascot({
         if (bounceFaceTimerRef.current === 0) setIsBouncedFace(false);
       }
 
-      // Advance active enemy gliding/walking smoothly toward its mid-screen stage target
+      const b = getBounds();
+
+      // Advance active enemy smoothly
       if (enemyRef.current) {
         const cur = enemyRef.current;
         const target = enemyTargetRef.current;
@@ -1450,33 +2098,108 @@ export function RobotMascot({
             nextY = target.y;
           }
         }
-        const nextFrame = cur.animFrame + dt * (cur.kind === 'crow' ? 11 : 7);
         const updated: ActiveEnemy = {
           ...cur,
           x: nextX,
           y: nextY,
-          animFrame: nextFrame,
+          animFrame: cur.animFrame + dt * (cur.kind === 'crow' ? 11 : 7),
         };
         enemyRef.current = updated;
         setEnemy(updated);
       }
 
-      // Bird transformation trailing sparks
-      if (birdModeRef.current && Math.random() < 0.35) {
-        const b = getBounds();
-        setSparks((prev) => [
-          ...prev.slice(-36),
-          {
-            x: xRef.current + ROBOT_WIDTH / 2 + (Math.random() - 0.5) * 18,
-            y: b.h - b.floorOffset - yRef.current - 32 + (Math.random() - 0.5) * 12,
-            vx: (Math.random() - 0.5) * 40,
-            vy: 20 + Math.random() * 40,
-            life: 0,
-            maxLife: 0.35,
-            color: Math.random() < 0.5 ? '#FF5533' : '#FF7B54',
-            size: 4,
-          },
-        ]);
+      // Advance Girl Robot Companion (extended stay + chilling + coffee + dance + exit)
+      if (friendRef.current && friendRef.current.active) {
+        const f = friendRef.current;
+        // Check if Girl Robot stay duration is complete (and not busy)
+        if (
+          wallTime > f.stayUntil &&
+          f.activity === 'idle' &&
+          activeEventRef.current === null &&
+          !tempDancingRef.current
+        ) {
+          playPortalSound();
+          spawnBurst(f.x + GIRL_WIDTH / 2, b.h - b.floorOffset - f.y - 36, '#FF4D8D', 20);
+          friendRef.current = null;
+          setFriend(null);
+        } else {
+          let nx = f.x;
+          let ny = f.y;
+          let nTargetX = f.targetX;
+          let nTargetY = f.targetY;
+          let nFacing = f.facing;
+
+          if (f.activity === 'idle') {
+            // Follow near Demon Robot casually
+            if (nTargetX === null || Math.random() < 0.008) {
+              const offset = Math.random() < 0.5 ? -84 : 84;
+              nTargetX = Math.max(b.minX, Math.min(b.maxX - 10, xRef.current + offset));
+              nTargetY = Math.max(8, Math.min(b.maxCruiseY * 0.75, yRef.current + (Math.random() - 0.5) * 40));
+            }
+          }
+
+          if (nTargetX !== null && nTargetY !== null) {
+            const dx = nTargetX - nx;
+            const dy = nTargetY - ny;
+            const dist = Math.hypot(dx, dy);
+            const fSpeed = f.activity === 'coffee' || f.activity === 'dance' ? 175 : 72;
+            if (dist > 3) {
+              const step = Math.min(dist, fSpeed * dt);
+              nx += (dx / dist) * step;
+              ny += (dy / dist) * step;
+              if (Math.abs(dx) > 4) nFacing = dx > 0 ? 1 : -1;
+            } else {
+              nx = nTargetX;
+              ny = nTargetY;
+              if (f.activity === 'coffee') {
+                nFacing = -1; // Face Demon Robot across the table
+              } else if (f.activity === 'dance') {
+                nFacing = xRef.current > nx ? 1 : -1;
+              } else {
+                nFacing = xRef.current > nx ? 1 : -1;
+              }
+            }
+          }
+
+          const updatedFriend: FriendCompanionState = {
+            ...f,
+            x: Math.max(b.minX, Math.min(b.maxX, nx)),
+            y: Math.max(0, Math.min(b.maxCruiseY, ny)),
+            targetX: nTargetX,
+            targetY: nTargetY,
+            facing: nFacing,
+          };
+          friendRef.current = updatedFriend;
+          setFriend(updatedFriend);
+        }
+      }
+
+      // Extended Bird Transformation continuous soaring waypoints + trailing ember sparks
+      if (birdModeRef.current) {
+        if (wallTime > nextBirdWaypointAtRef.current) {
+          nextBirdWaypointAtRef.current = wallTime + 2100 + Math.random() * 1100;
+          const spanX = b.maxX - b.minX;
+          const goLeft = xRef.current > b.minX + spanX * 0.5;
+          cruiseTargetRef.current = {
+            x: goLeft ? b.minX + 24 + Math.random() * (spanX * 0.35) : b.maxX - 24 - Math.random() * (spanX * 0.35),
+            y: Math.max(60, Math.min(b.maxCruiseY - 12, 85 + Math.random() * (b.maxCruiseY - 85))),
+          };
+        }
+        if (Math.random() < 0.35) {
+          setSparks((prev) => [
+            ...prev.slice(-36),
+            {
+              x: xRef.current + ROBOT_WIDTH / 2 + (Math.random() - 0.5) * 18,
+              y: b.h - b.floorOffset - yRef.current - 32 + (Math.random() - 0.5) * 12,
+              vx: (Math.random() - 0.5) * 40,
+              vy: 20 + Math.random() * 40,
+              life: 0,
+              maxLife: 0.35,
+              color: Math.random() < 0.5 ? '#FF5533' : '#FF7B54',
+              size: 4,
+            },
+          ]);
+        }
       }
 
       // Advance particle sparks
@@ -1502,9 +2225,7 @@ export function RobotMascot({
         return;
       }
 
-      const { minX, maxX, maxY, maxCruiseY } = getBounds();
-
-      // Thrown ballistic physics (works in Normal & Dynamic)
+      // Thrown ballistic physics
       if (thrownRef.current) {
         let nx = xRef.current;
         let ny = yRef.current;
@@ -1516,17 +2237,17 @@ export function RobotMascot({
         ny += nvy * dt;
         nvx *= Math.pow(0.96, dt * 60);
 
-        if (nx <= minX) {
-          nx = minX;
+        if (nx <= b.minX) {
+          nx = b.minX;
           nvx = Math.abs(nvx) * WALL_BOUNCE;
           triggerSquash(Math.min(1.0, Math.abs(nvx) / 420), Math.abs(nvx) > 75);
-        } else if (nx >= maxX) {
-          nx = maxX;
+        } else if (nx >= b.maxX) {
+          nx = b.maxX;
           nvx = -Math.abs(nvx) * WALL_BOUNCE;
           triggerSquash(Math.min(1.0, Math.abs(nvx) / 420), Math.abs(nvx) > 75);
         }
-        if (ny >= maxY) {
-          ny = maxY;
+        if (ny >= b.maxY) {
+          ny = b.maxY;
           nvy = -Math.abs(nvy) * 0.54;
           triggerSquash(Math.min(0.95, Math.abs(nvy) / 580), Math.abs(nvy) > 80);
         }
@@ -1561,26 +2282,35 @@ export function RobotMascot({
         return;
       }
 
-      // Autonomous cruising & Dynamic stage gliding
-      const hasStageTarget = activeEventRef.current !== null && cruiseTargetRef.current !== null;
+      // Autonomous cruising & explicit AI-triggered stage gliding
+      const hasStageTarget =
+        (activeEventRef.current !== null || explicitCommandActiveRef.current) &&
+        cruiseTargetRef.current !== null;
+      const hasActiveChoreography =
+        hasStageTarget ||
+        birdModeRef.current ||
+        Boolean(coffeeTableRef.current);
+
       const holdInPlace =
-        modeRef.current !== 'dynamic' ||
+        (modeRef.current !== 'dynamic' && !hasActiveChoreography) ||
         tempDancingRef.current ||
-        (isOpen && !hasStageTarget);
+        (isOpen && !hasActiveChoreography);
 
       if (!holdInPlace) {
-        const curTime = Date.now();
         if (cruiseTargetRef.current === null) {
-          if (curTime > cruisePauseUntilRef.current) {
-            const spanX = maxX - minX;
-            const spanY = Math.max(45, maxCruiseY - 24);
-            const pickX = minX + Math.random() * spanX;
+          if (coffeeTableRef.current) {
+            setFacing(1);
+            setTiltAngle(0);
+          } else if (wallTime > cruisePauseUntilRef.current) {
+            const spanX = b.maxX - b.minX;
+            const spanY = Math.max(45, b.maxCruiseY - 24);
+            const pickX = b.minX + Math.random() * spanX;
             cruiseTargetRef.current = {
               x:
                 Math.abs(pickX - xRef.current) < 60
-                  ? xRef.current > minX + spanX / 2
-                    ? minX + 36
-                    : maxX - 36
+                  ? xRef.current > b.minX + spanX / 2
+                    ? b.minX + 36
+                    : b.maxX - 36
                   : pickX,
               y: 26 + Math.random() * spanY,
             };
@@ -1593,6 +2323,8 @@ export function RobotMascot({
           const dist = Math.hypot(dx, dy);
           const cruiseSpeed = birdModeRef.current
             ? 195
+            : coffeeTableRef.current
+            ? 165
             : activeEventRef.current !== null
             ? 185
             : isPlaying
@@ -1605,11 +2337,12 @@ export function RobotMascot({
             setYFromFloor(yRef.current);
             onPositionChange?.(xRef.current);
             cruiseTargetRef.current = null;
-            cruisePauseUntilRef.current = curTime + 1400 + Math.random() * 2200;
+            cruisePauseUntilRef.current = wallTime + 1400 + Math.random() * 2200;
             setTiltAngle(0);
+            if (coffeeTableRef.current) setFacing(1);
           } else {
-            const nx = Math.max(minX, Math.min(maxX, xRef.current + (dx / dist) * cruiseSpeed * dt));
-            const ny = Math.max(6, Math.min(maxCruiseY, yRef.current + (dy / dist) * cruiseSpeed * dt));
+            const nx = Math.max(b.minX, Math.min(b.maxX, xRef.current + (dx / dist) * cruiseSpeed * dt));
+            const ny = Math.max(2, Math.min(b.maxCruiseY, yRef.current + (dy / dist) * cruiseSpeed * dt));
             xRef.current = nx;
             yRef.current = ny;
             setX(nx);
@@ -1628,13 +2361,13 @@ export function RobotMascot({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [getBounds, isOpen, isPlaying, onPositionChange]);
+  }, [getBounds, isOpen, isPlaying, onPositionChange, spawnBurst]);
 
-  // Touching / Grabbing / Throwing the robot IMMEDIATELY cancels any active Dynamic animation!
+  // Touching / Grabbing / Throwing the robot IMMEDIATELY cancels any active animation!
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (tempDancingRef.current) stopTempDance();
-    if (activeEventRef.current !== null || isLagged) {
-      clearDynamicAnimation();
+    if (activeEventRef.current !== null || isLagged || coffeeTableRef.current || birdModeRef.current) {
+      clearDynamicAnimation(true);
       setIsLagged(false);
     }
 
@@ -1753,7 +2486,6 @@ export function RobotMascot({
     typeof window !== 'undefined' &&
     floorOffset + yFromFloor + ROBOT_HEIGHT > window.innerHeight - 150;
 
-  // Compute jagged lightning bolt polyline when toggling mode
   const lightningPath = useMemo(() => {
     if (!lightningBolt) return '';
     const steps = 9;
@@ -1786,15 +2518,64 @@ export function RobotMascot({
     ? 'animate-demon-lag'
     : isDancing
     ? `demon-dance-${danceStyleIdx}`
+    : isDrinkingCoffee
+    ? 'animate-cozy-sip'
     : !dragging && !isThrown
     ? 'animate-demon-bob'
     : '';
 
+  const friendDanceClass =
+    friend && friend.activity === 'dance'
+      ? `demon-dance-${danceStyleIdx}`
+      : friend && friend.activity === 'coffee'
+      ? 'animate-cozy-sip'
+      : 'animate-demon-bob';
+
   return (
     <>
-      {/* Dynamic Combat, Portal, Katana, Fireball & Toggle Lightning Layer */}
-      {(enemy || shot || portals.length > 0 || slashes.length > 0 || sparks.length > 0 || lightningBolt) && (
+      {/* StageFX Layer: Combat, Portals, Coffee Table, Girl Robot Companion, Lightning & Sparks */}
+      {(enemy || coffeeTable || (friend && friend.active) || shot || portals.length > 0 || slashes.length > 0 || sparks.length > 0 || lightningBolt) && (
         <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[39] overflow-hidden">
+          {/* Pixel Coffee Table Scene */}
+          {coffeeTable && (
+            <div
+              style={{
+                left: `${Math.round(coffeeTable.x)}px`,
+                bottom: `${floorOffset}px`,
+              }}
+              className="absolute"
+            >
+              <PixelCoffeeTableSprite sipPhase={coffeeTable.sipPhase} />
+            </div>
+          )}
+
+          {/* Girl Robot Companion Sprite */}
+          {friend && friend.active && (
+            <div
+              style={{
+                left: `${Math.round(friend.x)}px`,
+                bottom: `${floorOffset + Math.round(friend.y)}px`,
+                width: `${GIRL_WIDTH}px`,
+              }}
+              className="absolute flex flex-col items-center"
+            >
+              <div className={friendDanceClass}>
+                <PixelGirlRobotSprite
+                  expr={friend.expr}
+                  isDancing={friend.activity === 'dance' || isDancing}
+                  danceStep={danceStyleIdx}
+                  wingFrame={wingFrame}
+                  blink={blink}
+                  facing={friend.facing}
+                  isDrinkingCoffee={friend.activity === 'coffee'}
+                  isSipping={friend.sipping}
+                  isAssistFight={friend.activity === 'assist_fight'}
+                />
+              </div>
+              <div className="mx-auto mt-0.5 h-2 w-12 bg-black/55 blur-sm" />
+            </div>
+          )}
+
           {/* Pixel Portals */}
           {portals.map((p) => (
             <div
@@ -1862,7 +2643,7 @@ export function RobotMascot({
             </svg>
           ))}
 
-          {/* Projectiles: Toggle Lightning, Fireball, Shockring, Electric Arc, Crimson Bolt */}
+          {/* Projectiles: Lightning, Fireball, Heart Bolt, Shockring, Electric Arc */}
           {(shot || lightningBolt) && (
             <svg className="pixelated fixed inset-0 h-full w-full" shapeRendering="crispEdges">
               {lightningBolt && (
@@ -1885,48 +2666,15 @@ export function RobotMascot({
 
               {shot && shot.kind === 'fireball' && (
                 <g>
-                  <line
-                    x1={shot.fromX}
-                    y1={shot.fromY}
-                    x2={shot.toX}
-                    y2={shot.toY}
-                    stroke="#FF5533"
-                    strokeWidth="12"
-                    opacity="0.55"
-                  />
-                  <line
-                    x1={shot.fromX}
-                    y1={shot.fromY}
-                    x2={shot.toX}
-                    y2={shot.toY}
-                    stroke="#FFF1B8"
-                    strokeWidth="4"
-                  />
-                  <rect
-                    x={(shot.fromX + shot.toX) / 2 - 14}
-                    y={(shot.fromY + shot.toY) / 2 - 14}
-                    width="28"
-                    height="28"
-                    fill="#FF2A3B"
-                  />
-                  <rect
-                    x={(shot.fromX + shot.toX) / 2 - 9}
-                    y={(shot.fromY + shot.toY) / 2 - 9}
-                    width="18"
-                    height="18"
-                    fill="#FF7B54"
-                  />
-                  <rect
-                    x={(shot.fromX + shot.toX) / 2 - 4}
-                    y={(shot.fromY + shot.toY) / 2 - 4}
-                    width="8"
-                    height="8"
-                    fill="#FFF1B8"
-                  />
+                  <line x1={shot.fromX} y1={shot.fromY} x2={shot.toX} y2={shot.toY} stroke="#FF5533" strokeWidth="12" opacity="0.55" />
+                  <line x1={shot.fromX} y1={shot.fromY} x2={shot.toX} y2={shot.toY} stroke="#FFF1B8" strokeWidth="4" />
+                  <rect x={(shot.fromX + shot.toX) / 2 - 14} y={(shot.fromY + shot.toY) / 2 - 14} width="28" height="28" fill="#FF2A3B" />
+                  <rect x={(shot.fromX + shot.toX) / 2 - 9} y={(shot.fromY + shot.toY) / 2 - 9} width="18" height="18" fill="#FF7B54" />
+                  <rect x={(shot.fromX + shot.toX) / 2 - 4} y={(shot.fromY + shot.toY) / 2 - 4} width="8" height="8" fill="#FFF1B8" />
                 </g>
               )}
 
-              {shot && (shot.kind === 'bolt' || shot.kind === 'feather' || shot.kind === 'shockring') && (
+              {shot && (shot.kind === 'bolt' || shot.kind === 'feather' || shot.kind === 'shockring' || shot.kind === 'heart_bolt') && (
                 <>
                   <line
                     x1={shot.fromX}
@@ -1935,7 +2683,7 @@ export function RobotMascot({
                     y2={shot.toY}
                     stroke={shot.color}
                     strokeWidth={shot.kind === 'shockring' ? '10' : '6'}
-                    opacity="0.5"
+                    opacity="0.6"
                   />
                   <line
                     x1={shot.fromX}
@@ -1950,19 +2698,8 @@ export function RobotMascot({
 
               {shot && shot.kind === 'arc' && (
                 <>
-                  <polyline
-                    points={arcPoints}
-                    fill="none"
-                    stroke="#FF2A3B"
-                    strokeWidth="6"
-                    opacity="0.55"
-                  />
-                  <polyline
-                    points={arcPoints}
-                    fill="none"
-                    stroke="#E6E6EE"
-                    strokeWidth="2.5"
-                  />
+                  <polyline points={arcPoints} fill="none" stroke="#FF2A3B" strokeWidth="6" opacity="0.55" />
+                  <polyline points={arcPoints} fill="none" stroke="#E6E6EE" strokeWidth="2.5" />
                 </>
               )}
             </svg>
@@ -2002,7 +2739,6 @@ export function RobotMascot({
           />
         )}
 
-        {/* Ground Shadow */}
         {!hiddenInPortal && (
           <div
             aria-hidden="true"
@@ -2145,12 +2881,15 @@ export function RobotMascot({
                 voiceMode={voiceMode}
                 isPlaying={isPlaying}
                 isDancing={isDancing}
+                danceStep={danceStyleIdx}
                 isVictory={isVictory}
                 isCharging={isCharging}
                 isOverdrive={isOverdrive}
                 isBlocking={isBlocking}
                 isLagged={isLagged}
                 hasKatana={hasKatana}
+                isDrinkingCoffee={isDrinkingCoffee}
+                isSipping={demonSipping}
                 isBounced={isBouncedFace}
                 isThrown={isThrown || dragging}
                 blink={blink}

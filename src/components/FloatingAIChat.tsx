@@ -43,6 +43,7 @@ import {
   stopSpeaking,
 } from '../lib/voiceAssistant';
 import { getMoodPoolSize, getMoodPrompts, inferRobotMood, MOOD_LABELS } from '../lib/moodPrompts';
+import { dispatchRobotCommand } from '../lib/robotEvents';
 import type { AssistantAction, AssistantActionResult } from '../types/assistant';
 import { RobotMascot } from './RobotMascot';
 
@@ -629,10 +630,13 @@ export function FloatingAIChat({
 
     if (busyRef.current) return;
 
-    // Direct local dance command ("dance", "bro, dance", "do a dance")
-    if (/^(?:hey\s+justice[\s,]+)?(?:bro[\s,]+)?(?:please\s+)?(?:do\s+a\s+)?dance(?:\s+bro|\s+please|\s+for\s+me)?[.!?]*$/i.test(text)) {
+    // Direct local dance command ("dance", "bro, dance", "do a dance", "dance together")
+    if (/^(?:hey\s+justice[\s,]+)?(?:bro[\s,]+)?(?:please\s+)?(?:do\s+a\s+)?dance(?:\s+together|\s+with\s+(?:the\s+)?girl)?(?:\s+bro|\s+please|\s+for\s+me)?[.!?]*$/i.test(text)) {
       if (!promptText) setInput('');
-      const reply = 'Disco mode activated — watch me dance for 15 seconds!';
+      const withFriend = /\b(together|girl|friend)\b/i.test(text);
+      const reply = withFriend
+        ? 'Dual 5-step dance activated with Girl Robot!'
+        : 'Disco mode activated — hitting all 5 dance moves!';
       setMessages((prev) => [
         ...prev,
         { id: `u_${Date.now()}`, role: 'user', text, fromVoice },
@@ -643,9 +647,11 @@ export function FloatingAIChat({
           actionResults: [
             {
               id: `act_dance_${Date.now()}`,
-              type: 'dance_robot',
+              type: 'control_robot',
               status: 'success',
-              summary: 'Grooving in disco mode for 15 seconds!',
+              summary: withFriend
+                ? 'Girl Robot joined — synced 5-step dance activated!'
+                : 'Grooving through a 5-step dance routine!',
             },
           ],
         },
@@ -659,8 +665,11 @@ export function FloatingAIChat({
         fromVoice && wasMediaPlayingBeforeCommandRef.current !== null
           ? wasMediaPlayingBeforeCommandRef.current
           : isPlayingRef.current;
-      setDanceNonce((n) => n + 1);
-      flashRobotStatus('Disco time!', 3500);
+      dispatchRobotCommand({
+        action: withFriend ? 'dual_dance' : 'dance',
+        withFriend,
+      });
+      flashRobotStatus(withFriend ? 'Dual 5-step dance!' : '5-step dance!', 3500);
       if (wasPlaying && !isPlayingRef.current) {
         resumePlaybackRef.current();
       }

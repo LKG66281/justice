@@ -1,5 +1,8 @@
 import type { AppScreen } from '../context/PlayerContext';
 import type { CatalogueProviderFilter } from '../lib/api';
+import type { RobotCompanionCommand } from '../lib/robotEvents';
+
+export type { RobotCompanionCommand };
 
 export type AssistantActionType =
   | 'search_and_play'
@@ -32,7 +35,8 @@ export type AssistantActionType =
   | 'reorder_playlist'
   | 'play_catalog_playlist'
   | 'import_youtube_playlist'
-  | 'dance_robot';
+  | 'dance_robot'
+  | 'control_robot';
 
 export type PlaylistReorderMode =
   | 'move'
@@ -57,6 +61,8 @@ export interface AssistantAction {
     | 'set_volume'
     | 'clear_queue'
     | 'leave';
+  robotAction?: RobotCompanionCommand;
+  withFriend?: boolean;
   value?: number;
   groupName?: string;
   username?: string;

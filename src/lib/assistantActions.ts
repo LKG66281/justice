@@ -12,6 +12,7 @@ import type { ActiveRoomSession, GroupListeningRoom, LiveRoom } from '../types/s
 import { fetchTrackById, pickBestTrackWithAI, searchCatalogue } from './api';
 import { importYouTubeCatalogPlaylist, resolveCatalogPlaylist } from './catalogPlaylistsApi';
 import { findSongInUserPlaylists } from './defaultPlaylists';
+import { dispatchRobotCommand } from './robotEvents';
 import { scoreTrackByMoodWeights, type TasteProfileData } from './tasteProfile';
 
 export interface AssistantPlaylistRef {
@@ -2544,12 +2545,47 @@ export async function executeAssistantActions(
         }
 
         case 'dance_robot': {
+          const cmd = action.withFriend ? 'dual_dance' : 'dance';
+          dispatchRobotCommand({ action: cmd, withFriend: action.withFriend });
           deps.onDanceRobot?.();
           results.push({
             id,
             type: action.type,
             status: 'success',
-            summary: 'Grooving in disco mode for 15 seconds!',
+            summary: action.withFriend
+              ? 'Dual 5-step disco routine with Girl Robot activated!'
+              : 'Grooving through a 5-step dance routine!',
+          });
+          break;
+        }
+
+        case 'control_robot': {
+          const robotAction = action.robotAction ?? 'dance';
+          dispatchRobotCommand({
+            action: robotAction,
+            withFriend: action.withFriend,
+          });
+          if (robotAction === 'dance' || robotAction === 'dual_dance') {
+            deps.onDanceRobot?.();
+          }
+          const summaryByAction: Record<string, string> = {
+            dance: 'Performing 5-step dance routine!',
+            dual_dance: 'Girl Robot joined — synced 5-step dance activated!',
+            call_friend: 'Summoned the Girl Robot companion to hang out!',
+            coffee_break: 'Sitting at the coffee table together for a cozy coffee break!',
+            transform_bird: 'Transformed into Crimson Bird form for extended flight!',
+            normal_form: 'Transformed back into Demon Robot form.',
+            dismiss_friend: 'Waving goodbye — Girl Robot warped away.',
+            fight_trex: 'Cyber T-Rex boss challenged in mid-screen!',
+            fight_boss: 'Portal opened — dueling the Katana Boss Robot!',
+            fight_crow: 'Shadow Crow intercepted in mid-screen!',
+            fight_elephant: 'Armored Cyber-Elephant boss battle started!',
+          };
+          results.push({
+            id,
+            type: action.type,
+            status: 'success',
+            summary: summaryByAction[robotAction] ?? 'Robot companion action triggered!',
           });
           break;
         }

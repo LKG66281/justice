@@ -450,10 +450,49 @@ const ASSISTANT_TOOLS = [
     type: 'function' as const,
     name: 'dance_robot',
     description:
-      'Make the Justice robot mascot land on screen and perform a 15-second disco dance when the user says "dance", "bro, dance", "do a dance", or asks the robot to groove.',
+      'Make the Justice robot mascot land on screen and perform a 5-step disco dance when the user says "dance", "bro, dance", "do a dance", or asks the robot to groove.',
     parameters: {
       type: 'object',
-      properties: {},
+      properties: {
+        withFriend: {
+          type: 'boolean',
+          description: 'True if the user wants the robot to dance together with the Girl Robot companion.',
+        },
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'control_robot_companion',
+    description:
+      'Control the on-screen Justice Demon Robot mascot and its Girl Robot companion: perform 5-step dances (solo or together), call the Girl Robot friend to stay and hang out, sit together at a coffee table and drink coffee, transform into the Crimson Bird and fly around, return to normal form, dismiss the Girl Robot, or launch mid-screen boss battles (Cyber T-Rex / dinosaur, Katana Boss Robot, Shadow Crow, or Armored Elephant).',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: [
+            'dance',
+            'dual_dance',
+            'call_friend',
+            'coffee_break',
+            'transform_bird',
+            'normal_form',
+            'dismiss_friend',
+            'fight_trex',
+            'fight_boss',
+            'fight_crow',
+            'fight_elephant',
+          ],
+          description:
+            'Companion command: dance (5-step solo or partner dance), dual_dance (dance together with Girl Robot), call_friend (summon Girl Robot friend to stay and chill), coffee_break (both robots sit at a pixel coffee table and drink coffee), transform_bird (turn into Crimson Bird), normal_form (revert back to demon robot form), dismiss_friend (send Girl Robot away), fight_trex (duel Cyber T-Rex dinosaur), fight_boss (duel Giant Katana Boss Robot), fight_crow (duel Shadow Crow), fight_elephant (duel Armored Cyber-Elephant).',
+        },
+        withFriend: {
+          type: 'boolean',
+          description: 'Optional: true if dancing should summon the Girl Robot partner.',
+        },
+      },
+      required: ['action'],
     },
   },
 ];
@@ -775,8 +814,35 @@ function mapToolCallToClientActions(
       break;
 
     case 'dance_robot':
-      collectedActions.push({ type: 'dance_robot' });
+      collectedActions.push({
+        type: 'control_robot',
+        robotAction: args.withFriend ? 'dual_dance' : 'dance',
+        ...(typeof args.withFriend === 'boolean' ? { withFriend: args.withFriend } : {}),
+      });
       break;
+
+    case 'control_robot_companion': {
+      const validRobotActions = new Set([
+        'dance',
+        'dual_dance',
+        'call_friend',
+        'coffee_break',
+        'transform_bird',
+        'normal_form',
+        'dismiss_friend',
+        'fight_trex',
+        'fight_boss',
+        'fight_crow',
+        'fight_elephant',
+      ]);
+      const act = typeof args.action === 'string' && validRobotActions.has(args.action) ? args.action : 'dance';
+      collectedActions.push({
+        type: 'control_robot',
+        robotAction: act,
+        ...(typeof args.withFriend === 'boolean' ? { withFriend: args.withFriend } : {}),
+      });
+      break;
+    }
 
     default:
       break;
@@ -814,7 +880,33 @@ function summarizeQueuedActionsFallback(actions: Array<Record<string, unknown>>)
     case 'send_live_room_message':
       return `Posting to Live Room chat.`;
     case 'dance_robot':
-      return 'Dancing for 15 seconds!';
+      return 'Hitting a 5-step dance routine!';
+    case 'control_robot': {
+      switch (first.robotAction) {
+        case 'dual_dance':
+          return 'Synchronized 5-step partner dance activated!';
+        case 'call_friend':
+          return 'Calling the cyber girl companion to hang out!';
+        case 'coffee_break':
+          return 'Setting up a coffee table — time for a cozy coffee break together!';
+        case 'transform_bird':
+          return 'Transforming into Crimson Bird form!';
+        case 'normal_form':
+          return 'Transforming back to normal Demon Robot form.';
+        case 'dismiss_friend':
+          return 'Waving goodbye to the companion robot.';
+        case 'fight_trex':
+          return 'Summoning the Cyber T-Rex boss for a mid-screen duel!';
+        case 'fight_boss':
+          return 'Opening a portal to duel the Katana Boss Robot!';
+        case 'fight_crow':
+          return 'Locking on to the Shadow Crow for an aerial battle!';
+        case 'fight_elephant':
+          return 'Engaging the Armored Cyber-Elephant boss!';
+        default:
+          return 'Hitting a 5-step dance routine!';
+      }
+    }
     default:
       return 'Running that right now.';
   }
@@ -870,7 +962,7 @@ aiRouter.post('/ai/assistant', async (req, res) => {
     '- Queue routing: If the user specifies a room ("in room 1", "in live room") OR `activeRoomSummary` is non-null and they say "add X to queue" / "queue X" / "skip song in the room", use `queue_songs_in_room` / `control_room`. Otherwise use `queue_songs` / `control_playback` for personal playback.',
     '- Shared catalog playlists (quota-first): For explicit playlist requests (e.g. "workout phonk playlist") or vague vibe/genre/era requests (e.g. "play romantic songs", "romantic lo-fi modern songs", "workout phonk music") that do NOT name a personal saved playlist, call `play_catalog_playlist` first (costs 0 YouTube quota!). If the user pastes a YouTube playlist URL or ID to import/play, call `import_youtube_playlist`.',
     '- Mood detection & proportional suggestions: Detect mood or vibe cues in the message (such as romantic, phonk, funk, sad, hip hop, rap, pop, rock, lofi, english, hindi, movie/OST, bhakti, ambient, workout, or live radio) and pair them with the listener mood weights.',
-    '- Dance trigger: If the user says "dance", "bro, dance", or asks you to dance, call `dance_robot`.',
+    '- Robot mascot & companion control (`control_robot_companion`): You control the floating cyber-demon robot mascot and its cyber Girl Robot companion. Always call `control_robot_companion` for requests like: "dance" / "bro, dance" (`action: "dance"`), "dance together" (`action: "dual_dance"`), "call the girl" / "call your friend" (`action: "call_friend"`), "sit and drink coffee" / "coffee break" (`action: "coffee_break"`), "turn into a bird" / "bird mode" (`action: "transform_bird"`), "turn back to normal" (`action: "normal_form"`), "tell her to leave" (`action: "dismiss_friend"`), "fight the dinosaur / t-rex" (`action: "fight_trex"`), "fight the boss / robot" (`action: "fight_boss"`), "fight the crow" (`action: "fight_crow"`), or "fight the elephant" (`action: "fight_elephant"`). Music continues uninterrupted during these actions.',
     '- Discovery vs Action: Use `search_catalogue` ONLY when you need to inspect real available songs before recommending/replying; otherwise call action tools directly in parallel or sequence.',
     '- Keep spoken/written replies concise, plain prose, zero markdown tables or emojis.',
     `- Connected music provider(s): ${providerSummary}.`,
